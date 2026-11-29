@@ -134,4 +134,37 @@ function Workshop.landed(w,route)
 	if route=="jupiter" then w.reachedJupiter=true end
 	w.revision += 1
 end
+
+Workshop.testKits = {
+	range = {nose=2, tank=3, engine=3, fins=1},
+	elite = {nose=3, tank=3, engine=3, fins=3},
+}
+Workshop.testCoins = {100, 1000, 10000}
+
+function Workshop.applyTest(data,op,slot,value)
+	local w = data.workshop
+	if op=="testKit" then
+		local kit = Workshop.testKits[slot]
+		if not kit then return "未知测试配装" end
+		for _,part in Parts.SLOTS do
+			local old,new = w.staged[part],kit[part]
+			if old~=new then
+				adjust(w,part,old,1)
+				if (w.bag[part.."_"..new] or 0)>0 then adjust(w,part,new,-1) end
+				w.staged[part] = new
+			end
+		end
+		if Rules.performance(kit).route=="jupiter" then w.jupiter=true end
+		return Workshop.apply(data,"assemble")
+	elseif op=="testLevel" then
+		if not Arms.LEVELS[value] then return "无效支架等级" end
+		w.level = value
+	elseif op=="testCoins" then
+		if not table.find(Workshop.testCoins,value) then return "无效金币数量" end
+		data.coins += value
+	else
+		return "未知测试操作"
+	end
+	w.revision += 1
+end
 return Workshop

@@ -200,6 +200,7 @@ function FS.prepare(rocket, padCF, legs, opts)
 	local s2 = e0 - tan0 * (45 * S13)
 	add({ type = "ascent", dur = opts.ascentDuration or (opts.fromPad and 3.6 or 2.6) / speed, pos = function(u) return bez3(s0, s1, s2, e0, 0.35 * u + 0.65 * u * u) end })
 	local last, lastTan = e0, tan0
+	local lapIndex = 0
 	for li, leg in ipairs(legs) do
 		local b = O.bodies[leg.body]
 		if li > 1 then
@@ -208,7 +209,10 @@ function FS.prepare(rocket, padCF, legs, opts)
 			add({ type = "transfer", body = leg.body, dur = 4.8 / speed, pos = function(u) return bez3(p0, p1, p2, e, u) end })
 		end
 		for k = 1, leg.orbits do
-			add({ type = "orbit", body = leg.body, lap = k, fever = leg.fever and leg.fever[k] or false, dur = b.orbitDur / speed,
+			lapIndex += 1
+			local timing = opts.timeline and opts.timeline.laps[lapIndex]
+			local seconds = timing and (timing.gate - timing.start) or b.orbitDur / speed
+			add({ type = "orbit", body = leg.body, lap = k, fever = leg.fever and leg.fever[k] or false, dur = seconds,
 				pos = function(u) return O.pt(b, b.a0 + math.pi * 2 * u) end })
 		end
 		last, lastTan = O.pt(b, b.a0), O.tan(b, b.a0)
@@ -226,7 +230,7 @@ function FS.prepare(rocket, padCF, legs, opts)
 	for i, sg in ipairs(S.segs) do
 		if sg.type == "orbit" then
 			local b = O.bodies[sg.body]
-			ev(sg.t0, function()
+			ev(opts.live and sg.t0 + sg.dur or sg.t0, function()
 				local gcf = O.gateCF(b)
 				FX.ring(gcf * CFrame.Angles(math.pi / 2, 0, 0), b.gateR * 1.1, b.gateR * 2.2, sg.fever and Color3.new(1, 1, 1) or GOLD, 0.6, { width = 0.8, height = 0.3 })
 				FX.sparks(gcf.Position, 24, 1.2, { Color3.new(1, 1, 1), sg.fever and RAINBOW[(i % #RAINBOW) + 1] or GOLD })
@@ -355,7 +359,14 @@ function FS.at(S, t)
 		S.rocket:ScaleTo(k)
 		if S.flameState then S:flame(table.unpack(S.flameState)) end
 	end
-	S.rocket:PivotTo(q + p)
+	-- Follow the centre of the fuselage through the gate, then return to the foot pivot for landing.
+	local centreWeight = 1
+	if sg.type == "ascent" then centreWeight = smooth(u / .3)
+	elseif sg.type == "return" then centreWeight = 1 - smooth((u-.2)/.5)
+	elseif sg.type == "land" then centreWeight = 0 end
+	local centreOffset = .5 * (S.rocket:GetAttribute("Height") or 0) * S.rocket:GetScale() * centreWeight
+	S.rocket:PivotTo(q + p - q.UpVector * centreOffset)
+	S.position, S.segment, S.progress = p, sg, u
 	if S.catchShow and sg.type == "land" then
 		S.catchShow:land(u, sg.dur)
 	elseif S.catch and not S.catchShow then
@@ -412,3 +423,4 @@ function FS.cleanup(S)
 end
 
 return FS
+

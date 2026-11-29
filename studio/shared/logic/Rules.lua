@@ -3,7 +3,7 @@ R.basic = {nose=1, tank=1, engine=1, fins=1}
 local noses = {{1,1,1},{0.6,0.7,1.3},{1.8,0.9,2.2}}
 local tanks = {{1,3},{1.6,6},{2.6,10}}
 local engines = {{1.2,14,1,1},{1.6,22,1.05,1.3},{1.4,20,1.35,1.5}}
-local fins = {{0.4,1,0.18},{0.5,1.3,0.22},{0.8,1.7,0.27}}
+local fins = {{0.4,1,0.24},{0.5,1.3,0.28},{0.8,1.7,0.33}}
 
 function R.performance(eq)
 	local n,t,e,f = noses[eq.nose], tanks[eq.tank], engines[eq.engine], fins[eq.fins]

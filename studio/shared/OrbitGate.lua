@@ -96,6 +96,7 @@ end
 local function adorns(m, name)
 	local out = {}
 	local core = m:FindFirstChild("GateCore")
+	if not core then return out end
 	for _, a in ipairs(core:GetChildren()) do
 		if a.Name == name then table.insert(out, a) end
 	end
@@ -103,7 +104,9 @@ local function adorns(m, name)
 end
 
 local function sizeAdorns(m, s)
-	for _, a in ipairs(m.GateCore:GetChildren()) do
+	local core = m:FindFirstChild("GateCore")
+	if not core then return end
+	for _, a in ipairs(core:GetChildren()) do
 		if a:IsA("CylinderHandleAdornment") and a.Name ~= "Shrink" then
 			a.Radius = a:GetAttribute("R0") * s
 			a.InnerRadius = a:GetAttribute("IR0") * s
@@ -158,3 +161,4 @@ function G.setShrink(m, k)
 end
 
 return G
+
