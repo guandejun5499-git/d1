@@ -38,14 +38,14 @@ local function box(parent,class,name)
 end
 local function textBox(parent,title,fn,enabled)
 	local obj=box(parent,fn and "TextButton" or "TextLabel",title)
-	style.apply(obj)
-	obj.TextColor3=Color3.fromRGB(247,244,227)
+	-- Glass rows: info rows are plain panels, clickable rows get the slate tone, disabled rows are dimmed
+	style.apply(obj,fn and enabled~=false and "slate" or nil)
+	if enabled==false then obj.TextColor3=style.muted obj.BackgroundTransparency=.45 end
 	obj.TextWrapped=true
 	obj.TextSize=15
 	obj.Text=title
 	obj.AutomaticSize=Enum.AutomaticSize.Y
 	obj.Size=UDim2.new(1,-6,0,34)
-	obj.BackgroundColor3=if enabled==false then muted elseif fn then blue else navy
 	if fn then
 		obj.AutoButtonColor=enabled~=false
 		if enabled~=false then obj.Activated:Connect(fn) end
@@ -99,7 +99,17 @@ function View.new(ctx)
 	self.bagButton.AutomaticSize=Enum.AutomaticSize.None
 	self.bagButton.Position=UDim2.fromScale(.015,.09)
 	self.bagButton.Size=UDim2.fromOffset(66,32)
+	if Run:IsStudio() then
+		self.testButton=textBox(self.gui,"测试配置",function() self:open("test") end)
+		self.testButton.Name="TestConfig"
+		self.testButton.AnchorPoint=Vector2.new(1,0)
+		self.testButton.Position=UDim2.fromScale(.985,.09)
+		self.testButton.AutomaticSize=Enum.AutomaticSize.None
+		self.testButton.Size=UDim2.fromOffset(96,34)
+	end
 	self.panel=box(self.gui,"Frame","WorkshopPanel")
+	style.apply(self.panel)
+	self.panel.BackgroundTransparency=.08
 	local scroll=Instance.new("ScrollingFrame",self.panel)
 	scroll.Name="Contents"
 	scroll.Size=UDim2.new(1,-16,1,-16)
@@ -143,6 +153,7 @@ function View:controls()
 	local free=idle and self.flights.Value>0
 	self.bagButton.Visible=free==true
 	self.progress.Visible=free==true
+	if self.testButton then self.testButton.Visible=idle==true and not self.gui.Action.Visible end
 	self.assemblePrompt.ActionText=w and w.pad and "打开组装舱" or "组装基础火箭"
 	local nearest,best=nil,math.huge
 	local character=Players.LocalPlayer.Character
@@ -232,7 +243,38 @@ function View:render()
 	end
 	local dismiss=function() self:close() self.tell(self:hint()) end
 	row(mode=="unlock" and "返回组装舱" or "关闭 ×",mode=="unlock" and function() self:open("bay") end or dismiss)
-	if mode=="unlock" then
+	if mode=="test" then
+		row(("测试配置   ·   %d 金币   ·   支架 L%d"):format(self.coins.Value,w.level))
+		local function choices(labels,callback,current)
+			local bar=Instance.new("Frame")
+			order+=1
+			bar.LayoutOrder=order
+			bar.BackgroundTransparency=1
+			bar.Size=UDim2.new(1,-6,0,40)
+			bar.Parent=self.scroll
+			for i,label in labels do
+				local item=textBox(bar,label,function() callback(i) end,i~=current and not self.busy)
+				item.AutomaticSize=Enum.AutomaticSize.None
+				item.Position=UDim2.fromScale((i-1)/#labels,0)
+				item.Size=UDim2.new(1/#labels,-3,1,0)
+				if i==current then style.apply(item,"boost") end
+			end
+		end
+		row("试飞配装 · 选择后自动组装并运上发射台")
+		for _,key in {"range","elite"} do
+			local kit=Workshop.testKits[key]
+			local perf=Rules.performance(kit)
+			local title=key=="range" and "最远航程" or "全套精英"
+			row(("%s  ·  Δv %d  ·  %s"):format(title,math.round(perf.dv),route(perf)),
+				function() self:command("testKit",key) end,not self.busy)
+		end
+		row("回收支架 · "..Arms.LEVELS[w.level].name)
+		choices({"L1","L2","L3","L4"},function(i) self:command("testLevel",nil,i) end,w.level)
+		row("领取测试金币")
+		local labels={}
+		for i,amount in Workshop.testCoins do labels[i]="+"..amount end
+		choices(labels,function(i) self:command("testCoins",nil,Workshop.testCoins[i]) end)
+	elseif mode=="unlock" then
 		row("新星球已解锁 · 木星")
 		row("月球后继续飞向木星\n每圈基础收益 60 金币\n继续提高 Δv 可增加木星圈数")
 	elseif mode=="upgrade" then
@@ -275,7 +317,10 @@ function View:render()
 				if editable and selected and self.flights.Value>0 then row("移出"..Parts.SLOT_NAMES[slot],function() self:command("stage",slot,0) end) end
 			end
 		end
-		if editable then row(reason or "组装并运上发射台",function() self:command("assemble") end,reason==nil).BackgroundColor3=reason and muted or accent end
+		if editable then
+			local go=row(reason or "组装并运上发射台",function() self:command("assemble") end,reason==nil)
+			if not reason then style.apply(go,"ember") go.FontFace=style.heavy end
+		end
 	end
 	self.panel.Visible=true
 end
@@ -346,6 +391,14 @@ function View:update(w,op,slot,reason,streak,best)
 		self:offers()
 		self.animating=false
 		self.tell("已购买 · "..Parts.NAMES[slot][w.offers[slot]].."已入背包")
+	elseif op=="testKit" then
+		self:close()
+		self:staging()
+		JR.setUnlocked(w.jupiter and 1 or 0)
+	elseif op=="testLevel" then
+		self.tell(("测试支架已切换到 L%d · %s"):format(w.level,Arms.LEVELS[w.level].name))
+	elseif op=="testCoins" then
+		self.tell("测试金币已到账")
 	elseif op=="assemble" then
 		self:close()
 	elseif op=="stage" then
