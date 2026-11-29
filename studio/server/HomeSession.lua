@@ -9,6 +9,7 @@ local Arms=require(RS.OrbitShared.CatchArms)
 local Build=require(RS.OrbitShared.BuildLib)
 local rollRng=Random.new()
 local MAX_SETTLE_TRIES=5
+local studio=game:GetService("RunService"):IsStudio()
 return function(home,index)
 	local plan
 	local pad=home.LaunchArea.LaunchPad.FlameHole
@@ -54,7 +55,10 @@ return function(home,index)
 		if revision~=s.data.workshop.revision then snapshot(s,"error",nil,"状态已更新，请重试") return end
 		if typeof(op)~="string" or (slot~=nil and typeof(slot)~="string") or (tier~=nil and typeof(tier)~="number") then return end
 		local station
-		if op=="roll" then station=rollButton
+		local testing=op=="testKit" or op=="testLevel" or op=="testCoins"
+		if testing then
+			if not studio then snapshot(s,"error",nil,"仅 Studio 测试可用") return end
+		elseif op=="roll" then station=rollButton
 		elseif op=="buy" then
 			local index=table.find(require(RS.OrbitShared.PartPad).SLOTS,slot)
 			if not index then return end
@@ -63,7 +67,7 @@ return function(home,index)
 		elseif op=="upgrade" then station=boardButton
 		elseif op=="stage" or op=="assemble" then station=bay
 		else return end
-		if not near(player,station) then snapshot(s,"error",nil,"请靠近对应操作台") return end
+		if station and not near(player,station) then snapshot(s,"error",nil,"请靠近对应操作台") return end
 		if (op=="roll" or op=="buy") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"揭晓中") return end
 		-- One result per revision, including across UpdateAsync retries and ambiguous write acknowledgements.
 		local seed=rollRng:NextInteger(1,2147483646)
@@ -73,7 +77,8 @@ return function(home,index)
 		local ok,data=pcall(Profiles.change,player,function(d)
 			if d.workshop.lastCommand==token then reason=nil return end
 			if d.workshop.revision~=revision then reason="状态已更新" return end
-			reason=Workshop.apply(d,op,slot,tier,Random.new(seed))
+			if testing then reason=Workshop.applyTest(d,op,slot,tier)
+			else reason=Workshop.apply(d,op,slot,tier,Random.new(seed)) end
 			if not reason then d.workshop.lastCommand=token end
 		end)
 		s.writing=false
@@ -84,18 +89,19 @@ return function(home,index)
 		s.data=data
 		if leaving or not player.Parent then return end
 		if reason then snapshot(s,"error",slot,reason) return end
-		if op=="assemble" then
+		local assembling=op=="assemble" or op=="testKit"
+		if assembling then
 			s.phase="assembly"
 			s.ready=now()+8.4
 		elseif op=="roll" then s.rollReady=now()+1.2
-		elseif op=="upgrade" then showArms(data.workshop.level) end
+		elseif op=="upgrade" or op=="testLevel" then showArms(data.workshop.level) end
 		player.leaderstats.Coins.Value=data.coins
 		public.coins,public.level=data.coins,data.workshop.level
 		public.pad,public.staged,public.offers,public.sold=data.workshop.pad,data.workshop.staged,data.workshop.offers,data.workshop.sold
-		public.event,public.eventAt=op,now()
+		public.event,public.eventAt=assembling and "assemble" or op,now()
 		publish()
 		snapshot(s,op,slot)
-		if op=="assemble" then send("assemble",data.workshop.pad) end
+		if assembling then send("assemble",data.workshop.pad) end
 	end
 
 	local function join(player)
@@ -164,7 +170,7 @@ return function(home,index)
 		end
 		public.flight.clock,public.flight.fever,public.flight.body=s.clock,s.fever,lap.body
 		publish()
-		send("gate",judge,coins,s.chain,s.fever,s.clock,lap.body)
+		send("gate",judge,coins,s.chain,s.fever,s.clock,lap.body,i)
 	end
 	local function settle(s,player)
 		s.phase="saving"
@@ -313,3 +319,4 @@ return function(home,index)
 		end,
 	}
 end
+

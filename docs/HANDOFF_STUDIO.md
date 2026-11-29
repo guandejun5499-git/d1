@@ -381,3 +381,36 @@ CFrame.new(Vector3.new(math.sin(a), 0, math.cos(a)) * 122) * CFrame.Angles(0, a,
 - 客户端每 2–6.5 s 在远空随机生成一颗流星：Neon 发光头（8 格，远在 1200–1500 格外要够大）+ 拖尾（约 180 格），1.2 s 划过，亮度先亮后暗；数值沿用 Web Demo（出生在半径 900、高 450–1150 的天球上，速度 760，斜向下）× 1.3。放在 `Workspace._Meteors`（不存档），不进物理。
 - 「从邻居家能读懂星球特征」：月球 / 木星（锁定紫盾、解锁全彩 + 行星环）在 P0 已可从各家看到，本项没有另改。
 
+## 17. 狂热演出 + HUD 按钮重做（11-27，待用户验收）
+
+用户在 Studio 试玩 Codex 做的首飞后反馈：狂热表现远弱于 Web Demo、按钮配色难看。只改客户端表现，不碰服务器和判定。
+
+**狂热 `StarterPlayerScripts.FeverFX`（新，本地 `studio/client/FeverFX.lua`）**，FirstFlight 在 gate 事件里调用（取代原来的粉色描边）：
+- 进入：粉 / 青 / 金三连闪屏；「ORBIT FEVER!」彩虹大标题 3 倍旋转砸入再定住（1.75 s），副标题「每次 PERFECT 金币 ×2」；火箭处三层朝镜头的彩虹冲击环 + 约 260 颗彩虹火花 + 强震 + 视野猛拉 16°。
+- 持续：每 0.25 s 一拍（和 SoundBank.fever 鼓点同步，重拍 / 军鼓 / 轻拍）——屏幕彩虹边框粗细和四周内发光随拍跳、颜色循环；中心放射 30 条彩虹速度线；ColorCorrection 色调循环、每拍提亮；当前星球外彩虹柔光晕随拍放大（BillboardGui 放在星球中心，星球自己挡住中间）；火箭外彩虹柔光 + 旋转星芒；HUD 顶部「FEVER ×2」彩虹胶囊徽章随拍缩放。
+- 狂热中每次 PERFECT：门上粉 / 青两层环 + 约 170 颗火花、飘字「×2 FEVER!」、粉闪、视野小拉。
+- 退出：「狂热结束 · 本次狂热 PERFECT ×n」提示，边框变灰 0.7 s 淡出，色调 / 光晕 / 速度线一起淡出；降落时直接收起。
+- 减弱动态：不闪屏、不放速度线、不拉视野、边框不跳。
+- 用到的引擎自带贴图：`rbxasset://textures/ui/InGameMenu/BackgroundGlow.png`（白色径向柔光）、`rbxasset://textures/glow.png`（星芒）。
+- **坑**：同一个 TextLabel 上同时放 UIGradient 和 UIStroke，文字会消失 → 彩虹字做两层（后层深色字 + 描边，前层渐变字）。
+
+**UI 外观 `OrbitShared.UIStyle`（重写）**：夜空玻璃 + 霓虹渐变，字体 Builder Sans（Bold / Heavy）。
+- `Style.apply(obj, tone?)`：面板 / 次级按钮 = 深墨蓝半透明 + 圆角 12 + 上亮下淡细描边；组装舱面板（WorkshopView）可点的行用 slate 色、选中项 boost 色、「组装并运上发射台」ember 色，禁用行变暗。
+- `Style.button(textButton, tone)` → 控制器 `ctl:set(text, tone, { pulse, shake })` / `ctl:burst()`：胶囊渐变底 + 顶部高光 + 外发光呼吸 + 每 2.8 s 一道斜向流光 + 玻璃边；按下缩小闪白、松开回弹；pulse 时外圈按像素扩散的细环；颜色切换平滑过渡；按钮 Text 自动同步到内层文字；尺寸限制 220×52 – 460×74。
+- 色调：ember 落日橙（主操作 / 按住点火）、emerald 翡翠（完美点火窗口、CATCH 绿区）、amber 琥珀（超载，按钮抖动）、rainbow 流动彩虹（彩虹窗口 / 超级发射）、boost 电光青紫（BOOST）、hot 冰蓝（BOOST 对准）、catch 薄荷（CATCH）、gold 金（领取、PERFECT）、slate 灰蓝（次要、MISS）。
+- **坑**：CanvasGroup + UICorner 的裁切在编辑器里不生效（流光条和方角漏出来），按钮改成几层同样带 UICorner 的胶囊 Frame 叠加，流光用 UIGradient 的 Offset 动画。
+
+**点火条 `IgnitionGauge`（重写）**：玻璃面板 + 发光胶囊轨道（良好区淡绿、完美区翡翠渐变、彩虹段流动彩虹）+ 带光晕和拖影的指针 + 三个阶段芯片（当前点亮 / 已过打勾）；完美 / 彩虹窗口内轨道和面板描边变白发光、提示字闪动；超载段面板轻抖。主按钮随阶段换色和文案（按住中 · 等待绿区 → 松手 · 完美点火！ / 继续按住… / 松手 · 超级发射！）。
+
+**FirstFlight HUD 其他**：判定飘字改成无底板的大号描边字弹入（PERFECT 金、GREAT 青）；金币数变化时弹跳；判定后主按钮闪白 + 外扩环。
+
+- 检查：Edit 预览截图（狂热全套、按钮各色调、点火条两种阶段）；Play 跑完整首飞：点火按住 1.35 s → 绿区「松手 · 完美点火！」→ PERFECT 起飞 → BOOST 计数 → 对准「现在 BOOST！」→ MISS 飘字 → CATCH 黄区 / 绿区 → 回收 → 领取，控制台无报错。首飞只有一圈，进不了狂热；狂热的实飞效果需要用多圈组合（两次连续 PERFECT）在 Play 里看。
+
+**11-28 PR #5 审查修复（已同步 Studio，逐字节一致；Play 启动无报错，狂热实飞仍待验证）**
+- 过门提示：圈循环在上一圈未判定、且还在它的 PERFECT 窗口内（门时刻 + 窗口 + 0.04 s 补偿）时继续显示上一圈，目标框和「现在 BOOST！」覆盖整个窗口（原来一过门就切到下一圈，窗口后半段没提示）。
+- 判定后按钮保持 PERFECT / GREAT / MISS 0.6 s，再交回圈循环（原来只显示一帧）。
+- 狂热在最后一道门结束且该门 PERFECT 时，先播 `fever:perfect()`（×2 FEVER 爆点、计数 +1）再 `fever:stop()`。
+- `FeverFX:stop(show, final)`：最后一道门后结束时提示「已飞完全部轨道」，不再写「重新进入」。
+- `Workshop.applyTest`：补注释，说明测试配装缺件时是「赠送」，每件最多赠送一次，背包 + 待组装守恒不受影响。
+- 过门窗口 ±0.24 / 0.28 / 0.33 s 已写入设计方案（Web Demo 未同步）。
+
