@@ -83,6 +83,7 @@ rim.Thickness=4 rim.Color=Color3.fromRGB(255,142,226) border.Visible=false
 -- Orbit Fever screen + world show (replaces the old pink border)
 local fever=require(script.Parent.FeverFX).new(player.PlayerGui)
 local beats={}
+local gradeUntil=0
 local presentedStamp
 local chargeAudio
 local receiptId=0
@@ -341,13 +342,22 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h)
 		local changed=flight and flight.fever~=d
 		if changed then
 			flight:setFever(d,f) Sound.fever(d)
-			if d then fever:start(flight.rocket:GetPivot().Position,f) else fever:stop(true) end
+			if d then fever:start(flight.rocket:GetPivot().Position,f)
+			else
+				-- Fever also ends after the last gate even on a PERFECT (paid ×2): show that hit before closing
+				if a=="PERFECT" then
+					local body=O.bodies[f]
+					if body then fever:perfect(O.gateCF(body).Position,body.gateR) end
+				end
+				fever:stop(true,g~=nil and g==#plan.laps)
+			end
 		elseif d and a=="PERFECT" then
 			local body=O.bodies[f]
 			if body then fever:perfect(O.gateCF(body).Position,body.gateR) end
 		end
 		if not (changed and d) then callout(("%s   +%d"):format(a,b),JUDGE_COLOR[a]) end
-		if lapIndex then beats["hit"..(g or lapIndex)]=true act:set(a,a=="PERFECT" and "gold" or a=="GREAT" and "boost" or "slate") act:burst() end
+		-- Hold the grade on the button briefly before the lap loop takes it back
+		if lapIndex then beats["hit"..(g or lapIndex)]=true gradeUntil=os.clock()+.6 act:set(a,a=="PERFECT" and "gold" or a=="GREAT" and "boost" or "slate") act:burst() end
 		if a=="PERFECT" then Sound.play("perfect",nil,1+.06*c) end
 		tell(("%s   +%d   %s"):format(a,b,d and "ORBIT FEVER!" or ("FEVER "..c.."/2")))
 	elseif kind=="caught" then
@@ -402,9 +412,18 @@ Run.RenderStepped:Connect(function(dt)
 		flight:runTo(math.clamp(t-intro,0,flight.duration))
 		fever:track(flight.rocket:GetPivot().Position)
 		flightCamera:flight(flight,dt)
+		-- Latest lap whose window contains t; but keep the previous lap on screen until its PERFECT window has
+		-- passed (its gate is at the lap end, where the next lap starts), so the aligned cue covers the whole window.
+		local active
 		for i=#plan.laps,1,-1 do
 			local lap=plan.laps[i]
-			if t>=lap.start and t<=lap.gate+.54 then
+			if t>=lap.start and t<=lap.gate+.54 then active=i break end
+		end
+		if active and active>1 and not beats["hit"..(active-1)]
+			and t<=plan.laps[active-1].gate+plan.window+(flight.fever and .05 or 0)+.04 then active-=1 end
+		for _,i in {active} do
+			local lap=plan.laps[i]
+			do
 				if lapIndex~=i then startLap(i) end
 				local g=showGate(lap.body)
 				local left=lap.gate-t
@@ -416,7 +435,7 @@ Run.RenderStepped:Connect(function(dt)
 					G.setShrink(g,left<=1.2 and 1+math.clamp(left/1.2,0,1)*1.4 or nil)
 					G.setActive(g,aligned)
 				end
-				if not beats["hit"..i] then
+				if not beats["hit"..i] and os.clock()>=gradeUntil then
 					act:set(aligned and "现在 BOOST！" or ("BOOST  ·  %d%%"):format(math.floor(100*math.clamp((t-lap.start)/(lap.gate-lap.start),0,1))),aligned and "hot" or "boost",{pulse=aligned})
 				end
 				for j,obj in shards do if t>lap.shards[j]+.9 then obj:Destroy() shards[j]=nil end end

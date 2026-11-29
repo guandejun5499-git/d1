@@ -306,7 +306,8 @@ function F:perfect(gatePos, gateR)
 	end)
 end
 
-function F:stop(show)
+-- final = true：狂热是在最后一道门后结束的（后面没有门了），提示里不写「重新进入」
+function F:stop(show, final)
 	if not self.on then return end
 	self.on = false
 	self.fade = show and 0.7 or 0.01
@@ -317,7 +318,8 @@ function F:stop(show)
 	self.ui.badge.Visible = false
 	if show then
 		local e = self.ui
-		e.eSub.Text = ("本次狂热 PERFECT ×%d  ·  连续 2 次 PERFECT 重新进入"):format(self.count)
+		e.eSub.Text = final and ("本次狂热 PERFECT ×%d  ·  已飞完全部轨道"):format(self.count)
+			or ("本次狂热 PERFECT ×%d  ·  连续 2 次 PERFECT 重新进入"):format(self.count)
 		task.spawn(function()
 			local t0 = os.clock()
 			while true do

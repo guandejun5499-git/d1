@@ -150,6 +150,9 @@ function Workshop.applyTest(data,op,slot,value)
 			local old,new = w.staged[part],kit[part]
 			if old~=new then
 				adjust(w,part,old,1)
+				-- Studio-only test grant: a kit part the bag does not hold is given to the player (it then counts as
+				-- owned, so moving it out later returns it to the bag). Once owned it is reused, so each part is
+				-- granted at most once and the bag + staged invariant still holds.
 				if (w.bag[part.."_"..new] or 0)>0 then adjust(w,part,new,-1) end
 				w.staged[part] = new
 			end
