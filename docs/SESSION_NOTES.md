@@ -341,3 +341,6 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
     - 稀有度配色统一（史诗紫、传说彩虹 / 金橙），性能预算为自家 1,100 件以内；
     - 和逻辑阶段对齐排序。
   - `3D制作计划.md` 顶部加了指向两份清单的说明。
+- **11-30 会话分工**：M2 分为逻辑会话和美术会话同时推进。
+  - 规则写在美术清单第 8 节：文件归属、7 条接口约定、可以并行 / 不能并行的项目、Studio 和 git 协作。
+  - 逻辑清单加了 0.1 节，T2 / T4 / T5 按文件归属做了调整：`Orbits`、`PartPad`、`CatchArms` 归美术会话。
