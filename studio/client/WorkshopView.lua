@@ -81,14 +81,26 @@ function View.new(ctx)
 	self.upPrompt=self.prompt(self.upPart,"升级回收支架")
 	self.rollPrompt.MaxActivationDistance=13
 	self.upPrompt.MaxActivationDistance=8
+	-- One buy prompt per part pad: row 1 is PartPad_<i>, back rows (art S1) are PartPad_<i>_<k> when they exist
 	self.padPrompts={}
 	for i,slot in Parts.SLOTS do
-		local pad=self.rollArea:WaitForChild("PartPad_"..i)
-		local buy=self.prompt(pad:WaitForChild("Cap"),"购买"..E.SLOT_NAMES[slot])
-		buy.MaxActivationDistance=6
-		buy.Triggered:Connect(function() self:command("buy",slot,self.data.offers[slot]) end)
-		self.padPrompts[slot]=buy
+		for k=1,4 do
+			local pad=if k==1 then self.rollArea:WaitForChild("PartPad_"..i) else self.rollArea:FindFirstChild("PartPad_"..i.."_"..k)
+			local cap=pad and (if k==1 then pad:WaitForChild("Cap") else pad:FindFirstChild("Cap"))
+			if cap then
+				local buy=self.prompt(cap,"购买"..E.SLOT_NAMES[slot])
+				buy.MaxActivationDistance=6
+				buy.Triggered:Connect(function() self:command("buy",slot,k) end)
+				self.padPrompts[buy]={slot=slot,k=k,pad=pad}
+			end
+		end
 	end
+	-- Recycling shop (shop slot 1, T6): the art's ShopPrompt part when it exists, the shutter until then
+	local shop=self.home:WaitForChild("ShopSlots"):WaitForChild("Shop_1")
+	self.sellPrompt=self.prompt(shop:FindFirstChild("ShopPrompt") or shop:WaitForChild("Shutter"),"回收站 · 出售部件")
+	self.sellPrompt.MaxActivationDistance=10
+	self.sellPrompt.Triggered:Connect(function() self:open("sell") end)
+	self.oddsSign=self.rollArea:FindFirstChild("OddsSign")
 	self.rollPrompt.Triggered:Connect(function() self:command("roll") end)
 	self.upPrompt.Triggered:Connect(function() self:open("upgrade") end)
 	self.progress=textBox(self.gui,"木星航线",nil)
@@ -168,14 +180,15 @@ function View:controls()
 	consider(self.padPrompt,idle and w.pad)
 	consider(self.rollPrompt,free)
 	consider(self.upPrompt,free)
-	for slot,p in self.padPrompts do
-		local tier=w and w.offers[slot]
-		local offer=free and tier and tier>1 and not w.sold[slot]
+	consider(self.sellPrompt,free)
+	for p,at in self.padPrompts do
+		local tier=w and w.offers[at.slot] and w.offers[at.slot][at.k]
+		local offer=free and tier and tier>1 and not w.sold[at.slot][at.k]
 		consider(p,offer)
-		if offer then p.ActionText=("%s · %d 金币"):format(E.PART_NAMES[slot][tier],E.PRICE[slot][tier]) end
+		if offer then p.ActionText=("%s · %d 金币"):format(E.PART_NAMES[at.slot][tier],E.PRICE[at.slot][tier]) end
 	end
-	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt} do p.Enabled=p==nearest end
-	for _,p in self.padPrompts do p.Enabled=p==nearest end
+	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt,self.sellPrompt} do p.Enabled=p==nearest end
+	for p in self.padPrompts do p.Enabled=p==nearest end
 	local target
 	if idle then
 		if w.guide=="assembly" or w.guide=="tank" then target=self.bay.Turntable
@@ -187,6 +200,7 @@ function View:controls()
 end
 function View:command(op,slot,tier)
 	if self.busy or self.animating or not self.data or not self.idle() then return end
+	if op=="buy" then self.lastBuy=tier end
 	self.busy=true
 	self:controls()
 	self.send(self.data.revision,op,slot,tier)
@@ -220,6 +234,25 @@ local function route(p)
 	local result={}
 	for _,leg in p.legs do table.insert(result,leg.flyby and planetName(leg.body) or (planetName(leg.body).." ×"..leg.orbits)) end
 	return table.concat(result," → ")
+end
+local function oddsText(odds)
+	local parts={}
+	for i,p in odds do
+		local pct=p*100
+		table.insert(parts,("%s %s%%"):format(E.TIER_NAMES[i],if pct>=10 then ("%d"):format(math.round(pct)) else ("%.1f"):format(pct)))
+	end
+	return table.concat(parts," · ")
+end
+-- Roll upgrade rows (T4): luck and pads, shown under the roll results (the art's S2 holo board mirrors them later)
+local function upgradeRows(self,row,w)
+	local luck,rolls=E.LUCK[w.luckLv],E.ROLLS[w.rollsLv]
+	local nextLuck,nextRolls=E.LUCK[w.luckLv+1],E.ROLLS[w.rollsLv+1]
+	row(("幸运 %gx → %s"):format(luck.mult,nextLuck and ("%gx"):format(nextLuck.mult) or "已满级"),function() self:command("upgradeLuck") end,
+		luck.cost~=nil and luck.cost<=self.coins.Value)
+	if luck.cost then row(("升级幸运 · %d 金币%s"):format(luck.cost,luck.cost>self.coins.Value and (" · 还差 %d"):format(luck.cost-self.coins.Value) or "")) end
+	row(("点位 %d → %s"):format(rolls.pads,nextRolls and tostring(nextRolls.pads) or "已满级（Robux 可再 +1）"),function() self:command("upgradeRolls") end,
+		rolls.cost~=nil and rolls.cost<=self.coins.Value)
+	if rolls.cost then row(("升级点位 · %d 金币%s"):format(rolls.cost,rolls.cost>self.coins.Value and (" · 还差 %d"):format(rolls.cost-self.coins.Value) or "")) end
 end
 local function difference(w,slot,tier)
 	local eq=table.clone(Rules.basic)
@@ -274,6 +307,14 @@ function View:render()
 		local levels={}
 		for i in E.BRACKET do levels[i]="L"..i end
 		choices(levels,function(i) self:command("testLevel",nil,i) end,w.level)
+		row(("幸运 · %gx"):format(E.LUCK[w.luckLv].mult))
+		local luckLabels={}
+		for i,lv in E.LUCK do luckLabels[i]=("%gx"):format(lv.mult) end
+		choices(luckLabels,function(i) self:command("testLuck",nil,i) end,w.luckLv)
+		row("点位 · 每个部位的部件台数")
+		local rollLabels={}
+		for i,lv in E.ROLLS do rollLabels[i]=tostring(lv.pads) end
+		choices(rollLabels,function(i) self:command("testRolls",nil,i) end,w.rollsLv)
 		row("领取测试金币")
 		local labels={}
 		for i,amount in Workshop.testCoins do labels[i]="+"..amount end
@@ -292,21 +333,43 @@ function View:render()
 			row(gap>0 and ("还差 %d 金币"):format(gap) or ("升级 · %d 金币"):format(lv.cost),function() self:command("upgrade") end,gap<=0)
 		else row("支架已满级") end
 	elseif mode=="roll" then
-		row("免费 Roll · 基础 55% / 高级 35% / 精英 10%")
+		local ctx=self.ctx
+		row(("免费 Roll · 幸运 %gx · 每个部位 %d 座台\n%s"):format(ctx.luck,ctx.pads,oddsText(ctx.odds)))
 		for _,slot in Parts.SLOTS do
-			local tier=w.offers[slot]
-			if tier then
+			for k,tier in w.offers[slot] or {} do
 				local price=E.PRICE[slot][tier]
 				local owned=w.bag[slot.."_"..tier] or 0
-				local status=if w.sold[slot] then "已入包" elseif tier==1 then "不限量" elseif price>self.coins.Value then ("还差 %d 金币"):format(price-self.coins.Value) else ("购买 %d 金币"):format(price)
-				row(("%s · %s · 已有 %s\n%s"):format(E.PART_NAMES[slot][tier],status,tier==1 and "∞" or owned,difference(w,slot,tier)),function() self:command("buy",slot,tier) end,not w.sold[slot] and tier>1 and price<=self.coins.Value)
+				local sold=w.sold[slot][k]
+				-- Lure: high tiers are offered even when the player can't afford them yet (coin packs arrive in T9)
+				local status=if sold then "已入包" elseif tier==1 then "不限量" elseif price>self.coins.Value then ("还差 %d 金币 · 获取金币"):format(price-self.coins.Value) else ("购买 %d 金币"):format(price)
+				row(("%s%s · %s · %s · 已有 %s\n%s"):format(#w.offers[slot]>1 and ("台 %d · "):format(k) or "",E.TIER_NAMES[tier],E.PART_NAMES[slot][tier],status,tier==1 and "∞" or owned,difference(w,slot,tier)),
+					function() self:command("buy",slot,k) end,not sold and tier>1 and price<=self.coins.Value)
 			end
 		end
 		row("再 Roll 一次",function() self:command("roll") end)
+		upgradeRows(self,row,w)
+	elseif mode=="sell" then
+		row(("回收站 · 按原价 %d%% 回收 · 基础件、待组装和发射台上的件不可卖"):format(math.round(E.SELL_RATE*100)))
+		local dupes=Workshop.duplicates(w)
+		local total=0
+		for _,item in dupes do total+=item.coins end
+		local all=row(#dupes>0 and ("一键出售重复件 · 每种留 1 件 · +%d 金币"):format(total) or "没有重复的部件",function() self:command("sellDuplicates") end,#dupes>0)
+		if #dupes>0 then style.apply(all,"gold") end
+		for _,slot in Parts.SLOTS do
+			for tier=2,E.TIERS do
+				local owned=w.bag[slot.."_"..tier] or 0
+				local free=Workshop.sellable(w,slot,tier)
+				local inUse=if w.staged[slot]==tier or (w.pad and w.pad[slot]==tier) then " · 使用中" else ""
+				if owned>0 or w.staged[slot]==tier then
+					row(("%s %s · 背包 %d%s\n出售 1 件 +%d 金币"):format(E.TIER_NAMES[tier],E.PART_NAMES[slot][tier],owned,inUse,Workshop.sellPrice(slot,tier)),
+						function() self:command("sell",slot.."_"..tier,1) end,free>0)
+				end
+			end
+		end
 	else
 		local editable=mode=="bay"
 		local p,reason=Workshop.preview(w.staged)
-		row(editable and "组装舱 · 待组装" or "背包 · 前往组装舱可装配")
+		row(editable and "组装舱 · 待组装" or "背包 · 前往组装舱可装配 · 回收站可出售")
 		if editable then
 			row(p and (("推重比 %.2f · 干重 %.1f / 湿重 %.1f t · Δv %d\n%s"):format(p.twr,p.dry,p.wet,math.round(p.dv or 0),reason or (route(p)..(" · %d 金币 / %.1f 秒"):format(p.coins,p.duration)))) or reason)
 			if p and p.ideal then row(("理想 Δv %d  − 重力 %d  − 阻力 %d  − 姿态 %d"):format(math.round(p.ideal),math.round(p.gravity),math.round(p.drag),math.round(p.stability))) end
@@ -340,18 +403,37 @@ function View:staging()
 	local _,reason=Workshop.preview(w.staged)
 	AB.setStatus(self.bay,reason and "staging" or "ready",count)
 end
+-- Every built pad shows its offer (pads beyond the current offers stay idle until the next roll)
 function View:offers()
 	local w=self.data
 	for i,slot in Parts.SLOTS do
-		local mode=if w.sold[slot] then "sold" elseif w.offers[slot] then "offer" else "idle"
-		local tier=w.offers[slot]
-		Parts.setState(self.rollArea["PartPad_"..i],{mode=mode,tier=tier,price=tier and E.PRICE[slot][tier],name=tier and E.PART_NAMES[slot][tier]},{homeColor=self.color})
+		for k=1,4 do
+			local pad=self.rollArea:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
+			if pad then
+				local tier=w.offers[slot] and w.offers[slot][k]
+				local mode=if tier and w.sold[slot][k] then "sold" elseif tier then "offer" else "idle"
+				Parts.setState(pad,{mode=mode,tier=tier,price=tier and E.PRICE[slot][tier],name=tier and E.PART_NAMES[slot][tier]},{homeColor=self.color})
+			end
+		end
+	end
+	-- The odds sign shows the odds for the current total luck (paid random items must publish their odds)
+	local label=self.oddsSign and self.oddsSign:FindFirstChild("TextLabel",true)
+	if label and self.ctx then
+		for _,t in self.oddsSign:GetDescendants() do
+			if t:IsA("TextLabel") and t.Text:find("%%") then t.Text=oddsText(self.ctx.odds) end
+		end
 	end
 end
-function View:update(w,op,slot,reason,streak,best,maxDest)
+function View:padsUnlocked(pads)
+	-- Art F3 plays the floor-slide / pad-rise show here; until then a callout and the unlock chord
+	sound.chord("unlock")
+	self.tell(("点位升级 · 每个部位 %d 座部件台，下次 Roll 生效"):format(pads))
+end
+function View:update(w,op,slot,reason,streak,best,maxDest,ctx)
 	local prev=self.data
 	self.data=w
 	self.maxDest=maxDest or 0
+	self.ctx=ctx or Workshop.context({workshop=w})
 	self.busy=false
 	local p=Workshop.preview(w.staged) or Rules.performance(w.pad or Rules.basic)
 	-- Next planet beyond the farthest one reached, and how far the staged rocket gets towards it
@@ -376,7 +458,11 @@ function View:update(w,op,slot,reason,streak,best,maxDest)
 		self.animating=true
 		self:controls()
 		sound.play("roll",self.rollPart)
-		local show=RR.prepare(self.rollArea,w.offers,{homeColor=self.color})
+		-- RollReveal (art) reveals the front row; back rows switch straight to their offers in self:offers()
+		local front={}
+		-- RollReveal.PILLAR_H only has tiers 1–3 until art F4: epic / legendary reveal as elite, then the pad shows the real tier
+		for _,s in Parts.SLOTS do front[s]=w.offers[s] and math.min(w.offers[s][1],3) end
+		local show=RR.prepare(self.rollArea,front,{homeColor=self.color})
 		local start=os.clock()
 		repeat
 			show:runTo(math.min(1,(os.clock()-start)/1.2)*show.duration)
@@ -394,18 +480,26 @@ function View:update(w,op,slot,reason,streak,best,maxDest)
 		sound.play("buy")
 		self.animating=true
 		self:controls()
-		local i=table.find(Parts.SLOTS,slot)
+		local i,k=table.find(Parts.SLOTS,slot),self.lastBuy or 1
+		local pad=self.rollArea:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
 		local root=Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if root then RR.buy(self.rollArea["PartPad_"..i],root,{homeColor=self.color}) end
+		if root and pad then RR.buy(pad,root,{homeColor=self.color}) end
 		self:offers()
 		self.animating=false
-		self.tell("已购买 · "..E.PART_NAMES[slot][w.offers[slot]].."已入背包")
+		self.tell("已购买 · "..E.PART_NAMES[slot][w.offers[slot][k]].."已入背包")
 	elseif op=="testKit" then
 		self:close()
 		self:staging()
 		JR.setUnlocked(w.jupiter and 1 or 0)
 	elseif op=="testLevel" then
 		self.tell(("测试支架已切换到 L%d · %s"):format(w.level,E.BRACKET[w.level].name))
+	elseif op=="testLuck" or op=="upgradeLuck" then
+		if op=="upgradeLuck" then sound.chord("unlock") end
+		self:offers()
+		self.tell(("总幸运 %gx · 概率牌已更新"):format(self.ctx.luck))
+	elseif op=="sell" or op=="sellDuplicates" then
+		sound.play("buy")
+		self.tell(op=="sell" and "已出售 · 金币已到账" or "重复件已全部出售")
 	elseif op=="testCoins" then
 		self.tell("测试金币已到账")
 	elseif op=="assemble" then

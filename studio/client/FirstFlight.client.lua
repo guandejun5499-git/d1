@@ -311,7 +311,9 @@ Input.InputEnded:Connect(function(i) if i==holding or (holding and i.UserInputTy
 net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h)
 	if kind=="workshop" then
 		if b=="init" then phase=a.pad and "pad" or "bay" end
-		work:update(a,b,c,d,e,f,g)
+		work:update(a,b,c,d,e,f,g,h)
+	elseif kind=="padsUnlocked" then
+		work:padsUnlocked(a)
 	elseif kind=="retry" then
 		if a=="charge" and phase=="charge" then
 			holding=nil

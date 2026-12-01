@@ -19,6 +19,9 @@ return function(home,index)
 	local rollButton=rollArea.RollButton.Button
 	local board=home.LaunchArea.FrameBoard
 	local boardButton=board.UpgradeButton
+	-- Shop slot 1 is the recycling shop (T6); the art adds a ShopPrompt part later, the shop body is the station until then
+	local sellShop=home:WaitForChild("ShopSlots"):WaitForChild("Shop_1")
+	local sellStation=sellShop:FindFirstChild("ShopPrompt") or sellShop:WaitForChild("Body")
 	local padFrame=Build.homeFrame(index)*CFrame.new(0,0,-26)
 	local owner,state
 	local leaving=false
@@ -46,8 +49,21 @@ return function(home,index)
 		Arms.updateBoard(board,level)
 	end
 
+	-- Roll context inputs (T4). Robots (T7), index (T8) and kun (T11) add luck later; Robux passes (T9) are
+	-- simulated in Studio through Economy.TEST_PASSES; the luck potion lasts until data.luckPotionUntil.
+	local function rollExtra(data)
+		local test=studio and E.TEST_PASSES or {}
+		return {robotLuck=0,indexLuck=0,kunLuck=0,luck2=test.luck2==true,extraPad=test.extraPad==true,
+			potion=(data.luckPotionUntil or 0)>os.time()}
+	end
+	-- Part pad k of a slot: row 1 is PartPad_<i>, the back rows (art S1) are PartPad_<i>_<k>
+	local function partPad(i,k)
+		return rollArea:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
+	end
+
 	local function snapshot(s,op,slot,reason)
-		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak,s.data.maxDest)
+		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak,s.data.maxDest,
+			Workshop.context(s.data,rollExtra(s.data)))
 	end
 
 	local function transact(player,s,revision,op,slot,tier)
@@ -58,17 +74,20 @@ return function(home,index)
 		if revision~=s.data.workshop.revision then snapshot(s,"error",nil,"状态已更新，请重试") return end
 		if typeof(op)~="string" or (slot~=nil and typeof(slot)~="string") or (tier~=nil and typeof(tier)~="number") then return end
 		local station
-		local testing=op=="testKit" or op=="testLevel" or op=="testCoins"
+		local testing=op=="testKit" or op=="testLevel" or op=="testCoins" or op=="testLuck" or op=="testRolls"
 		if testing then
 			if not studio then snapshot(s,"error",nil,"仅 Studio 测试可用") return end
-		elseif op=="roll" then station=rollButton
+		elseif op=="roll" or op=="upgradeLuck" or op=="upgradeRolls" then station=rollButton
 		elseif op=="buy" then
+			-- Near that pad, or near the Roll button (same as Loop 1); pads the art has not built yet use the button
 			local index=table.find(E.SLOTS,slot)
-			if not index then return end
-			station=rollArea["PartPad_"..index].Cap
+			if not index or typeof(tier)~="number" then return end
+			local padModel=tier%1==0 and tier>=1 and tier<=4 and partPad(index,tier)
+			station=if padModel and padModel:FindFirstChild("Cap") then padModel.Cap else rollButton
 			if near(player,rollButton) then station=rollButton end
 		elseif op=="upgrade" then station=boardButton
 		elseif op=="stage" or op=="assemble" then station=bay
+		elseif op=="sell" or op=="sellDuplicates" then station=sellStation
 		else return end
 		if station and not near(player,station) then snapshot(s,"error",nil,"请靠近对应操作台") return end
 		if (op=="roll" or op=="buy") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"揭晓中") return end
@@ -81,7 +100,7 @@ return function(home,index)
 			if d.workshop.lastCommand==token then reason=nil return end
 			if d.workshop.revision~=revision then reason="状态已更新" return end
 			if testing then reason=Workshop.applyTest(d,op,slot,tier)
-			else reason=Workshop.apply(d,op,slot,tier,Random.new(seed)) end
+			else reason=Workshop.apply(d,op,slot,tier,Random.new(seed),Workshop.context(d,rollExtra(d))) end
 			if not reason then d.workshop.lastCommand=token end
 		end)
 		s.writing=false
@@ -105,6 +124,8 @@ return function(home,index)
 		publish()
 		snapshot(s,op,slot)
 		if assembling then send("assemble",data.workshop.pad) end
+		-- New pad row: the client plays the floor-slide and pad-rise show (art F3), the row joins the next roll
+		if op=="upgradeRolls" or op=="testRolls" then send("padsUnlocked",Workshop.context(data,rollExtra(data)).pads) end
 	end
 
 	local function join(player)

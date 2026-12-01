@@ -12,14 +12,80 @@ end
 -- Inventory invariant: every owned non-basic part is either in the bag or in a staged slot.
 -- The pad is a snapshot of the staged set at assembly time, so its parts are not counted a second time.
 -- Save v2 (M2) starts fresh: there is no migration from v1 saves.
+-- offers[slot] / sold[slot] are arrays, one entry per part pad (T4); luckLv 1–6, rollsLv 1–3.
 function Workshop.initialize(data)
-	if data.workshop then return end
-	local veteran = data.flights > 0
-	data.workshop = {
-		revision = 0, level = 1, rolls = 0, bag = {}, pity = {}, offers = {}, sold = {},
-		staged = table.clone(Rules.basic), pad = veteran and table.clone(Rules.basic) or nil,
-		guide = veteran and "roll" or "assembly", jupiter = false,
-	}
+	local w = data.workshop
+	if not w then
+		local veteran = data.flights > 0
+		data.workshop = {
+			revision = 0, level = 1, rolls = 0, bag = {}, pity = {}, offers = {}, sold = {},
+			staged = table.clone(Rules.basic), pad = veteran and table.clone(Rules.basic) or nil,
+			guide = veteran and "roll" or "assembly", jupiter = false, luckLv = 1, rollsLv = 1,
+		}
+		return
+	end
+	-- v2 saves written before T4 (Studio tests): single offers become one-pad arrays
+	w.luckLv, w.rollsLv = w.luckLv or 1, w.rollsLv or 1
+	for _,slot in E.SLOTS do
+		if typeof(w.offers[slot])=="number" then w.offers[slot] = {w.offers[slot]} end
+		if typeof(w.sold[slot])=="boolean" then w.sold[slot] = {w.sold[slot]} end
+	end
+end
+
+--[[
+	Roll context (T4). The server builds it for every command; the client gets the same numbers in the snapshot.
+	total luck = (luck level + robots + index 100% node + kun treasure) × Robux luck ×2 × potion ×1.5
+	pads = rolls level (1–3) + Robux extra pad (→ 4)
+	extra = {robotLuck, indexLuck, kunLuck, luck2, extraPad, potion}: T7 / T8 / T11 / T9 fill these in (0 / false until then)
+]]
+function Workshop.context(data,extra)
+	extra = extra or {}
+	local w = data.workshop
+	local luck = E.LUCK[w.luckLv].mult+(extra.robotLuck or 0)+(extra.indexLuck or 0)+(extra.kunLuck or 0)
+	if extra.luck2 then luck *= E.PASS_LUCK end
+	if extra.potion then luck *= E.KUN.potionMult end
+	local pads = E.ROLLS[w.rollsLv].pads+(if extra.extraPad then 1 else 0)
+	return {luck=luck,pads=pads,odds=Workshop.odds(luck)}
+end
+
+-- Five-tier odds for a total luck (same as m2_economy.py tier_odds): luck multiplies the elite, epic and
+-- legendary weights, advanced stays, basic takes the remainder; when nothing is left everything is normalised.
+function Workshop.odds(luck)
+	local w = {0, E.BASE_WEIGHT[2]}
+	for i=3,5 do w[i] = E.BASE_WEIGHT[i]*luck end
+	local sum = w[2]+w[3]+w[4]+w[5]
+	if sum<=100 then
+		w[1] = 100-sum
+	else
+		for i=1,5 do w[i] = w[i]*100/sum end
+	end
+	for i=1,5 do w[i] /= 100 end
+	return w
+end
+
+-- Sell price of one part (T6)
+function Workshop.sellPrice(slot,tier)
+	return math.round(E.PRICE[slot][tier]*E.SELL_RATE)
+end
+-- How many of a bag entry can be sold: the rocket on the pad keeps its part even after staged moved on
+-- (staged parts are already outside the bag; basic parts are unlimited and never sold).
+function Workshop.sellable(w,slot,tier)
+	if not E.PRICE[slot] or tier<=1 then return 0 end
+	local held = w.bag[slot.."_"..tier] or 0
+	if w.pad and w.pad[slot]==tier and w.staged[slot]~=tier then held -= 1 end
+	return math.max(held,0)
+end
+-- Duplicates to sell so that one of each part is kept (bag + staged together)
+function Workshop.duplicates(w)
+	local out = {}
+	for _,slot in E.SLOTS do
+		for tier=2,E.TIERS do
+			local owned = (w.bag[slot.."_"..tier] or 0)+(if w.staged[slot]==tier then 1 else 0)
+			local count = math.min(Workshop.sellable(w,slot,tier),owned-1)
+			if count>0 then table.insert(out,{slot=slot,tier=tier,count=count,coins=count*Workshop.sellPrice(slot,tier)}) end
+		end
+	end
+	return out
 end
 
 function Workshop.preview(staged)
@@ -33,29 +99,38 @@ function Workshop.preview(staged)
 	return p
 end
 
--- Loop 1 roll (3 tiers, 55 / 35 / 10). M2 five-tier odds, luck and multiple pads arrive in T4.
-local function roll(w,rng)
-	local pity = {}
+local function draw(rng,odds,from)
+	local total = 0
+	for i=from,5 do total += odds[i] end
+	local r = rng:NextNumber()*total
+	for i=from,5 do
+		r -= odds[i]
+		if r<=0 then return i end
+	end
+	return 5
+end
+
+-- T4 roll: every pad of every slot draws once with the context odds. Pity counts draws per slot: after
+-- E.PITY draws without an elite or better, the next draw only picks elite / epic / legendary (by their odds).
+-- The first roll gives the advanced tank on pad 1 (the guide's gift).
+local function roll(w,rng,ctx)
 	local first = w.rolls == 0
 	for _,slot in E.SLOTS do
-		if (w.pity[slot] or 0)>=E.PITY and not (first and slot=="tank") then table.insert(pity,slot) end
-	end
-	local guaranteed = {}
-	for _=1,math.min(#pity,rng:NextInteger(1,2)) do
-		guaranteed[table.remove(pity,rng:NextInteger(1,#pity))] = true
-	end
-	w.sold = {}
-	for _,slot in E.SLOTS do
-		local n = rng:NextInteger(1,100)
-		local tier = if guaranteed[slot] or n>90 then 3 elseif n>55 then 2 else 1
-		if first and slot=="tank" then tier=2 end
-		w.offers[slot] = tier
-		w.pity[slot] = if tier>=3 then 0 else (w.pity[slot] or 0)+1
+		local offers, sold = {}, {}
+		for k=1,ctx.pads do
+			local tier
+			if first and slot=="tank" and k==1 then tier = 2
+			elseif (w.pity[slot] or 0)>=E.PITY then tier = draw(rng,ctx.odds,3)
+			else tier = draw(rng,ctx.odds,1) end
+			w.pity[slot] = if tier>=3 then 0 else (w.pity[slot] or 0)+1
+			offers[k], sold[k] = tier, false
+		end
+		w.offers[slot], w.sold[slot] = offers, sold
 	end
 	w.rolls += 1
 	if first then
 		adjust(w,"tank",2,1)
-		w.sold.tank = true
+		w.sold.tank[1] = true
 		w.guide = "tank"
 		for _,slot in E.SLOTS do w.staged[slot] = w.staged[slot] or 1 end
 	end
@@ -66,23 +141,31 @@ local function reaches(staged,index)
 	return p.destIndex ~= nil and p.destIndex >= index
 end
 
-function Workshop.apply(data,op,slot,tier,rng)
+local function whole(n,lo,hi)
+	return typeof(n)=="number" and n%1==0 and n>=lo and n<=hi
+end
+
+-- op, slot, arg: buy → arg = pad index k; stage → arg = tier; sell → slot = "slot_tier", arg = count.
+-- ctx = Workshop.context(...) (roll only).
+function Workshop.apply(data,op,slot,tier,rng,ctx)
 	local w = data.workshop
 	if op=="roll" then
 		if data.flights==0 then return "先完成首飞" end
-		roll(w,rng)
+		roll(w,rng,ctx or Workshop.context(data))
 	elseif op=="buy" then
 		if not E.PRICE[slot] then return "未知部位" end
-		local offer = w.offers[slot]
-		if w.sold[slot] or offer~=tier or not offer or offer==1 then return "该部件不可购买" end
+		local offers, sold = w.offers[slot], w.sold[slot]
+		local k = tier
+		if not offers or not whole(k,1,#offers) or sold[k] or offers[k]==1 then return "该部件不可购买" end
+		local offer = offers[k]
 		local price = E.PRICE[slot][offer]
 		if data.coins<price then return ("还差 %d 金币"):format(price-data.coins) end
 		data.coins -= price
-		w.sold[slot] = true
+		sold[k] = true
 		adjust(w,slot,offer,1)
 	elseif op=="stage" then
 		if data.flights==0 then return "首飞使用预装基础件" end
-		if not E.PRICE[slot] or typeof(tier)~="number" or tier%1~=0 or tier<0 or tier>E.TIERS then return "无效部件" end
+		if not E.PRICE[slot] or not whole(tier,0,E.TIERS) then return "无效部件" end
 		local old = w.staged[slot]
 		if old==tier or (not old and tier==0) then return "槽位没有变化" end
 		if tier>1 and (w.bag[slot.."_"..tier] or 0)<1 then return "背包数量不足" end
@@ -106,6 +189,31 @@ function Workshop.apply(data,op,slot,tier,rng)
 		if data.coins<cost then return ("还差 %d 金币"):format(cost-data.coins) end
 		data.coins -= cost
 		w.level += 1
+	elseif op=="upgradeLuck" or op=="upgradeRolls" then
+		local luck = op=="upgradeLuck"
+		local cost = if luck then E.LUCK[w.luckLv].cost else E.ROLLS[w.rollsLv].cost
+		if not cost then return if luck then "幸运已满级" else "点位已满级" end
+		if data.flights==0 then return "先完成首飞" end
+		if data.coins<cost then return ("还差 %d 金币"):format(cost-data.coins) end
+		data.coins -= cost
+		if luck then w.luckLv += 1 else w.rollsLv += 1 end
+	elseif op=="sell" then
+		-- T6: slot = bag key "slot_tier", tier = count
+		local part, t = string.match(if typeof(slot)=="string" then slot else "", "^(%a+)_(%d)$")
+		t = tonumber(t)
+		if not part or not E.PRICE[part] or not whole(t,2,E.TIERS) then return "无效部件" end
+		local count = tier
+		if not whole(count,1,999) then return "数量无效" end
+		if count>Workshop.sellable(w,part,t) then return "这件正在使用或数量不足" end
+		adjust(w,part,t,-count)
+		data.coins += count*Workshop.sellPrice(part,t)
+	elseif op=="sellDuplicates" then
+		local list = Workshop.duplicates(w)
+		if #list==0 then return "没有重复的部件" end
+		for _,item in list do
+			adjust(w,item.slot,item.tier,-item.count)
+			data.coins += item.coins
+		end
 	else
 		return "未知操作"
 	end
@@ -152,6 +260,12 @@ function Workshop.applyTest(data,op,slot,value)
 	elseif op=="testLevel" then
 		if not E.BRACKET[value] then return "无效支架等级" end
 		w.level = value
+	elseif op=="testLuck" then
+		if not E.LUCK[value] then return "无效幸运等级" end
+		w.luckLv = value
+	elseif op=="testRolls" then
+		if not E.ROLLS[value] then return "无效点位等级" end
+		w.rollsLv = value
 	elseif op=="testCoins" then
 		if not table.find(Workshop.testCoins,value) then return "无效金币数量" end
 		data.coins += value

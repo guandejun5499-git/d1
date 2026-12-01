@@ -434,3 +434,18 @@ CFrame.new(Vector3.new(math.sin(a), 0, math.cos(a)) * 122) * CFrame.Angles(0, a,
 
 - 测试：Edit 里跑 `studio/tests` 的四个文件（克隆 `OrbitShared` 到 ServerStorage 再 require，测完删除）；T10 对照见 SESSION_NOTES。
 - Play 驱动方法：Client 里 `task.spawn` 一个脚本，直接 `FireServer("work" / "charge" / "release" / "boost" / "shard" / "catch")`，`OnClientEvent` 的结果写进 `workspace` 属性再读（角色用 `PivotTo` 移到组装舱 / 发射台旁）。
+
+## 19. [逻辑] M2 阶段 B：Roll 幸运 / 点位、支架 L6、出售（11-30，待用户验收）
+
+分支 `feat/m2-logic`。Studio 已同步、和本地逐字节一致，已提交并保存（11-30）。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Workshop` | `offers` / `sold` 改数组（每座台一项）；`context(data, extra)` → `{luck, pads, odds}`；`odds(luck)`；Roll 逐台抽取 + 按部位保底；`buy(slot, k)`；`upgradeLuck` / `upgradeRolls`；`sell` / `sellDuplicates`、`sellable`、`duplicates`、`sellPrice`；测试 `testLuck` / `testRolls` |
+| `ServerScriptService.HomeSession` | `rollExtra`（Robux / 药水 / 机器人等的钩子）、快照带 context、买台按 `PartPad_<i>_<k>` 判距离（没有就用 Roll 按钮）、出售站 = `ShopSlots.Shop_1`（`ShopPrompt` 或 `Body`）、`padsUnlocked` 事件 |
+| `StarterPlayerScripts.WorkshopView` | 每座台一个购买 Prompt、Roll 面板（概率、多台、诱惑、升级两行）、回收站面板、概率牌改写、测试面板幸运 / 点位 |
+| `StarterPlayerScripts.HarborView` | 邻居部件台按数组显示 |
+| `StarterPlayerScripts.FirstFlight` | 转发第 8 个快照参数和 `padsUnlocked` |
+
+- `RollReveal` 只收第 1 排，且档位先压到 3（`PILLAR_H` 缺 4–5，见 SESSION_NOTES）。
+- Play 时 Roll 面板只在「领取」结算单之后才会自动打开（`idle()` 需要 bay / pad / confirm 阶段）；驱动脚本直接发远程事件时要先按空格领取。

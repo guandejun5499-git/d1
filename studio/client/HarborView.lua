@@ -30,6 +30,26 @@ local function clearFlight(v)
 	v.flight=nil
 	v.flightId=nil
 end
+-- Neighbour pads (T4): offers[slot] / sold[slot] are arrays, one entry per pad (PartPad_<i>, back rows PartPad_<i>_<k>)
+local function frontOffers(data)
+	local front={}
+	-- RollReveal.PILLAR_H only has tiers 1–3 until art F4 (epic / legendary reveal as elite, showPads then sets the real tier)
+	for _,slot in Parts.SLOTS do front[slot]=data.offers and data.offers[slot] and math.min(data.offers[slot][1],3) end
+	return front
+end
+local function showPads(v,roll,data)
+	for i,slot in Parts.SLOTS do
+		for k=1,4 do
+			local pad=roll:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
+			if pad then
+				local tier=data.offers and data.offers[slot] and data.offers[slot][k]
+				local sold=tier and data.sold and data.sold[slot] and data.sold[slot][k]
+				Parts.setState(pad,{mode=if sold then "sold" elseif tier then "offer" else "idle",tier=tier,
+					price=tier and E.PRICE[slot][tier],name=tier and E.PART_NAMES[slot][tier]},{homeColor=v.color,lite=true})
+			end
+		end
+	end
+end
 local function draw(v,data,now,near)
 	local home=v.home
 	local area=home:FindFirstChild("LaunchArea")
@@ -64,14 +84,9 @@ local function draw(v,data,now,near)
 				v.rocket.Name="PadRocket"
 			end
 			if recent and data.event=="roll" then
-				v.reveal=Roll.prepare(roll,data.offers,{homeColor=v.color,lite=true})
+				v.reveal=Roll.prepare(roll,frontOffers(data),{homeColor=v.color,lite=true})
 			else
-				for i,slot in Parts.SLOTS do
-					local pad=roll:FindFirstChild("PartPad_"..i)
-					local tier=data.offers and data.offers[slot]
-					if pad then Parts.setState(pad,{mode=data.sold and data.sold[slot] and "sold" or tier and "offer" or "idle",tier=tier,
-						price=tier and E.PRICE[slot][tier],name=tier and E.PART_NAMES[slot][tier]},{homeColor=v.color,lite=true}) end
-				end
+				showPads(v,roll,data)
 			end
 			local staged=data.staged or {}
 			local filled=0
@@ -104,9 +119,7 @@ local function draw(v,data,now,near)
 		v.reveal:runTo(v.reveal.duration*fraction)
 		if fraction==1 then
 			v.reveal:cleanup() v.reveal=nil
-			for i,slot in Parts.SLOTS do
-				if data.sold[slot] then Parts.setState(roll["PartPad_"..i],{mode="sold"},{lite=true}) end
-			end
+			showPads(v,roll,data)
 		end
 	end
 	local f=data.flight
