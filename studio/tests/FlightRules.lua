@@ -10,6 +10,8 @@ return function(R)
 	assert(R.gate(.53,.18,false)=="OK" and R.gate(.55,.18,false)=="MISS")
 	assert(R.ignition(1.36)=="perfect" and R.ignition(3.265)=="super")
 	assert(R.ignition(3.4)=="stall" and R.ignition(.3)=="normal")
+	assert(R.ignition(1.21)=="perfect" and R.ignition(1.51)=="perfect" and R.ignition(1.18)=="good" and R.ignition(1.53)=="good")
+	assert(R.ignition(3.21)=="super" and R.ignition(3.33)=="super" and R.ignition(3.19)=="stall" and R.ignition(3.35)=="stall")
 	assert(R.catch(.15,.16)=="perfect" and R.catch(.5,.16)=="great")
 	assert(R.catch(.6,.16)=="early" and R.catch(-.01,.16)=="crash")
 	local clock={wall=1,t=2,rate=1.2,slow=8}

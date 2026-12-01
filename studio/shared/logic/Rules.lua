@@ -107,11 +107,11 @@ end
 function R.ignition(t)
 	local v,stage=R.gauge(t)
 	if stage==0 then
-		if v>=.78 and v<=.92 then return "perfect",1.25 end
+		if v>=.75 and v<=.95 then return "perfect",1.25 end
 		if v>=.60 and v<=.97 then return "good",1.1 end
 		return "normal",1
 	end
-	if stage==2 and v>=.82 and v<=.88 then return "super",1.6 end
+	if stage==2 and v>=.78 and v<=.93 then return "super",1.6 end
 	return "stall",1
 end
 function R.gate(errorTime,window,fever)

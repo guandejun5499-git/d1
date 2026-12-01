@@ -449,3 +449,13 @@ CFrame.new(Vector3.new(math.sin(a), 0, math.cos(a)) * 122) * CFrame.Angles(0, a,
 
 - `RollReveal` 只收第 1 排，且档位先压到 3（`PILLAR_H` 缺 4–5，见 SESSION_NOTES）。
 - Play 时 Roll 面板只在「领取」结算单之后才会自动打开（`idle()` 需要 bay / pad / confirm 阶段）；驱动脚本直接发远程事件时要先按空格领取。
+
+## 20. [逻辑] 点火判定窗口放宽（11-30，待用户验收）
+
+Studio 已同步、和本地逐字节一致，未保存、未提交。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Rules` | `ignition`：完美 `.75–.95`（原 `.78–.92`），超级 `.78–.93`（原 `.82–.88`），良好 `.60–.97` 不变 |
+| `StarterPlayerScripts.IgnitionGauge` | `super` / `perfect` 判断同上；`Zone` 初始和第 0 段 `0.75 / 0.2`，第 2 段 `0.78 / 0.15`；光晕第 0 段宽 0.36、第 2 段中心 0.855 宽 0.3；`Good` 条 0.6 / 0.37 不变 |
+| `studio/tests/FlightRules.lua` | 新增两段的边界用例 |

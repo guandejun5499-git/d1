@@ -42,7 +42,7 @@ function Gauge.new(gui)
 	corner(fill)
 	local fillGrad = new("UIGradient", { Transparency = seq(0, 0.85, 1, 0.1) }, fill)
 	local good = new("Frame", { Name = "Good", BackgroundColor3 = T.emerald[2], BackgroundTransparency = 0.72, BorderSizePixel = 0, Position = UDim2.fromScale(0.6, 0), Size = UDim2.fromScale(0.37, 1) }, clip)
-	local zone = new("Frame", { Name = "Zone", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromScale(0.78, 0), Size = UDim2.fromScale(0.14, 1) }, clip)
+	local zone = new("Frame", { Name = "Zone", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromScale(0.75, 0), Size = UDim2.fromScale(0.2, 1) }, clip)
 	local zoneGrad = new("UIGradient", { Rotation = 90 }, zone)
 	for _, x in ipairs({ 0.25, 0.5, 0.75 }) do
 		new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0, Position = UDim2.new(x, -1, 0.25, 0), Size = UDim2.new(0, 2, 0.5, 0) }, clip)
@@ -75,8 +75,8 @@ function Gauge.new(gui)
 end
 
 function Gauge:update(v, stage, act, held)
-	local super = stage == 2 and v >= 0.82 and v <= 0.88
-	local perfect = stage == 0 and v >= 0.78 and v <= 0.92
+	local super = stage == 2 and v >= 0.78 and v <= 0.93
+	local perfect = stage == 0 and v >= 0.75 and v <= 0.95
 	local hot = super or perfect
 	local now = os.clock()
 	local tone = T[STAGE_TONE[stage + 1]]
@@ -94,16 +94,16 @@ function Gauge:update(v, stage, act, held)
 	self.good.Visible = stage == 0
 	self.zone.Visible = stage ~= 1
 	if stage == 2 then
-		self.zone.Position, self.zone.Size = UDim2.fromScale(0.82, 0), UDim2.fromScale(0.06, 1)
+		self.zone.Position, self.zone.Size = UDim2.fromScale(0.78, 0), UDim2.fromScale(0.15, 1)
 		self.zoneGrad.Rotation = 0
 		self.zoneGrad.Color = Style.rainbow((now * 1.2) % 1)
-		self.zoneGlow.Position, self.zoneGlow.Size = UDim2.fromScale(0.85, 0.5), UDim2.new(0.22, 0, 3.8, 0)
+		self.zoneGlow.Position, self.zoneGlow.Size = UDim2.fromScale(0.855, 0.5), UDim2.new(0.3, 0, 3.8, 0)
 		self.zoneGlow.ImageColor3 = Color3.fromHSV((now * 0.8) % 1, 0.6, 1)
 	else
-		self.zone.Position, self.zone.Size = UDim2.fromScale(0.78, 0), UDim2.fromScale(0.14, 1)
+		self.zone.Position, self.zone.Size = UDim2.fromScale(0.75, 0), UDim2.fromScale(0.2, 1)
 		self.zoneGrad.Rotation = 90
 		self.zoneGrad.Color = ColorSequence.new(T.emerald[1], T.emerald[2])
-		self.zoneGlow.Position, self.zoneGlow.Size = UDim2.fromScale(0.85, 0.5), UDim2.new(0.3, 0, 3.4, 0)
+		self.zoneGlow.Position, self.zoneGlow.Size = UDim2.fromScale(0.85, 0.5), UDim2.new(0.36, 0, 3.4, 0)
 		self.zoneGlow.ImageColor3 = T.emerald[3]
 	end
 	self.zoneGlow.Visible = stage ~= 1

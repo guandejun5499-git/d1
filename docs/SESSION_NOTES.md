@@ -365,3 +365,7 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
   - **出售（T6）**：`sell("部位_档位", 数量)`、`sellDuplicates()`，按原价 × `Economy.SELL_RATE`（0.4）回收；基础件、待组装的件、发射台火箭用着的件不能卖；一键出售每种保留 1 件（背包 + 待组装合计）。入口是家园左侧第 1 个店位（`ShopSlots.Shop_1`）：有 `ShopPrompt` 就挂在它上面，没有就挂在卷帘门上；服务器要求站在店旁。机器人出售等 T7。
   - **测试**：`studio/tests/Workshop.lua` 重写（多点位、升级、context、概率、保底、出售），Edit 里通过；1 万次 Roll（幸运 1x）频率 48.1 / 32.7 / 13.0 / 5.0 / 1.1%，公示 48.8 / 32 / 13 / 5 / 1.2%。Play（session-only）跑通：首抽赠送、升幸运 / 点位、点位 2 → 3、按台购买 10 件、离店出售被拒、出售 1 件 +240、一键出售重复件 +1,600；Roll 面板和回收站面板都能打开，控制台无报错。
   - **需要美术处理**：`RollReveal.PILLAR_H` 只有第 1–3 档，第 4–5 档揭晓会报错（第一次 Play 遇到）。逻辑这边先把传给 `RollReveal` 的档位压到 3（史诗 / 传说先按精英的光柱揭晓，揭晓后台子显示真实档位），美术 F4 补上后去掉。`PartPad.setState` 第 4–5 档正常。
+- **11-30 [逻辑] 点火判定窗口按秒数放宽**（用户 11-30 决定；分支 `feat/m2-logic`，Studio 已同步、逐字节一致，**未保存、未提交**）
+  - 点火段 1.6 s、彩虹段 0.9 s 后窗口太窄，改为：完美点火 78–92% → **75–95%**（约 0.32 s）；良好 60–97% 不变；超级发射彩虹区 82–88% → **78–93%**（约 0.135 s）。
+  - `Rules.ignition`、`IgnitionGauge`（`super` / `perfect` 判断、绿区条 0.75 / 0.2、彩虹区条 0.78 / 0.15，两段的光晕位置和宽度跟着调）；`studio/tests/FlightRules.lua` 加了两段的边界用例。Edit 里 require 克隆件验证：1.18 good、1.21 / 1.51 perfect、1.53 good；3.19 stall、3.21 / 3.33 super、3.35 stall。
+  - 设计方案由设计会话同步；Web Demo 不再同步（用户 11-30）。
