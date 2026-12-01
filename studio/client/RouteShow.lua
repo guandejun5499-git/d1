@@ -13,11 +13,13 @@ local E = require(RS:WaitForChild("logic"):WaitForChild("Economy"))
 local M = {}
 
 local STAND_IN = "jupiter"
+-- FlightShow（MODEL_OF）在美术 F2 之前只认识月球和木星；其他星即使 Orbits 里有了几何也先由木星代演
+local SHOWN = { moon = true, jupiter = true }
 local SHOW_TRANSFER, SHOW_RETURN = 4.8, 5.8 -- FlightShow 两段航线的固定转场 / 返航（÷ 速度）
 
 -- 演出用的星：有几何就用自己，否则目的地由木星代演；没有几何的途经星返回 nil（不显示门）
 function M.body(key, kind)
-	if O.bodies[key] then return key end
+	if SHOWN[key] and O.bodies[key] then return key end
 	if kind ~= "flyby" then return STAND_IN end
 	return nil
 end
@@ -31,7 +33,7 @@ function M.name(key)
 end
 -- FlightShow 的轨道线 / 门狂热态（setFever）目前只认识月球和木星的模型，其他星先交给木星（美术 F2 之后去掉）
 function M.feverBody(key)
-	if key == "moon" or key == "jupiter" then return key end
+	if SHOWN[key] then return key end
 	return STAND_IN
 end
 -- 场景里星球模型的名字（OrbitWorld.Planets.<Name>）

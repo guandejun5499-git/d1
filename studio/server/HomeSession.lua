@@ -189,7 +189,8 @@ return function(home,index)
 		for _,r in rows do if r.kind=="lap" then laps+=1 end end
 		if laps==0 then return {} end
 		local out={}
-		if laps>=E.OUTER_MAX_LAPS and plan.lapCount>=E.OUTER_MAX_LAPS then table.insert(out,plan.dest.."_full") end
+		local cap=if plan.destIndex==1 then E.MOON_MAX_LAPS else E.OUTER_MAX_LAPS
+		if laps>=cap and plan.lapCount>=cap then table.insert(out,plan.dest.."_full") end
 		if eq.nose==3 or eq.nose==5 then table.insert(out,plan.dest.."_rich") end
 		if eq.fins>=3 then table.insert(out,plan.dest.."_craft") end
 		return out
@@ -310,7 +311,14 @@ return function(home,index)
 				local lap=plan.laps[i]
 				if kind=="boost" then
 					local grade,k=Rules.gate(t-lap.gate,plan.window,s.fever)
-					if grade~="MISS" then gate(s,i,grade,k) end
+					if grade~="MISS" then
+						-- Gates settle in order: flyby gates can be closer together than tick()'s MISS timeout, so an
+						-- earlier gate the player skipped is a MISS before this one is judged (streak and fever stay in order)
+						local flushed=false
+						for k0=1,i-1 do if not s.rows[k0] then gate(s,k0,"MISS",1) flushed=true end end
+						if flushed then grade,k=Rules.gate(t-lap.gate,plan.window,s.fever) end
+						if grade~="MISS" then gate(s,i,grade,k) end
+					end
 				elseif kind=="shard" and lap.kind=="lap" and (j==1 or j==2) and math.abs(t-lap.shards[j])<=.9 and not s.shards[i*2+j] then
 					s.shards[i*2+j]=true
 					s.dust+=Rules.shardCoins(plan,lap)

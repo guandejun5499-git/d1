@@ -98,7 +98,10 @@ for _,slot in slots do
 		if now()<slot.nextFlight then return end
 		local bot=slot.bot
 		if bot.flight then
-			slot.botCoins=bot.coins+bot.flight.plan.coins+E.BRACKET[bot.level].bonus
+			-- NPC payout follows the M2 settle: every gate (flyby and lap) at its base value, catch ×1 at the bot's bracket
+			local plan,rows=bot.flight.plan,{}
+			for i,lap in plan.laps do rows[i]={kind=lap.kind,coins=Rules.gateCoins(plan,lap,1,1,0,false)} end
+			slot.botCoins=bot.coins+Rules.settle(rows,0,E.BRACKET[bot.level],"great",1,0).total
 			bot.coins=slot.botCoins
 			bot.flight=nil
 			slot.nextFlight=now()+math.random(25,50)

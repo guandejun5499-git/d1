@@ -419,6 +419,8 @@ CFrame.new(Vector3.new(math.sin(a), 0, math.cos(a)) * 122) * CFrame.Angles(0, a,
 
 分支 `feat/m2-logic`。Studio 已同步、和本地逐字节一致（按 LF 比较长度 + 哈希）；用户 11-30 验收阶段 A，已提交、Studio 已保存。支架分成基数 = 掠过门 + 绕圈门 + 星尘，`maxDest` = 1–6（0 = 没飞过），两处都已获用户确认。
 
+**PR #6 审查修复**：`HomeSession` 收到某道门的 BOOST 时，先把它前面还没有结果的门按顺序判 MISS（掠过门间隔比 tick 的 MISS 超时短，否则连击 / 狂热会乱序）；`FirstFlight.server` 的 NPC 收入走 `Rules.gateCoins` + `Rules.settle`；`HarborView` 标签只数绕圈门；`RouteShow.SHOWN` 限定交给 FlightShow 的星（F2 后去掉）；`rocketModels` 满圈上限分月球 / 外层星。
+
 | 对象 | 改动 |
 |---|---|
 | `OrbitShared.logic.Economy`（新） | M2 全部数值，和 `tools/economy/m2_economy.py` 顶部常量一一对应 |

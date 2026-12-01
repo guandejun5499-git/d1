@@ -124,8 +124,11 @@ local function draw(v,data,now,near)
 	if f.catch and show.catchShow then show.catchShow.result=f.catch show.catchShow.inputLead=f.lead end
 	local t=math.max(Rules.position(f.clock,now),0)
 	show:runTo(math.clamp(v.showMap(t),0,show.duration))
-	local lap=0
-	for i,segment in f.plan.laps do if t>=segment.start then lap=i end end
+	-- Pilot tag counts destination laps only (flyby gates are not laps)
+	local lap,laps=0,0
+	for _,segment in f.plan.laps do
+		if segment.kind=="lap" then laps+=1 if t>=segment.start then lap+=1 end end
+	end
 	if not v.tag or v.tag.Parent~=v.rocket then
 		v.tag=Instance.new("BillboardGui")
 		v.tag.Name="Pilot"
@@ -137,7 +140,7 @@ local function draw(v,data,now,near)
 		label.Size=UDim2.fromScale(1,1)
 		label.BackgroundTransparency=1 label.Font=style.font label.TextStrokeTransparency=.2 label.TextColor3=v.color
 	end
-	v.tag.TextLabel.Text=data.name.."  "..lap.."/"..#f.plan.laps
+	v.tag.TextLabel.Text=data.name.."  "..lap.."/"..laps
 end
 function Harbor.start(folder,own,gui)
 	local roster=Instance.new("TextButton",gui)
