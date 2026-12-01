@@ -369,3 +369,17 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
   - 点火段 1.6 s、彩虹段 0.9 s 后窗口太窄，改为：完美点火 78–92% → **75–95%**（约 0.32 s）；良好 60–97% 不变；超级发射彩虹区 82–88% → **78–93%**（约 0.135 s）。
   - `Rules.ignition`、`IgnitionGauge`（`super` / `perfect` 判断、绿区条 0.75 / 0.2、彩虹区条 0.78 / 0.15，两段的光晕位置和宽度跟着调）；`studio/tests/FlightRules.lua` 加了两段的边界用例。Edit 里 require 克隆件验证：1.18 good、1.21 / 1.51 perfect、1.53 good；3.19 stall、3.21 / 3.33 super、3.35 stall。
   - 设计方案由设计会话同步；Web Demo 不再同步（用户 11-30）。
+- **11-30 [逻辑] 阶段 C（一）：11-30 补改 + T7 维修机器人**（分支 `feat/m2-logic`，Studio 已同步、9 个脚本逐字节一致，**未保存、未提交**）
+  - **坠毁只给保底（T3）**：`Rules.gateFloor` 给每道门算保底（每圈基础 × 鼻锥，绕圈再乘圈序），`Rules.settle` 坠毁时只合计已飞过的门的保底 × 机器人 / 图鉴 / Robux，回收奖金 0（`bill.floor = true`）；`Economy.CRASH_MULT` 删除。中途离开按坠毁算，只给已飞的门的保底。结算单标题「坠毁 · 保底金币」。`studio/tests/Settle.lua` 的 C 改为保底 14,430（×1.25×2 = 36,075）、离开 390，新增 D：首航坠毁 100、首航普通接住 200。
+  - **月球蛋 200 / 600**：`Economy.EGGS[1]` price 200、unlock 0（进游戏就有）；`HATCH_COUNTS = {1, 3}`、`ROBOT_CAP = 200`。`tools/economy/m2_economy.py` 和设计分支三方合并（保留逻辑分支的 `--dump-json` 和月球 3 圈上限，带上坠毁保底和首航抽蛋），报告与设计分支一致（坠毁保底中位 33%）。
+  - **T7 机器人**：新模块 `OrbitShared.logic.Robots`（`hatch` / `equip` / `unequip` / `skipEgg`、`slots`、`bonus`、`repairer`、`view`），走 `HomeSession.transact` 的同一套 revision / lastCommand 幂等。抽到的机器人点亮 `index.robots`；有空装备位就自动装备。装备位 1，首次到木星 +1，Robux（`TEST_PASSES.robotSlot`）再 +1。金币加成进结算倍率、幸运加成进 Roll 总幸运。快照第 9 个参数是 `Robots.view`；玩家属性 `Robots` = 装备中的 ID 列表，新 LocalScript `RobotFollow` 在每个客户端给所有玩家生成跟随模型（先用方块 + 稀有度颜色占位，`OrbitShared.RobotKit` 出现后自动改用 `RobotKit.build(id)`）。
+  - **蛋台**：家园左侧第 2 个店位 `ShopSlots.Shop_2`（有 `ShopPrompt` 就挂它，没有就挂卷帘门 / 服务器用 `Body` 判距离）；开蛋页和机器人页在 `WorkshopView`（左上角新增「机器人」按钮）。
+  - **修火箭（11-30）**：结算单带 `repair` = 装备中稀有度最高的机器人 ID（没有为 nil）；客户端调 `CrashShow.play(area, rocket, {robot = id, rebuild = id == nil})`。**CrashShow 目前还是公用无人机**，等美术 F6 读这两个参数。
+  - **T13 首航引导**：首航落地后 guide = `egg`（箭头指蛋台，提示「去左侧蛋台花 200 金币抽第一个维修机器人」，可跳过 `skipEgg`），抽蛋或跳过后进入原来的 `roll`。
+  - **测试**：新增 `studio/tests/Robots.lua`（价格 / 解锁 / 自动装备 / 装备位 / 加成 / 修理机器人 / 引导 / 1 万次月球蛋 59.7 / 28.3 / 10.2 / 1.9%），Settle、Robots 在 Edit 里通过。Play（session-only）：抽蛋余额不足被拒、+1000 测试金币、单抽 / 三抽扣 200 / 600、木星蛋未解锁被拒、装备满被拒、卸下 / 装备、跟随模型生成；测试配装飞月球不接 → 坠毁，结算 result = crash、保底 100 × 1.10 = 110、repair = moon_2，与手算一致；控制台无报错。
+  - **没做**：T8 图鉴；蛋台上「展示当前最好的蛋」和开蛋演出（美术 F5）；机器人出售；邻居（HarborView）坠毁时用邻居的机器人。
+- **11-30 [逻辑] 阶段 C（二）：T8 图鉴**（分支 `feat/m2-logic`，Studio 已同步、逐字节一致，**未保存、未提交**）
+  - 新模块 `OrbitShared.logic.Index`：三栏条目（火箭型号 18、常规机器人 12、星球 6；活动 `kun`、限定 `limited_1–3` 不计进度）、`count` / `reached` / `bonus` / `view`、`rocketModels`（从 HomeSession 搬过来）、指令 `claimIndex(tab)`（一次领一个已到达的节点，revision 幂等）。加成按已领节点：三栏的累计金币相加，进结算倍率；100% 节点幸运 +0.1x 进 Roll 总幸运。快照第 10 个参数是 `Index.view`。
+  - 新客户端模块 `IndexView`（M2 方案 4.4 布局）：左栏火箭 / 机器人 / 星球 + 新点亮角标（本次进游戏后、没看过的）、机器人栏常规 / 活动 / 限定页签、卡片网格（已拥有 / 未拥有「???」+ 条件 / 未解锁「飞到 X 解锁」）、底部进度条四个节点（到达后点击领取）。入口是左上角「图鉴」按钮。卡片先用文字卡，ViewportFrame 模型和剪影等美术 U 项视觉稿；未拥有的机器人写 Robux 占位价，购买等 T9。
+  - **测试**：新增 `studio/tests/Index.lua`，Edit 里通过。Play：测试配装 elite（黄金鼻锥 + 栅格尾翼）飞火星 3 圈不接 → 坠毁保底 2,200（月球掠过 220 + 火星 3 圈 1,980，与手算一致），点亮 `mars_full / mars_rich / mars_craft`、星球 2/6；领星球 25% 节点 → 金币 +3%，再领被拒「还没到下一个节点」；客户端单独实例渲染三栏 18 / 12 / 6 张卡无报错；控制台无报错。
+  - **没做**：Robux 买机器人（T9）；角标「已看过」只记在本次会话，不存档。

@@ -184,8 +184,14 @@ local function finish()
 	local labels={perfect="完美接住",great="良好接住",early="提前接住",crash="残骸回收"}
 	local first=r0.firsts and r0.firsts[#r0.firsts]
 	local lines={not saved and "保存失败 · 本趟收益未入账，即将断开重连" or first and ("首次飞到%s！"):format(Route.name(first)) or r0.record and "新的最佳飞行！" or "飞行回收"}
+	-- Crash (11-30): the receipt only lists the floor coins (the preview's base coins) and the permanent multipliers
+	if r0.floor then
+		lines={not saved and lines[1] or "坠毁 · 保底金币"}
+		if saved and first then table.insert(lines,("首次飞到%s！"):format(Route.name(first))) end
+		table.insert(lines,("保底金币 +%d  ·  点火、过门、星尘和回收奖金不计"):format(r0.subtotal))
+	end
 	local flybys={}
-	for i,r in r0.rows do
+	for i,r in (if r0.floor then {} else r0.rows) do
 		if r.kind=="flyby" then
 			table.insert(flybys,("%s %s +%d%s"):format(Route.name(r.body),r.grade,r.coins,r.fever and " ×2" or ""))
 		else
@@ -194,7 +200,7 @@ local function finish()
 		end
 	end
 	if #flybys>0 then table.insert(lines,2,"掠过门  ·  "..table.concat(flybys,"   ")) end
-	table.insert(lines,("星尘 +%d    %s +%d"):format(r0.dust,labels[result],r0.bonus))
+	if not r0.floor then table.insert(lines,("星尘 +%d    %s +%d"):format(r0.dust,labels[result],r0.bonus)) end
 	if r0.coinMult~=1 or r0.money~=1 then
 		table.insert(lines,("加成  ·  机器人 +%d%%   图鉴 +%d%%   Robux ×%g"):format(math.round(100*r0.robot),math.round(100*r0.index),r0.money))
 	end
@@ -308,10 +314,10 @@ local function release()
 	if phase=="charge" and holding then holding=nil fire("release") end
 end
 Input.InputEnded:Connect(function(i) if i==holding or (holding and i.UserInputType==Enum.UserInputType.MouseButton1) then release() end end)
-net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h)
+net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j)
 	if kind=="workshop" then
 		if b=="init" then phase=a.pad and "pad" or "bay" end
-		work:update(a,b,c,d,e,f,g,h)
+		work:update(a,b,c,d,e,f,g,h,i,j)
 	elseif kind=="padsUnlocked" then
 		work:padsUnlocked(a)
 	elseif kind=="retry" then
@@ -490,7 +496,14 @@ Run.RenderStepped:Connect(function(dt)
 				local waited=os.clock()
 				while not received and os.clock()-waited<RECEIPT_TIMEOUT do task.wait() end
 				local result=received and received.result or landing or "crash"
-				if result=="crash" then Sound.play("crash",pad) callout("华丽坠毁 · 无人机回收",Color3.fromRGB(255,160,90)) crash.play(area,flight.rocket) else task.wait(.3) end
+				-- Crash repair (11-30): the highest-rarity equipped robot flies in (art F6 reads opts.robot); without a robot
+				-- (only the first flight) opts.rebuild asks CrashShow to send the rocket back to the bay to be reassembled
+				if result=="crash" then
+					local robot=received and received.repair
+					Sound.play("crash",pad)
+					callout(robot and "华丽坠毁 · 机器人来修" or "华丽坠毁 · 回组装舱重组",Color3.fromRGB(255,160,90))
+					crash.play(area,flight.rocket,{robot=robot,rebuild=robot==nil})
+				else task.wait(.3) end
 				flight:cleanup()
 				flight=nil
 				launch=nil

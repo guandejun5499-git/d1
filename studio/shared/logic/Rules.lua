@@ -74,6 +74,11 @@ function R.gateCoins(plan,lap,ignition,gate,shards,fever)
 	local shard = 1+E.SHARD_BONUS*shards
 	return math.round(lap.base*plan.coinFactor*order*ignition*gate*shard*feverMult), order, shard
 end
+-- 一道门的保底金币（坠毁时只给这部分，11-30）：每圈基础 × 鼻锥，绕圈再乘圈序；不取整，结算时合计后再取整
+function R.gateFloor(plan,lap)
+	if lap.kind == "flyby" then return lap.base*plan.coinFactor end
+	return lap.base*plan.coinFactor*(1+E.LAP_STEP*(lap.lap-1))
+end
 function R.shardCoins(plan,lap)
 	return math.round(lap.base*E.SHARD_COIN*plan.coinFactor)
 end
@@ -81,20 +86,29 @@ end
 --[[
 	R.settle(rows, dust, bracket, result, catchFactor, streak, mult) → 结算
 	rows：已飞过的门（gate 的 coins 已含全部倍率）；dust：星尘碎片金币；bracket：Economy.BRACKET 的一级
-	回收奖金 = (固定奖金 + 本趟门金币与星尘 × 分成) × 接住倍率（坠毁 ×0.5）× 连续完美加成（与 m2_economy.py 一致）
+	回收奖金 = (固定奖金 + 本趟门金币与星尘 × 分成) × 接住倍率 × 连续完美加成（与 m2_economy.py 一致）
 	本趟到账 = (掠过门 + 绕圈门 + 星尘 + 回收奖金) × mult.coin（1 + 机器人 + 图鉴）× mult.money（Robux 金钱 ×2）
+	坠毁（11-30）：只给保底 = Σ 已飞过的门的 r.floor（R.gateFloor）× mult.coin × mult.money；点火、判定、星尘、狂热、
+	  回收奖金都不算（bill.floor = true，bonus = 0）
 ]]
 function R.settle(rows,dust,bracket,result,catchFactor,streak,mult)
 	local flyby,laps = 0,0
 	for _,r in rows do
 		if r.kind=="flyby" then flyby+=r.coins else laps+=r.coins end
 	end
+	local coinMult,money = mult and mult.coin or 1, mult and mult.money or 1
+	if result=="crash" then
+		local floor = 0
+		for _,r in rows do floor += r.floor or 0 end
+		floor = math.round(floor)
+		return {flyby=flyby,laps=laps,dust=dust,bonus=0,subtotal=floor,coinMult=coinMult,money=money,floor=true,
+			total=math.round(floor*coinMult*money)}
+	end
 	local earned = flyby+laps+dust
-	local factor = if result=="crash" then E.CRASH_MULT else catchFactor
+	local factor = catchFactor
 	local streakMult = 1+E.STREAK_STEP*math.clamp(streak-1,0,E.STREAK_MAX)
 	local bonus = math.round((bracket.bonus+earned*bracket.share)*factor*streakMult)
 	local subtotal = earned+bonus
-	local coinMult,money = mult and mult.coin or 1, mult and mult.money or 1
 	return {flyby=flyby,laps=laps,dust=dust,bonus=bonus,subtotal=subtotal,coinMult=coinMult,money=money,
 		total=math.round(subtotal*coinMult*money)}
 end

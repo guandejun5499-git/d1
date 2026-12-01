@@ -6,6 +6,7 @@ local Arms=require(shared.CatchArms)
 local Rules=require(shared.logic.Rules)
 local Workshop=require(shared.logic.Workshop)
 local E=require(shared.logic.Economy)
+local Robots=require(shared.logic.Robots)
 local AB=require(shared.AssemblyBay)
 local RR=require(shared.RollReveal)
 local JR=require(shared.JupiterReveal)
@@ -23,7 +24,8 @@ local muted=Color3.fromRGB(57,63,76)
 local guidance={
 	assembly="① 前往组装舱 · 用四件基础部件组装首飞火箭",
 	launch="② 到发射台点火 · 绿区松手",
-	roll="首航完成 · 前往 Roll 台免费抽取四件部件",
+	egg="首航完成 · 去左侧蛋台花 200 金币抽第一个维修机器人",
+	roll="前往 Roll 台免费抽取四件部件",
 	tank="大燃料舱已在背包 · 回组装舱装入燃料舱槽，再点组装",
 	second="去发射台试飞新组合 · 大燃料舱可绕月两圈",
 	free="自由飞行 · Roll 新部件，或到橙色升级牌提升回收支架",
@@ -100,6 +102,12 @@ function View.new(ctx)
 	self.sellPrompt=self.prompt(shop:FindFirstChild("ShopPrompt") or shop:WaitForChild("Shutter"),"回收站 · 出售部件")
 	self.sellPrompt.MaxActivationDistance=10
 	self.sellPrompt.Triggered:Connect(function() self:open("sell") end)
+	-- Egg stand (shop slot 2, T7): the art's ShopPrompt part when it exists, the shutter until then
+	local eggShop=self.home.ShopSlots:WaitForChild("Shop_2")
+	self.eggPart=eggShop:FindFirstChild("ShopPrompt") or eggShop:WaitForChild("Shutter")
+	self.eggPrompt=self.prompt(self.eggPart,"蛋台 · 抽维修机器人")
+	self.eggPrompt.MaxActivationDistance=10
+	self.eggPrompt.Triggered:Connect(function() self:open("egg") end)
 	self.oddsSign=self.rollArea:FindFirstChild("OddsSign")
 	self.rollPrompt.Triggered:Connect(function() self:command("roll") end)
 	self.upPrompt.Triggered:Connect(function() self:open("upgrade") end)
@@ -112,6 +120,16 @@ function View.new(ctx)
 	self.bagButton.AutomaticSize=Enum.AutomaticSize.None
 	self.bagButton.Position=UDim2.fromScale(.015,.09)
 	self.bagButton.Size=UDim2.fromOffset(66,32)
+	self.robotButton=textBox(self.gui,"机器人",function() self:open("robots") end)
+	self.robotButton.AutomaticSize=Enum.AutomaticSize.None
+	self.robotButton.Position=UDim2.new(.015,72,.09,0)
+	self.robotButton.Size=UDim2.fromOffset(76,32)
+	-- Index (T8): its own panel; claiming a node goes through self:command
+	self.indexView=require(script.Parent:WaitForChild("IndexView")).new(self)
+	self.indexButton=textBox(self.gui,"图鉴",function() self:close() self.indexView:toggle() end)
+	self.indexButton.AutomaticSize=Enum.AutomaticSize.None
+	self.indexButton.Position=UDim2.new(.015,154,.09,0)
+	self.indexButton.Size=UDim2.fromOffset(66,32)
 	if Run:IsStudio() then
 		self.testButton=textBox(self.gui,"测试配置",function() self:open("test") end)
 		self.testButton.Name="TestConfig"
@@ -165,6 +183,9 @@ function View:controls()
 	local idle=w and self.idle() and not self.busy and not self.mode and not self.animating
 	local free=idle and self.flights.Value>0
 	self.bagButton.Visible=free==true
+	self.robotButton.Visible=free==true
+	self.indexButton.Visible=free==true
+	if not free and self.indexView.open and not self.busy then self.indexView:close() end
 	self.progress.Visible=free==true
 	if self.testButton then self.testButton.Visible=idle==true and not self.gui.Action.Visible end
 	self.assemblePrompt.ActionText=w and w.pad and "打开组装舱" or "组装基础火箭"
@@ -181,19 +202,21 @@ function View:controls()
 	consider(self.rollPrompt,free)
 	consider(self.upPrompt,free)
 	consider(self.sellPrompt,free)
+	consider(self.eggPrompt,free)
 	for p,at in self.padPrompts do
 		local tier=w and w.offers[at.slot] and w.offers[at.slot][at.k]
 		local offer=free and tier and tier>1 and not w.sold[at.slot][at.k]
 		consider(p,offer)
 		if offer then p.ActionText=("%s · %d 金币"):format(E.PART_NAMES[at.slot][tier],E.PRICE[at.slot][tier]) end
 	end
-	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt,self.sellPrompt} do p.Enabled=p==nearest end
+	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt,self.sellPrompt,self.eggPrompt} do p.Enabled=p==nearest end
 	for p in self.padPrompts do p.Enabled=p==nearest end
 	local target
 	if idle then
 		if w.guide=="assembly" or w.guide=="tank" then target=self.bay.Turntable
 		elseif w.guide=="launch" or w.guide=="second" then target=self.pad
-		elseif w.guide=="roll" then target=self.rollPart end
+		elseif w.guide=="roll" then target=self.rollPart
+		elseif w.guide=="egg" then target=self.eggPart end
 	end
 	self.arrow.Adornee=target
 	self.arrow.Enabled=target~=nil
@@ -348,6 +371,53 @@ function View:render()
 		end
 		row("再 Roll 一次",function() self:command("roll") end)
 		upgradeRows(self,row,w)
+	elseif mode=="egg" or mode=="robots" then
+		local bots=self.bots or {robots={},equipped={},slots=1,bonus={coin=0,luck=0}}
+		if w.guide=="egg" then row("跳过引导 · 以后再抽",function() self:command("skipEgg") end) end
+		row(("维修机器人 · 已装备 %d / %d · 金币 +%d%% · 幸运 +%gx\n坠毁时由装备中稀有度最高的机器人来修火箭"):format(#bots.equipped,bots.slots,math.round(bots.bonus.coin*100),bots.bonus.luck))
+		if mode=="egg" then
+			for _,egg in E.EGGS do
+				local odds={}
+				for rarity,o in egg.odds do table.insert(odds,("%s %g%% 金币+%d%%%s"):format(E.RARITY_NAMES[rarity],o.p*100,math.round(o.coin*100),o.luck>0 and (" 幸运+%gx"):format(o.luck) or "")) end
+				local open=(self.maxDest or 0)>=egg.unlock
+				row(("%s · %s\n%s"):format(egg.name,open and ("%d 金币 / 个"):format(egg.price) or ("飞到%s解锁"):format(E.PLANETS[egg.unlock].name),table.concat(odds,"   ")))
+				if open then
+					local bar=Instance.new("Frame")
+					order+=1
+					bar.LayoutOrder=order
+					bar.BackgroundTransparency=1
+					bar.Size=UDim2.new(1,-6,0,40)
+					bar.Parent=self.scroll
+					for i,n in E.HATCH_COUNTS do
+						local price=egg.price*n
+						local gap=price-self.coins.Value
+						local item=textBox(bar,gap>0 and ("抽 %d · 还差 %d"):format(n,gap) or ("抽 %d · %d 金币"):format(n,price),function() self:command("hatch",egg.key,n) end,gap<=0 and not self.busy)
+						item.AutomaticSize=Enum.AutomaticSize.None
+						item.Position=UDim2.fromScale((i-1)/#E.HATCH_COUNTS,0)
+						item.Size=UDim2.new(1/#E.HATCH_COUNTS,-3,1,0)
+						if gap<=0 then style.apply(item,"gold") end
+					end
+				end
+			end
+		end
+		-- Equipped first, then by rarity and coin bonus
+		local list=table.clone(bots.robots)
+		local on={}
+		for _,uid in bots.equipped do on[uid]=true end
+		table.sort(list,function(a,b)
+			local ia,ib=Robots.info(a.id),Robots.info(b.id)
+			if (on[a.uid]==true)~=(on[b.uid]==true) then return on[a.uid]==true end
+			if ia.rarity~=ib.rarity then return ia.rarity>ib.rarity end
+			if ia.coin~=ib.coin then return ia.coin>ib.coin end
+			return tonumber(a.uid)<tonumber(b.uid)
+		end)
+		if #list==0 then row("还没有机器人 · 在蛋台抽取") end
+		for _,r in list do
+			local info=Robots.info(r.id)
+			local label=("%s · 金币 +%d%%%s · %s"):format(info.name,math.round(info.coin*100),info.luck>0 and (" · 幸运 +%gx"):format(info.luck) or "",on[r.uid] and "已装备 · 点击卸下" or "点击装备")
+			local item=row(label,function() self:command(on[r.uid] and "unequip" or "equip",r.uid) end,on[r.uid] or #bots.equipped<bots.slots)
+			if on[r.uid] then style.apply(item,"boost") end
+		end
 	elseif mode=="sell" then
 		row(("回收站 · 按原价 %d%% 回收 · 基础件、待组装和发射台上的件不可卖"):format(math.round(E.SELL_RATE*100)))
 		local dupes=Workshop.duplicates(w)
@@ -429,8 +499,11 @@ function View:padsUnlocked(pads)
 	sound.chord("unlock")
 	self.tell(("点位升级 · 每个部位 %d 座部件台，下次 Roll 生效"):format(pads))
 end
-function View:update(w,op,slot,reason,streak,best,maxDest,ctx)
+function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index)
 	local prev=self.data
+	local prevBots=self.bots
+	self.bots=bots or self.bots
+	self.indexView:update(index,maxDest)
 	self.data=w
 	self.maxDest=maxDest or 0
 	self.ctx=ctx or Workshop.context({workshop=w})
@@ -500,6 +573,24 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx)
 	elseif op=="sell" or op=="sellDuplicates" then
 		sound.play("buy")
 		self.tell(op=="sell" and "已出售 · 金币已到账" or "重复件已全部出售")
+	elseif op=="hatch" then
+		-- Art F5 (egg-opening show) plugs in here; until then the unlock chord and the names of the new robots
+		sound.chord("unlock")
+		local old={}
+		for _,r in prevBots and prevBots.robots or {} do old[r.uid]=true end
+		local names={}
+		for _,r in self.bots.robots do if not old[r.uid] then table.insert(names,Robots.info(r.id).name) end end
+		self.tell("抽到 · "..table.concat(names,"、"))
+		if self.mode=="egg" then self.mode="robots" end
+	elseif op=="claimIndex" then
+		sound.chord("unlock")
+		local b=index and index.bonus
+		self.tell(b and ("图鉴加成 · 金币 +%d%%%s"):format(math.round(b.coin*100),b.luck>0 and (" · 幸运 +%gx"):format(b.luck) or "") or "已领取")
+	elseif op=="equip" or op=="unequip" then
+		sound.play("buy")
+	elseif op=="skipEgg" then
+		self:close()
+		self.tell(self:hint())
 	elseif op=="testCoins" then
 		self.tell("测试金币已到账")
 	elseif op=="assemble" then

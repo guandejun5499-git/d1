@@ -6,6 +6,8 @@ local net=require(RS.OrbitShared.logic.Network).event(true)
 local Profiles=require(script.Parent.Profiles)
 local Workshop=require(RS.OrbitShared.logic.Workshop)
 local E=require(RS.OrbitShared.logic.Economy)
+local Robots=require(RS.OrbitShared.logic.Robots)
+local Index=require(RS.OrbitShared.logic.Index)
 local Arms=require(RS.OrbitShared.CatchArms)
 local Build=require(RS.OrbitShared.BuildLib)
 local rollRng=Random.new()
@@ -22,6 +24,9 @@ return function(home,index)
 	-- Shop slot 1 is the recycling shop (T6); the art adds a ShopPrompt part later, the shop body is the station until then
 	local sellShop=home:WaitForChild("ShopSlots"):WaitForChild("Shop_1")
 	local sellStation=sellShop:FindFirstChild("ShopPrompt") or sellShop:WaitForChild("Body")
+	-- Shop slot 2 is the egg stand (T7); same fallback until the art's stand and ShopPrompt arrive
+	local eggShop=home.ShopSlots:WaitForChild("Shop_2")
+	local eggStation=eggShop:FindFirstChild("ShopPrompt") or eggShop:WaitForChild("Body")
 	local padFrame=Build.homeFrame(index)*CFrame.new(0,0,-26)
 	local owner,state
 	local leaving=false
@@ -49,11 +54,15 @@ return function(home,index)
 		Arms.updateBoard(board,level)
 	end
 
-	-- Roll context inputs (T4). Robots (T7), index (T8) and kun (T11) add luck later; Robux passes (T9) are
-	-- simulated in Studio through Economy.TEST_PASSES; the luck potion lasts until data.luckPotionUntil.
+	-- Robux passes (T9) are simulated in Studio through Economy.TEST_PASSES until Monetization exists
+	local function passes()
+		return studio and E.TEST_PASSES or {}
+	end
+	-- Roll context inputs (T4). Robots (T7) and the index 100% nodes (T8) add luck; kun (T11) later; the luck potion lasts
+	-- until data.luckPotionUntil.
 	local function rollExtra(data)
-		local test=studio and E.TEST_PASSES or {}
-		return {robotLuck=0,indexLuck=0,kunLuck=0,luck2=test.luck2==true,extraPad=test.extraPad==true,
+		local test=passes()
+		return {robotLuck=Robots.bonus(data,test).luck,indexLuck=Index.bonus(data).luck,kunLuck=0,luck2=test.luck2==true,extraPad=test.extraPad==true,
 			potion=(data.luckPotionUntil or 0)>os.time()}
 	end
 	-- Part pad k of a slot: row 1 is PartPad_<i>, the back rows (art S1) are PartPad_<i>_<k>
@@ -63,7 +72,13 @@ return function(home,index)
 
 	local function snapshot(s,op,slot,reason)
 		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak,s.data.maxDest,
-			Workshop.context(s.data,rollExtra(s.data)))
+			Workshop.context(s.data,rollExtra(s.data)),Robots.view(s.data,passes()),Index.view(s.data))
+	end
+	-- Equipped robot IDs for the follow models every client builds (RobotFollow): "moon_3,jupiter_1"
+	local function showRobots(player,data)
+		local ids={}
+		for _,r in Robots.active(data,passes()) do table.insert(ids,r.id) end
+		player:SetAttribute("Robots",table.concat(ids,","))
 	end
 
 	local function transact(player,s,revision,op,slot,tier)
@@ -88,6 +103,8 @@ return function(home,index)
 		elseif op=="upgrade" then station=boardButton
 		elseif op=="stage" or op=="assemble" then station=bay
 		elseif op=="sell" or op=="sellDuplicates" then station=sellStation
+		elseif op=="hatch" then station=eggStation
+		elseif Robots.OPS[op] or Index.OPS[op] then station=nil
 		else return end
 		if station and not near(player,station) then snapshot(s,"error",nil,"请靠近对应操作台") return end
 		if (op=="roll" or op=="buy") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"揭晓中") return end
@@ -100,6 +117,8 @@ return function(home,index)
 			if d.workshop.lastCommand==token then reason=nil return end
 			if d.workshop.revision~=revision then reason="状态已更新" return end
 			if testing then reason=Workshop.applyTest(d,op,slot,tier)
+			elseif Robots.OPS[op] then reason=Robots.apply(d,op,slot,tier,Random.new(seed),passes())
+			elseif Index.OPS[op] then reason=Index.apply(d,op,slot)
 			else reason=Workshop.apply(d,op,slot,tier,Random.new(seed),Workshop.context(d,rollExtra(d))) end
 			if not reason then d.workshop.lastCommand=token end
 		end)
@@ -117,6 +136,7 @@ return function(home,index)
 			s.ready=now()+8.4
 		elseif op=="roll" then s.rollReady=now()+1.2
 		elseif op=="upgrade" or op=="testLevel" then showArms(data.workshop.level) end
+		if Robots.OPS[op] then showRobots(player,data) end
 		player.leaderstats.Coins.Value=data.coins
 		public.coins,public.level=data.coins,data.workshop.level
 		public.pad,public.staged,public.offers,public.sold=data.workshop.pad,data.workshop.staged,data.workshop.offers,data.workshop.sold
@@ -156,6 +176,7 @@ return function(home,index)
 		end
 		stats.Parent=player
 		showArms(data.workshop.level)
+		showRobots(player,data)
 		state={phase=data.workshop.pad and "pad" or "bay",data=data,lastInput=0}
 		public.coins,public.level=data.coins,data.workshop.level
 		public.pad,public.staged,public.offers,public.sold=data.workshop.pad,data.workshop.staged,data.workshop.offers,data.workshop.sold
@@ -182,7 +203,7 @@ return function(home,index)
 		local count=0
 		for j=1,2 do if s.shards[i*2+j] then count+=1 end end
 		local coins,order,shard=Rules.gateCoins(plan,lap,s.factor,factor,count,s.fever)
-		s.rows[i]={kind=lap.kind,lap=lap.lap,grade=judge,coins=coins,body=lap.body,chain=order,ignition=s.factor,gate=factor,shards=shard,fever=s.fever}
+		s.rows[i]={kind=lap.kind,lap=lap.lap,grade=judge,coins=coins,floor=Rules.gateFloor(plan,lap),body=lap.body,chain=order,ignition=s.factor,gate=factor,shards=shard,fever=s.fever}
 		local chain,fever=Rules.chain(s.chain,judge)
 		s.chain=chain
 		-- Fever only lives inside the orbits: after the last gate the return and landing run at normal speed
@@ -199,28 +220,23 @@ return function(home,index)
 	end
 	-- Coin multipliers (T3 hooks): robots (T7) and index bar (T8) add to coin, the Robux money pass (T9) doubles.
 	local function multipliers(data)
-		local robot,index=0,0
+		local robot,index=Robots.bonus(data,passes()).coin,Index.bonus(data).coin
 		local money=if studio and E.TEST_PASSES.money2 then E.PASS_MONEY else 1
 		return {coin=1+robot+index,money=money,robot=robot,index=index}
 	end
-	-- Rocket models for the index (T8 reads these): full = all 3 laps at the destination, rich = gold or crown nose,
-	-- craft = grid, blade or star fins. Only counted when the destination was actually reached.
+	-- Rocket models for the index (T8): only when the destination was reached (laps flown at the destination)
 	local function rocketModels(eq,rows)
 		local laps=0
 		for _,r in rows do if r.kind=="lap" then laps+=1 end end
-		if laps==0 then return {} end
-		local out={}
-		local cap=if plan.destIndex==1 then E.MOON_MAX_LAPS else E.OUTER_MAX_LAPS
-		if laps>=cap and plan.lapCount>=cap then table.insert(out,plan.dest.."_full") end
-		if eq.nose==3 or eq.nose==5 then table.insert(out,plan.dest.."_rich") end
-		if eq.fins>=3 then table.insert(out,plan.dest.."_craft") end
-		return out
+		return Index.rocketModels(plan,eq,laps)
 	end
 	local function settle(s,player)
 		s.phase="saving"
 		local result=s.catch or "crash"
 		local streak=if result=="perfect" then s.data.perfectStreak+1 else 0
-		-- Only gates actually flown count (a player who leaves mid-flight is settled with what they earned)
+		-- Only gates actually flown count (a player who leaves mid-flight is settled as a crash: the floor of those gates)
+		-- Crash (11-30): floor coins only, and the highest-rarity equipped robot flies in to repair (nil = rebuild in the bay)
+		local repair=if result=="crash" then Robots.repairer(s.data,passes()) else nil
 		local mult=multipliers(s.data)
 		local bill=Rules.settle(s.rows,s.dust,E.BRACKET[s.data.workshop.level],result,s.catchFactor,streak,mult)
 		local total=bill.total
@@ -275,7 +291,7 @@ return function(home,index)
 		-- back to rejoin, same handling as other lost-session paths).
 		if player.Parent then
 			send("receipt",{rows=s.rows,dust=s.dust,bonus=bill.bonus,flyby=bill.flyby,laps=bill.laps,subtotal=bill.subtotal,
-				coinMult=bill.coinMult,money=bill.money,robot=mult.robot,index=mult.index,total=total,result=result,
+				coinMult=bill.coinMult,money=bill.money,robot=mult.robot,index=mult.index,total=total,result=result,floor=bill.floor,repair=repair,
 				firsts=firsts,record=saved and record,saved=saved,dest=plan.dest})
 			if teaser then send("level2Teaser") end
 			if not saved then

@@ -459,3 +459,36 @@ Studio 已同步、和本地逐字节一致，未保存、未提交。
 | `OrbitShared.logic.Rules` | `ignition`：完美 `.75–.95`（原 `.78–.92`），超级 `.78–.93`（原 `.82–.88`），良好 `.60–.97` 不变 |
 | `StarterPlayerScripts.IgnitionGauge` | `super` / `perfect` 判断同上；`Zone` 初始和第 0 段 `0.75 / 0.2`，第 2 段 `0.78 / 0.15`；光晕第 0 段宽 0.36、第 2 段中心 0.855 宽 0.3；`Good` 条 0.6 / 0.37 不变 |
 | `studio/tests/FlightRules.lua` | 新增两段的边界用例 |
+
+## 21. [逻辑] M2 阶段 C（一）：坠毁保底、月球蛋 200、T7 维修机器人、首航引导蛋台（11-30，待用户验收）
+
+Studio 已同步、和本地逐字节一致，未保存、未提交。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Economy` | 月球蛋 200、unlock 0；`HATCH_COUNTS`、`ROBOT_CAP`；删 `CRASH_MULT` |
+| `OrbitShared.logic.Rules` | `gateFloor(plan, lap)`；`settle` 坠毁只给保底（`floor = true`、`bonus = 0`） |
+| `OrbitShared.logic.Robots`（新） | `apply`（hatch / equip / unequip / skipEgg）、`info`、`slots`、`active`、`bonus`、`repairer`、`view`、`OPS` |
+| `OrbitShared.logic.Workshop` | `landed`：首航后 guide `launch` → `egg` |
+| `ServerScriptService.Profiles` | 打开存档时 `Robots.initialize` |
+| `ServerScriptService.HomeSession` | 蛋台 `Shop_2`；机器人指令、快照第 9 个参数、玩家属性 `Robots`；机器人加成进结算和总幸运；门的 `floor`；结算单 `floor` / `repair` |
+| `StarterPlayerScripts.FirstFlight` | 转发第 9 个参数；坠毁结算单；`CrashShow.play(area, rocket, {robot, rebuild})` |
+| `StarterPlayerScripts.WorkshopView` | 蛋台 Prompt、开蛋页 / 机器人页（`egg` / `robots`）、「机器人」按钮、`egg` 引导箭头 |
+| `StarterPlayerScripts.RobotFollow`（新 LocalScript） | 按玩家属性 `Robots` 给所有玩家生成跟随模型（占位方块，或 `RobotKit.build(id)`） |
+
+- 给美术的接口：`CrashShow.play` 的 `opts.robot`（机器人 ID）/ `opts.rebuild`（没机器人时回组装舱重组）；`RobotKit.build(id)` 返回 Model（跟随脚本会把零件设为 Anchored、不碰撞）；蛋台 `Shop_2` 的 `ShopPrompt` 挂点；开蛋演出接在 `WorkshopView:update` 的 `hatch` 分支。
+
+## 22. [逻辑] M2 阶段 C（二）：T8 图鉴（11-30，待用户验收）
+
+Studio 已同步、和本地逐字节一致，未保存、未提交。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Index`（新） | `TABS`、`entries`、`initialize`、`count`、`reached`、`bonus`、`view`、`rocketModels`、`apply`（claimIndex）、`OPS`、`EVENT` / `LIMITED` |
+| `ServerScriptService.Profiles` | 打开存档时 `Index.initialize` |
+| `ServerScriptService.HomeSession` | 图鉴金币进结算倍率、幸运进总幸运；`claimIndex` 指令；快照第 10 个参数 `Index.view`；型号判定改用 `Index.rocketModels` |
+| `StarterPlayerScripts.IndexView`（新 ModuleScript） | 图鉴面板（左栏三类 + 角标、机器人三页签、卡片网格、四节点进度条） |
+| `StarterPlayerScripts.WorkshopView` | 「图鉴」按钮、转发 `Index.view`、`claimIndex` 提示 |
+| `StarterPlayerScripts.FirstFlight` | 转发第 10 个参数 |
+
+- 卡片的 ViewportFrame 模型 / 剪影留给美术视觉稿；数据接口：`IndexView:card(tab, id)` 返回标题、说明、底色、状态（lit / dark / locked）。

@@ -4,6 +4,8 @@ local Http=game:GetService("HttpService")
 local store=DSS:GetDataStore(Run:IsStudio() and "OrbitFirstFlight_Studio_v2" or "OrbitPlayers_v2")
 local session=Http:GenerateGUID(false)
 local Workshop=require(game.ReplicatedStorage.OrbitShared.logic.Workshop)
+local Robots=require(game.ReplicatedStorage.OrbitShared.logic.Robots)
+local Index=require(game.ReplicatedStorage.OrbitShared.logic.Index)
 local Profiles={}
 local memory={}
 local function update(player,transform,opening)
@@ -34,9 +36,10 @@ function Profiles.open(player)
 		data=data or {version=2,coins=0,flights=0,bestFlight=0,perfectStreak=0,bestStreak=0,maxDest=0}
 		data.version=2
 		data.maxDest=data.maxDest or 0
-		data.index=data.index or {rockets={},robots={},planets={},claimed={rocket=0,robot=0,planet=0}}
+		Index.initialize(data)
 		if data.owner and data.owner~=session and (data.expires or 0)>os.time() then return nil end
 		Workshop.initialize(data)
+		Robots.initialize(data)
 		data.owner=session
 		data.expires=os.time()+180
 		return data

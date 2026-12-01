@@ -1,4 +1,4 @@
--- T3: three hand-calculated settlements, flown gate by gate the way HomeSession.gate does it
+-- T3: hand-calculated settlements (A–D; C and D are crashes that pay the floor only), flown gate by gate the way HomeSession.gate does it
 -- (streak and fever run across flyby and lap gates; fever ends after the last gate).
 return function(R,E)
 	local GRADE={PERFECT=2,GREAT=1.5,OK=1.2,MISS=1}
@@ -9,7 +9,7 @@ return function(R,E)
 			local count=shards[i] or 0
 			if lap.kind=="lap" then dust+=count*R.shardCoins(plan,lap) end
 			local coins=R.gateCoins(plan,lap,ignition,GRADE[grades[i]],count,fever)
-			rows[i]={kind=lap.kind,coins=coins}
+			rows[i]={kind=lap.kind,coins=coins,floor=R.gateFloor(plan,lap)}
 			chain,fever=R.chain(chain,grades[i])
 			if i==#plan.laps then fever=false end
 		end
@@ -32,14 +32,22 @@ return function(R,E)
 	assert(dust==520)
 	bill=R.settle(rows,dust,E.BRACKET[3],"great",1.4,0,{coin=1.18,money=2})
 	assert(bill.flyby==858 and bill.laps==3260 and bill.bonus==1419 and bill.subtotal==6057 and bill.total==14295,("B %d %d"):format(bill.bonus,bill.total))
-	-- C · Neptune 2451, normal ignition, 5 flybys OK and 2 laps MISS, crash at L6:
-	--   flybys 156 + 312 + 624 + 1248 + 2496, laps 4160 + 6240 = 15236; bonus (9000 + 3809) × 0.5 = 6404.5 → 6405; total 21641
+	-- C · Neptune 2451, normal ignition, 5 flybys OK and 2 laps MISS, crash at L6 (11-30: crash pays the floor only):
+	--   floor = flybys (100 + 200 + 400 + 800 + 1600) × 1.3 = 4030, laps 3200 × 1.3 × (1 + 1.5) = 10400 → 14430;
+	--   ignition, grades, shards, fever and the bracket bonus do not count; robots / index / Robux still multiply
 	plan,rows,dust=fly({nose=2,tank=4,engine=5,fins=1},1,{"OK","OK","OK","OK","OK","MISS","MISS"},{})
 	assert(plan.dest=="neptune" and #rows==7)
 	bill=R.settle(rows,dust,E.BRACKET[6],"crash",nil,0)
-	assert(bill.flyby==4836 and bill.laps==10400 and bill.bonus==6405 and bill.total==21641,("C %d %d"):format(bill.bonus,bill.total))
-	-- leaving mid-flight: only the gates flown count (first two flybys of C)
+	assert(bill.floor and bill.bonus==0 and bill.total==14430,("C %d %d"):format(bill.bonus,bill.total))
+	bill=R.settle(rows,dust,E.BRACKET[6],"crash",nil,0,{coin=1.25,money=2})
+	assert(bill.total==36075,("C mult %d"):format(bill.total))
+	-- leaving mid-flight counts as a crash: only the floor of the gates flown (first two flybys of C: 300 × 1.3 = 390)
 	bill=R.settle({rows[1],rows[2]},0,E.BRACKET[6],"crash",nil,0)
-	assert(bill.total==468+math.round((9000+468*.25)*.5))
-	return 3
+	assert(bill.total==390,("leave %d"):format(bill.total))
+	-- D · first flight crashed: basic rocket, moon 1 lap → floor 100 (a normal catch gives 100 + 100 = 200, one moon egg)
+	plan,rows,dust=fly({nose=1,tank=1,engine=1,fins=1},1,{"OK"},{})
+	assert(R.settle(rows,dust,E.BRACKET[1],"crash",nil,0).total==100)
+	plan,rows,dust=fly({nose=1,tank=1,engine=1,fins=1},1,{"MISS"},{})
+	assert(R.settle(rows,dust,E.BRACKET[1],"early",1,0).total==200 and E.EGGS[1].price==200)
+	return 4
 end

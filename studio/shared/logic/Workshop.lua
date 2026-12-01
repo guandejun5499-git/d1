@@ -221,7 +221,8 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 end
 
 function Workshop.landed(w)
-	if w.guide=="launch" then w.guide="roll"
+	-- T13 (11-30): after the first flight (200 coins) the guide points to the egg stand first, then the Roll
+	if w.guide=="launch" then w.guide="egg"
 	elseif w.guide=="second" and w.pad.tank>=2 then w.guide="free" end
 	w.revision += 1
 end

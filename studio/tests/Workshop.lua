@@ -26,6 +26,7 @@ return function(W,Rules,E)
 	assert(d.workshop.guide=="launch")
 	d.flights=1
 	W.landed(d.workshop)
+	assert(d.workshop.guide=="egg") -- T13: the egg stand comes first after the first flight; rolling moves on
 	apply("roll")
 	local w=d.workshop
 	assert(w.guide=="tank" and w.bag.tank_2==1 and w.sold.tank[1] and w.offers.tank[1]==2 and #w.offers.nose==1)
