@@ -414,3 +414,90 @@ CFrame.new(Vector3.new(math.sin(a), 0, math.cos(a)) * 122) * CFrame.Angles(0, a,
 - `Workshop.applyTest`：补注释，说明测试配装缺件时是「赠送」，每件最多赠送一次，背包 + 待组装守恒不受影响。
 - 过门窗口 ±0.24 / 0.28 / 0.33 s 已写入设计方案（Web Demo 未同步）。
 
+
+## 18. [美术] M2 UI 控件 `UIStyle.R`（12-01，Studio 未保存）
+
+M2 的面板和 HUD 新元素按 A-F1 定稿改成 Roblox 常见风格。`UIStyle` 末尾新增 `Style.R`（只管外观，不接逻辑）；旧的 `Style.apply` / `Style.button` / `Style.TONES` **没动**，飞行 HUD 的点火 / BOOST / CATCH 继续用霓虹样式（用户 12-01 定）。Studio 与本地 `studio/shared/UIStyle.lua` 逐字节一致（本地 CRLF，换行归一后 30,268 字节）。
+
+| 函数 | 用途 | 说明 |
+|---|---|---|
+| `R.text(label, size?, color?, thick?)` | 白字粗黑描边 | 字体 FredokaOne Bold；中文走系统回退字体（不随字重变粗），靠 2–4.5 px 黑描边撑住 |
+| `R.panel(frame, title?, {close=false})` | 夜空面板 + 粗黑外描边 + 内侧亮边 | 返回 `{frame, title, close}`；`close` 是红圆白叉 TextButton |
+| `R.button(textButton, tone, {icon=, maxText=, thick=})` | 胶囊按钮 | 返回 `ctl`，`ctl:set(text?, tone?)`；色调 `R.BTN`：`ember` 金币购买、`gold` 领取、`emerald` 确认 / 装备、`robux`、`blue` 通用、`danger` 卖出、`slate` 买不起 / MAX / 已拥有（深灰字）、`sun_sky` / `lime_orange` 通行证、`pink`、`off`（未选页签）。带图标的按钮宽度至少约 90 px，否则文字被挤没 |
+| `R.tab(textButton, active)` | 页签 | 选中蓝色，未选深色灰字 |
+| `R.tile(textButton, color, icon, label, dot?)` | 分类方块按钮（U14 入口栏、商店页签） | `color` 见 `R.TILE`（orange / yellow / blue / green / purple / pink） |
+| `R.card(frame, rarity, state?)` | 稀有度卡底 | `rarity` = 普通 / 稀有 / 史诗 / 传说 / 限定 / 活动，或部件档位 1–5；`state` = own / dim / lock；传说加彩虹描边 |
+| `R.icon(parent, name, size?)` | 图标 ImageLabel | 21 个：coin、coins、robux、clover、dice、book、bag、basket、egg、potion、rocket、planet、x2、lock、gift、trophy、crown、star、wrench、gear、bot |
+| `R.reddot(parent, n?)` | 红点角标 | 数字 / nil 小圆点 / false 隐藏 |
+| `R.progress(frame, nodes)` | 节点进度条（U8） | `ctl:set(f, {"done","ready","lock",…})` |
+| `R.counter(frame)` | 金币计数器（U13） | `ctl:set(n)`；`ctl.plus` 是绿色「+」 |
+| `Style.fmt(n)` | 大数字缩写 | 1,234 / 12.4K / 1.2M |
+
+- **图标**：`art/ui/icons/icon_*.png`（512 × 512 透明底，脚本 `art/concept/src/export_icons.py` 从 `ui_kit.py` 导出），12-01 经用户确认以用户账号上传到 Roblox，ID 在 `R.ICONS` 和 `art/ui/icons/asset_ids.json`。
+- **验证**：Edit 里克隆 `UIStyle` 到 `ServerStorage._UIPrevShared` 后 require，在 `StarterGui._UIPreview`（Archivable = false）摆了 U1 Roll 面板、U13 计数器、U14 入口栏、6 种稀有度卡 + 未拥有 / 未解锁 + 部件 5 档、页签 + 红点、进度条、8 种按钮色调和 21 个图标，截图正常。
+- **给逻辑会话**：U1、U4–U10 面板和 U13–U20 HUD 的接线照 A-F1 定稿（`art/concept/A-F1-*.png`）用 `Style.R` 搭；U11 / U12 在 `WorkshopView` / `HarborView` 里改。
+
+### 18.1 [美术] 游戏 UI 用英文（12-01 用户定）
+
+中英两版 `_UIPreview` 对比后，用户定**游戏 UI 文字用英文**（FredokaOne 的圆胖字形 + 粗黑描边，Roblox 味最足；中文只能走系统回退字体）。原画 A-F1 是中文标注，接线时按下表换成英文；表里没有的新文案，沿用同样的写法：短、全大写、能用数字就用数字。
+
+| 中文 | 英文 | 中文 | 英文 |
+|---|---|---|---|
+| 图鉴 | INDEX | 机器人 / 背包 | ROBOTS |
+| 商店 | SHOP | 回收站 | RECYCLE |
+| ROLL 升级 | ROLL UPGRADES | 幸运 | LUCK |
+| 点位 | ROLLS | 概率 | CHANCES |
+| 开蛋 / 木星蛋 | HATCH / JUPITER EGG | 抽 1 个 / 抽 3 个 | HATCH 1 / HATCH 3 |
+| 获得！ | YOU GOT! | 装备 / 已装备 | EQUIP / EQUIPPED |
+| 装备最好的 | EQUIP BEST | 装备位 +1 | +1 SLOT |
+| 卖出 / 一键卖出重复件 | SELL / SELL DUPES | 合计 | TOTAL |
+| 不可卖：待组装 / 基础件 | IN USE / BASIC PART | 金币包 | COIN PACKS |
+| 小包 / 中包 / 大包 | SMALL / MEDIUM / BIG | 最划算 | BEST VALUE |
+| 通行证 | PASSES | 金钱 ×2 / 幸运 ×2 | x2 MONEY / x2 LUCK |
+| 额外点位 | +1 ROLL | 已拥有 | OWNED |
+| 获取金币 / 还差 18,600 | GET COINS / NEED 18,600 | 买不起 | NOT ENOUGH |
+| 常规 / 活动 / 限定 | REGULAR / EVENT / LIMITED | 领取 | CLAIM |
+| 普通 / 稀有 / 史诗 / 传说 | COMMON / RARE / EPIC / LEGEND | 基础 / 高级 / 精英 | BASIC / ADVANCED / ELITE |
+| 限定 / 活动（稀有度） | LIMITED / EVENT | ??? / 飞到海王星解锁 | ??? / REACH NEPTUNE |
+| 组装舱 / 发射！ | WORKSHOP / LAUNCH! | 航线 | ROUTE |
+| 鼻锥 / 燃料舱 / 发动机 / 尾翼 | NOSE / TANK / ENGINE / FINS | 回收支架 | CATCHER |
+| 固定奖金 / 分成 / 完美窗口 | BONUS / SHARE / PERFECT WINDOW | 结算：木星 ✓ | JUPITER LANDED |
+| 掠过门 ×2 / 绕木星 3 圈 / 回收 | FLYBY x2 / 3 LAPS / CATCH | 加成 | BOOSTS |
+| 坠毁 / 保底 | CRASHED / SAFETY COINS | 好的 | OK |
+| 星鲲将在 20 秒后游过木星轨道！ | KUN arrives in 20s near JUPITER! | 木星已解锁！ | JUPITER UNLOCKED! |
+| 新的机器人蛋开放 · 装备位 +1 | NEW EGG · +1 SLOT | 机器人蛋台在这里！ | HATCH ROBOTS HERE! |
+| 幸运药水（倒计时） | LUCK POTION | MAX | MAX |
+
+- 星球名：MOON / MARS / JUPITER / SATURN / URANUS / NEPTUNE；判定字 PERFECT / GREAT / OK 不变。
+- 部件、机器人、蛋的具体名字（扳手豆、木卫指挥官…）英文名待定，先显示中文或由逻辑会话按同样风格起名后交用户确认。
+
+### 18.2 [美术] 英文名提案（12-01，待用户确认）
+
+原则：同一类用同一个后缀；一看就知道档位高低（Basic → Warp / Star）；部件用全称（见下）。
+
+**部件（4 槽 × 5 档）**：12-01 按用户给的样表改为全称写法（Basic Nose Cone / Aerodynamic Nose Cone / Golden Nose Cone），四个部位统一：鼻锥 Nose Cone、燃料舱 Fuel Tank、发动机 Engine、尾翼 Fins；第 2 档燃料舱沿用 Web Demo 的 Large。名字较长，卡片上用 TextScaled 自动缩字。
+
+| 档位 | 鼻锥 NOSE CONE | 燃料舱 FUEL TANK | 发动机 ENGINE | 尾翼 FINS |
+|---|---|---|---|---|
+| 1 基础 | Basic Nose Cone | Basic Fuel Tank | Basic Engine | Basic Fins |
+| 2 高级 | Aerodynamic Nose Cone | Large Fuel Tank | Turbo Engine | Swept Fins |
+| 3 精英 | Golden Nose Cone | Mega Fuel Tank | Plasma Engine | Grid Fins |
+| 4 史诗 | Meteor Nose Cone | Cryo Fuel Tank | Ion Engine | Blade Fins |
+| 5 传说 | Crown Nose Cone | Antimatter Fuel Tank | Warp Engine | Star Fins |
+
+**维修机器人（16）**
+
+| 蛋 | 普通 COMMON | 稀有 RARE | 史诗 EPIC | 传说 LEGEND |
+|---|---|---|---|---|
+| Moon Egg 月球蛋 | Wrenchy 扳手豆 | Bunny Fixer 月兔修理员 | Crater Scanner 环坑扫描仪 | Moonlight Knight 月辉骑士 |
+| Jupiter Egg 木星蛋 | Stripe Welder 条纹焊工 | Storm Copter 风暴螺旋桨 | Red Spot Pincer 红斑巨钳 | Jovian Commander 木卫指挥官 |
+| Neptune Egg 海王星蛋 | Frosty Hammer 冰晶小锤 | Deep Diver 深海潜修 | Gale Patcher 极风修补者 | Trident King 海王三叉 |
+
+- 限定 LIMITED：Golden Smith 黄金工匠、Neon Kitty 霓虹喵、Pixel Dragon 像素龙。
+- 活动 EVENT：Baby Kun 鲲宝。
+
+**回收支架 L1–L6**：Basic Catcher 基础 / Hydraulic Catcher 液压 / Heavy Catcher 重型 / Starlight Catcher 星辉 / Aurora Catcher 极光 / Halo Catcher 星环。
+
+**火箭型号（图鉴）**：满圈号 Orbiter、富豪号 Tycoon、精工号 Precision；前面带星球名，例如 JUPITER TYCOON（木星 · 富豪号）。
+
+**事件与道具**：星鲲 Star Kun（横幅里简称 KUN）、光球 Star Orb、鲲鳞 Kun Scale、幸运药水 Luck Potion、虫洞之门 Wormhole Gate（12-01 由「星系之门」改名）、关卡 2 预告字幕「NEW GALAXY COMING SOON」。
