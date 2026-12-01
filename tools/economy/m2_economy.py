@@ -110,7 +110,7 @@ PITY = 10  # 连续 10 次没出精英及以上 → 必出精英及以上
 
 # 蛋：(名称, 解锁星球序号, 单抽价格, [(稀有度, 概率, 金币加成, 幸运加成)])
 EGGS = [
-    ("月球蛋", 0, 500, [("普通", .60, .05, 0), ("稀有", .28, .10, 0), ("史诗", .10, .15, .10), ("传说", .02, .25, .25)]),
+    ("月球蛋", 0, 200, [("普通", .60, .05, 0), ("稀有", .28, .10, 0), ("史诗", .10, .15, .10), ("传说", .02, .25, .25)]),
     ("木星蛋", 2, 10000, [("普通", .60, .08, 0), ("稀有", .28, .15, 0), ("史诗", .10, .25, .20), ("传说", .02, .40, .50)]),
     ("海王星蛋", 5, 300000, [("普通", .60, .15, 0), ("稀有", .28, .25, 0), ("史诗", .10, .40, .30), ("传说", .02, .60, .75)]),
 ]
@@ -120,7 +120,11 @@ P_GATE = {"PERFECT": .35, "GREAT": .35, "OK": .15, "MISS": .15}
 GATE_MULT = {"PERFECT": 2, "GREAT": 1.5, "OK": 1.2, "MISS": 1}
 P_IGN = [(.40, 1.25), (.40, 1.10), (.20, 1.0)]
 P_SHARD = .5  # 每颗碎片点中概率
-P_CATCH = [(.35, 2.0), (.35, 1.4), (.25, 1.0), (.05, .5)]
+P_CATCH = [(.35, 2.0), (.35, 1.4), (.25, 1.0), (.05, 0)]  # 0 = 坠毁
+# 坠毁（11-30 用户决定，去掉公用维修无人机）：只拿保底 = 预览上的基础金币（绕圈 + 掠过门，含鼻锥和圈序），
+# 点火、过门判定、碎片、狂热、回收奖金都不算；机器人 / 图鉴的永久加成照算
+CRASH_FLOOR_ONLY = True
+FIRST_EGG_GUIDED = True  # 首航后引导抽第一个月球蛋（首航收入正好 200）
 T_TUTORIAL = 100  # 首航结束的时刻（s）
 T_CYCLE = 20  # 每趟固定开销：结算领取、走到台边、蓄力
 T_ROLL, T_BUY, T_ASSEMBLE, T_SIDE = 2.2, 3.0, 22.0, 8.0
@@ -183,6 +187,28 @@ class Player:
         self.models, self.robot_ids = set(), set()
         self.egg_pulls = {}
         self.log = []
+        self.crashes, self.crash_ratio = 0, []
+        self.first = {}  # 首次购买：名称 → (时刻, 第几趟之后)
+        if FIRST_EGG_GUIDED:  # 首航结束后引导去蛋台抽第一个月球蛋
+            egg = EGGS[0]
+            self.coins -= egg[2]
+            self.spent["eggs"] += egg[2]
+            self.t += T_SIDE
+            self.pull(egg)
+
+    def mark(self, name):
+        if name not in self.first:
+            self.first[name] = (self.t, self.flights)
+
+    def pull(self, egg):
+        self.egg_pulls[egg[0]] = self.egg_pulls.get(egg[0], 0) + 1
+        if egg[0] == "海王星蛋":
+            self.bought["neptune_egg"] = self.bought.get("neptune_egg", 0) + 1
+        r = pick(self.rng, [(x[1], x) for x in egg[3]])[1]
+        self.robots.append((r[2], r[3]))
+        self.robot_ids.add((egg[0], r[0]))
+        self.mark("第一个机器人")
+        self.mark(egg[0])
 
     # 当前加成
     def equip_slots(self):
@@ -220,7 +246,7 @@ class Player:
             self.models.add((d, "精工"))
         pl = PLANETS[p["dest"]]
         ign = pick(rng, P_IGN)[1]
-        chain, fever, total = 0, False, 0
+        chain, fever, total, base = 0, False, 0, 0
         pp = min(.6, P_GATE["PERFECT"] * p["window"] / 0.24)
         weights = [pp, P_GATE["GREAT"] - (pp - P_GATE["PERFECT"]), P_GATE["OK"], P_GATE["MISS"]]
         if FLYBY_GATES:
@@ -228,6 +254,7 @@ class Player:
                 g = rng.choices(list(P_GATE), weights=weights)[0]
                 if FLYBY_COINS:
                     total += PLANETS[k][3] * p["coin"] * ign * GATE_MULT[g] * (2 if fever else 1)
+                    base += PLANETS[k][3] * p["coin"]
                 chain = chain + 1 if g == "PERFECT" else 0
                 fever = chain >= 2
                 self.flyby_fever += fever
@@ -238,11 +265,17 @@ class Player:
             self.lap_count += 1
             lap = pl[3] * p["coin"] * (1 + .5 * i) * ign * GATE_MULT[g] * (1 + .25 * shards) * (2 if fever else 1)
             total += lap + shards * pl[3] * .5 * p["coin"]
+            base += pl[3] * p["coin"] * (1 + .5 * i)
             chain = chain + 1 if g == "PERFECT" else 0
             fever = chain >= 2
         catch = pick(rng, P_CATCH)[1]
         br = BRACKET[self.bracket]
-        total += (br[1] + br[4] * total) * catch  # 回收奖金 = (固定 + 绕行金币 × 分成) × 接住倍率
+        if catch == 0 and CRASH_FLOOR_ONLY:
+            self.crashes += 1
+            self.crash_ratio.append(base / max(1, total + br[1] + br[4] * total))
+            total = base  # 坠毁：只拿保底
+        else:
+            total += (br[1] + br[4] * total) * max(catch, .5)  # 回收奖金 = (固定 + 绕行金币 × 分成) × 接住倍率
         total *= self.coin_mult()
         self.t += p["duration"] + T_CYCLE
         self.flights += 1
@@ -379,18 +412,15 @@ class Player:
             self.t += T_SIDE
             if kind == "bracket":
                 self.bracket += 1
+                self.mark("支架 L2")
             elif kind == "luck":
                 self.luck_lv += 1
+                self.mark("幸运 1.25x")
             elif kind == "rolls":
                 self.rolls_lv += 1
+                self.mark("点位第 2 台")
             else:
-                egg = o[2]
-                self.egg_pulls[egg[0]] = self.egg_pulls.get(egg[0], 0) + 1
-                if egg[0] == "海王星蛋":
-                    self.bought["neptune_egg"] = self.bought.get("neptune_egg", 0) + 1
-                r = pick(self.rng, [(x[1], x) for x in egg[3]])[1]
-                self.robots.append((r[2], r[3]))
-                self.robot_ids.add((egg[0], r[0]))
+                self.pull(o[2])
 
 
 def simulate(runs, seed, minutes=20):
@@ -483,6 +513,17 @@ def main():
     out.write("\n图鉴（20 分钟，中位）：火箭型号 %d/18、机器人 %d/12、星球 %d/6，金币加成 +%.0f%%\n" % (
         statistics.median(len(s.models) for s in states), statistics.median(len(s.robot_ids) for s in states),
         statistics.median(s.max_dest + 1 for s in states), 100 * statistics.median(s.index_bonus() for s in states)))
+    out.write("\n系统类首次购买（中位时刻 / 第几趟飞行之后）：\n\n| 项目 | 中位 | P25 | P75 | 第几趟后（中位） |\n|---|---|---|---|---:|\n")
+    for k in ("第一个机器人", "支架 L2", "幸运 1.25x", "点位第 2 台", "木星蛋", "海王星蛋"):
+        xs = [s.first.get(k, (math.inf, math.inf))[0] for s in states]
+        ns = [s.first.get(k, (math.inf, math.inf))[1] for s in states]
+        n = pct(ns, .5)
+        out.write(f"| {k} | {fmt_t(pct(xs, .5))} | {fmt_t(pct(xs, .25))} | {fmt_t(pct(xs, .75))} | {'—' if n == math.inf else n} |\n")
+    crashes = sum(s.crashes for s in states)
+    ratios = [r for s in states for r in s.crash_ratio]
+    if ratios:
+        out.write("\n坠毁：每趟 %.1f%% 概率；坠毁保底 ÷ 正常接住（同一趟）中位 %.0f%%（P25 %.0f%% / P75 %.0f%%）\n" % (
+            100 * crashes / sum(s.flights - 1 for s in states), 100 * statistics.median(ratios), 100 * pct(ratios, .25), 100 * pct(ratios, .75)))
     laps = sum(s.lap_count for s in states)
     out.write("\n狂热：%.0f%% 的绕圈处于狂热；平均每趟在掠过门就进入狂热 %.2f 次\n" % (
         100 * sum(s.lap_fever for s in states) / max(1, laps), sum(s.flyby_fever for s in states) / sum(s.flights for s in states)))
