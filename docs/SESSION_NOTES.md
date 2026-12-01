@@ -344,3 +344,15 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **11-30 会话分工**：M2 分为逻辑会话和美术会话同时推进。
   - 规则写在美术清单第 8 节：文件归属、7 条接口约定、可以并行 / 不能并行的项目、Studio 和 git 协作。
   - 逻辑清单加了 0.1 节，T2 / T4 / T5 按文件归属做了调整：`Orbits`、`PartPad`、`CatchArms` 归美术会话。
+- **11-30 [逻辑] 接口已就绪：Economy、门序列 plan.laps**（M2 阶段 A：T1 → T2 → T3 → T10 规则对照；分支 `feat/m2-logic`，Studio 已同步、逐字节一致；用户 11-30 验收，已提交、Studio 已保存）
+  - **Economy**：`ReplicatedStorage.OrbitShared.logic.Economy`，照搬 `m2_economy.py` 顶部常量（档位 / 星球序号从 1 起）：部件 5 档性能 / 名字 / 价格、6 星航线、支架 L1–L6（固定 + 分成）、幸运、点位、权重、保底、蛋、图鉴节点、星鲲、金币包、Robux 占位。`Workshop` / `HomeSession` / `FirstFlight.server` 不再读 `PartPad.PRICES`、`CatchArms.LEVELS` 的数值；部件台价格和名字通过 `PartPad.setState` 的 `st.price` / `st.name` 传入。
+  - **门序列（约定 5）**：`plan.laps` 按时刻排序，先是途经星的掠过门 `{kind="flyby", body, start, gate, finish, base}`，再是目的地绕圈门 `{kind="lap", body, lap, start, gate, shards, base}`；时刻从点火松手起算（已 ÷ 速度）。掠过窗口 = 1.2 s ÷ 速度，**门在窗口正中**（`Economy.FLYBY_GATE_AT = 0.5`）。另有 `plan.dest` / `destIndex` / `lapCount` / `flybys` / `landStart` / `duration`，`plan.legs` 改为航线摘要（途经星 `orbits=0, flyby=true`）。
+  - **规则**：`Rules.performance` 5 档 + 六星直飞（月球 1–3 圈、外层 2–3 圈）；`Rules.gateCoins` 绕圈门 = 基础 × 鼻锥 × (1 + 0.5 × 圈序) × 点火 × 判定 × 碎片 × 狂热，掠过门 = 途经星基础 × 鼻锥 × 点火 × 判定 × 狂热；掠过门和绕圈门走同一个 `gate()`，连击 / 狂热跨星累计，最后一道门后退出狂热。
+  - **结算** `Rules.settle`：(掠过门 + 绕圈门 + 星尘 + 回收奖金) × (1 + 机器人 + 图鉴) × Robux 金钱；回收奖金 = (支架固定 + 本趟门金币与星尘 × 分成) × 接住倍率（坠毁 ×0.5）× 连续完美加成。机器人 / 图鉴先为 0，Robux 金钱为 1（`Economy.TEST_PASSES.money2` 可在 Studio 模拟 ×2）。结算单 `receipt` 改为一张表（含掠过门行、加成行、`firsts`）。
+  - **存档 v2**：`OrbitFirstFlight_Studio_v2` / `OrbitPlayers_v2`，不迁移。新增 `version`、`maxDest`（Economy 星球序号 1–6，0 = 还没飞过）、`index.planets` / `index.rockets`（满圈 `_full` / 富豪 `_rich` / 精工 `_craft`）、`seenLevel2`；首次到达海王星发 `level2Teaser`（客户端先只弹一句提示，等美术 F10）。
+  - **T10**：`m2_economy.py --dump-json` 导出 625 种组合；Studio Edit 里逐条比对 Δv、目的地、圈数、单趟时长、预计金币，0 处不一致，最大误差 0.0005（导出取 3 位小数）。单元测试 `studio/tests`（Performance / Settle / Workshop / FlightRules）在 Edit 里全部通过；Settle 是 3 个手算组合。
+  - **Play 实测**（session-only 存档）：首飞月球 563、测试配装木星 9,870（掠过月球、火星，第二道 PERFECT 后进入狂热）、火星 5,045、海王星 29,580（5 道掠过门 + 2 圈、坠毁），与手算全部一致；首次到达、maxDest、关卡 2 预告都对。月球 / 火星 / 木星的客户端演出跑完并显示结算单，控制台无报错。
+  - **客户端过渡**：新模块 `StarterPlayerScripts.RouteShow` 把门序列接到现有 `FlightShow`（途经星演成一段快速绕月、目的地有几何就用自己、没有就由木星代演；时刻映射保证门和落地对齐），`HarborView` 的邻居飞行同样走它。美术 F2 让 `FlightShow` 直接读门序列后可去掉。
+  - **依赖美术**：① 第 4–5 档部件：`AssemblyBay:135`、`AssemblyShow:75` 遇到档位 4–5 报错（土星以后的测试配装能飞、能结算，但组装演出会断）→ M1；② `FlightShow` 的 `MODEL_OF` 只有月球 / 木星，`setFever` 传别的星会报错，客户端暂时映射到木星 → F2；③ `CatchArms.LEVELS` / `PartPad` 里的显示数值还是 Loop 1 的（升级牌写「回收 +10」「◎ 50」），L5–L6 暂时显示 L4 造型 → M6；④ 场景 `Planets` 里只有 Moon / Jupiter 模型，新星的门不显示 → S4 / M5。
+  - **补测（美术修好第 4–5 档后）**：Play 里用测试配装依次飞土星 16,775、天王星 35,025、海王星 71,475（全 PERFECT、完美接住、连续完美 1–3 次），三趟合计 123,275，和手算一致；控制台无报错，`AssemblyBay` / `AssemblyShow` 的第 4–5 档报错已消失。这次客户端的 execute_luau 一直超时，客户端演出和结算单没能直接读到，下次 Play 时再确认。
+  - **用户确认（11-30）**：① 支架分成的基数 = 掠过门 + 绕圈门 + 星尘（与 `m2_economy.py` 一致）；② 存档 `maxDest` 用 Economy 星球序号 1 月球 … 6 海王星，0 = 还没飞过。阶段 A 验收，提交到 `feat/m2-logic` 并保存 Studio；阶段 B（T4 起）等用户安排。

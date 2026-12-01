@@ -3,6 +3,7 @@ local Http=game:GetService("HttpService")
 local SH=game.ReplicatedStorage.OrbitShared
 local Build=require(SH.BuildLib)
 local Rules=require(SH.logic.Rules)
+local E=require(SH.logic.Economy)
 local Arms=require(SH.CatchArms)
 local net=require(SH.logic.Network).event(true)
 local createSession=require(script.Parent.HomeSession)
@@ -97,7 +98,7 @@ for _,slot in slots do
 		if now()<slot.nextFlight then return end
 		local bot=slot.bot
 		if bot.flight then
-			slot.botCoins=bot.coins+bot.flight.plan.coins+Arms.LEVELS[bot.level].bonus
+			slot.botCoins=bot.coins+bot.flight.plan.coins+E.BRACKET[bot.level].bonus
 			bot.coins=slot.botCoins
 			bot.flight=nil
 			slot.nextFlight=now()+math.random(25,50)

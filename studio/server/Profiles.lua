@@ -1,7 +1,7 @@
 local DSS=game:GetService("DataStoreService")
 local Run=game:GetService("RunService")
 local Http=game:GetService("HttpService")
-local store=DSS:GetDataStore(Run:IsStudio() and "OrbitFirstFlight_Studio_v1" or "OrbitPlayers_v1")
+local store=DSS:GetDataStore(Run:IsStudio() and "OrbitFirstFlight_Studio_v2" or "OrbitPlayers_v2")
 local session=Http:GenerateGUID(false)
 local Workshop=require(game.ReplicatedStorage.OrbitShared.logic.Workshop)
 local Profiles={}
@@ -30,7 +30,11 @@ local function update(player,transform,opening)
 end
 function Profiles.open(player)
 	return update(player,function(data)
-		data=data or {coins=0,flights=0,bestFlight=0,perfectStreak=0,bestStreak=0}
+		-- Save v2 (M2): new keys, no migration from v1 (the game has not shipped, so there is no real player data)
+		data=data or {version=2,coins=0,flights=0,bestFlight=0,perfectStreak=0,bestStreak=0,maxDest=0}
+		data.version=2
+		data.maxDest=data.maxDest or 0
+		data.index=data.index or {rockets={},robots={},planets={},claimed={rocket=0,robot=0,planet=0}}
 		if data.owner and data.owner~=session and (data.expires or 0)>os.time() then return nil end
 		Workshop.initialize(data)
 		data.owner=session

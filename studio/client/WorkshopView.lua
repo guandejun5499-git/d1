@@ -5,6 +5,7 @@ local Parts=require(shared.PartPad)
 local Arms=require(shared.CatchArms)
 local Rules=require(shared.logic.Rules)
 local Workshop=require(shared.logic.Workshop)
+local E=require(shared.logic.Economy)
 local AB=require(shared.AssemblyBay)
 local RR=require(shared.RollReveal)
 local JR=require(shared.JupiterReveal)
@@ -83,7 +84,7 @@ function View.new(ctx)
 	self.padPrompts={}
 	for i,slot in Parts.SLOTS do
 		local pad=self.rollArea:WaitForChild("PartPad_"..i)
-		local buy=self.prompt(pad:WaitForChild("Cap"),"购买"..Parts.SLOT_NAMES[slot])
+		local buy=self.prompt(pad:WaitForChild("Cap"),"购买"..E.SLOT_NAMES[slot])
 		buy.MaxActivationDistance=6
 		buy.Triggered:Connect(function() self:command("buy",slot,self.data.offers[slot]) end)
 		self.padPrompts[slot]=buy
@@ -171,7 +172,7 @@ function View:controls()
 		local tier=w and w.offers[slot]
 		local offer=free and tier and tier>1 and not w.sold[slot]
 		consider(p,offer)
-		if offer then p.ActionText=("%s · %d 金币"):format(Parts.NAMES[slot][tier],Parts.PRICES[slot][tier]) end
+		if offer then p.ActionText=("%s · %d 金币"):format(E.PART_NAMES[slot][tier],E.PRICE[slot][tier]) end
 	end
 	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt} do p.Enabled=p==nearest end
 	for _,p in self.padPrompts do p.Enabled=p==nearest end
@@ -213,9 +214,11 @@ function View:open(mode)
 	self:render()
 	self:controls()
 end
+local function planetName(key) return E.PLANETS[E.PLANET_INDEX[key]].name end
 local function route(p)
+	if p.route~="orbit" then return "无法入轨" end
 	local result={}
-	for _,leg in p.legs do table.insert(result,(leg.body=="moon" and "月球" or "木星").." ×"..leg.orbits) end
+	for _,leg in p.legs do table.insert(result,leg.flyby and planetName(leg.body) or (planetName(leg.body).." ×"..leg.orbits)) end
 	return table.concat(result," → ")
 end
 local function difference(w,slot,tier)
@@ -244,7 +247,7 @@ function View:render()
 	local dismiss=function() self:close() self.tell(self:hint()) end
 	row(mode=="unlock" and "返回组装舱" or "关闭 ×",mode=="unlock" and function() self:open("bay") end or dismiss)
 	if mode=="test" then
-		row(("测试配置   ·   %d 金币   ·   支架 L%d"):format(self.coins.Value,w.level))
+		row(("测试配置   ·   %d 金币   ·   支架 L%d   ·   最远 %s"):format(self.coins.Value,w.level,self.maxDest>0 and E.PLANETS[self.maxDest].name or "—"))
 		local function choices(labels,callback,current)
 			local bar=Instance.new("Frame")
 			order+=1
@@ -261,28 +264,30 @@ function View:render()
 			end
 		end
 		row("试飞配装 · 选择后自动组装并运上发射台")
-		for _,key in {"range","elite"} do
-			local kit=Workshop.testKits[key]
+		for _,pl in E.PLANETS do
+			local kit=Workshop.testKits[pl.key]
 			local perf=Rules.performance(kit)
-			local title=key=="range" and "最远航程" or "全套精英"
-			row(("%s  ·  Δv %d  ·  %s"):format(title,math.round(perf.dv),route(perf)),
-				function() self:command("testKit",key) end,not self.busy)
+			row(("%s  ·  Δv %d  ·  %s  ·  %.1f 秒"):format(pl.name,math.round(perf.dv),route(perf),perf.duration),
+				function() self:command("testKit",pl.key) end,not self.busy)
 		end
-		row("回收支架 · "..Arms.LEVELS[w.level].name)
-		choices({"L1","L2","L3","L4"},function(i) self:command("testLevel",nil,i) end,w.level)
+		row("回收支架 · "..E.BRACKET[w.level].name)
+		local levels={}
+		for i in E.BRACKET do levels[i]="L"..i end
+		choices(levels,function(i) self:command("testLevel",nil,i) end,w.level)
 		row("领取测试金币")
 		local labels={}
 		for i,amount in Workshop.testCoins do labels[i]="+"..amount end
 		choices(labels,function(i) self:command("testCoins",nil,Workshop.testCoins[i]) end)
 	elseif mode=="unlock" then
+		local jupiter=E.PLANETS[E.PLANET_INDEX.jupiter]
 		row("新星球已解锁 · 木星")
-		row("月球后继续飞向木星\n每圈基础收益 60 金币\n继续提高 Δv 可增加木星圈数")
+		row(("掠过月球、火星，直飞木星\n每圈基础收益 %d 金币\n继续提高 Δv 可增加木星圈数（2–3 圈）"):format(jupiter.base))
 	elseif mode=="upgrade" then
-		local lv=Arms.LEVELS[w.level]
-		row(("L%d %s · 回收奖金 %d · 完美窗口 %.2f 秒"):format(w.level,lv.name,lv.bonus,lv.win))
+		local lv=E.BRACKET[w.level]
+		row(("L%d %s · 回收 %d + 分成 %d%% · 完美窗口 %.2f 秒"):format(w.level,lv.name,lv.bonus,math.round(lv.share*100),lv.win))
 		if lv.cost then
-			local nextLv=Arms.LEVELS[w.level+1]
-			row(("下一级 · %s · 回收 %d · 完美窗口 %.2f 秒"):format(nextLv.name,nextLv.bonus,nextLv.win))
+			local nextLv=E.BRACKET[w.level+1]
+			row(("下一级 · %s · 回收 %d + 分成 %d%% · 完美窗口 %.2f 秒"):format(nextLv.name,nextLv.bonus,math.round(nextLv.share*100),nextLv.win))
 			local gap=lv.cost-self.coins.Value
 			row(gap>0 and ("还差 %d 金币"):format(gap) or ("升级 · %d 金币"):format(lv.cost),function() self:command("upgrade") end,gap<=0)
 		else row("支架已满级") end
@@ -291,10 +296,10 @@ function View:render()
 		for _,slot in Parts.SLOTS do
 			local tier=w.offers[slot]
 			if tier then
-				local price=Parts.PRICES[slot][tier]
+				local price=E.PRICE[slot][tier]
 				local owned=w.bag[slot.."_"..tier] or 0
 				local status=if w.sold[slot] then "已入包" elseif tier==1 then "不限量" elseif price>self.coins.Value then ("还差 %d 金币"):format(price-self.coins.Value) else ("购买 %d 金币"):format(price)
-				row(("%s · %s · 已有 %s\n%s"):format(Parts.NAMES[slot][tier],status,tier==1 and "∞" or owned,difference(w,slot,tier)),function() self:command("buy",slot,tier) end,not w.sold[slot] and tier>1 and price<=self.coins.Value)
+				row(("%s · %s · 已有 %s\n%s"):format(E.PART_NAMES[slot][tier],status,tier==1 and "∞" or owned,difference(w,slot,tier)),function() self:command("buy",slot,tier) end,not w.sold[slot] and tier>1 and price<=self.coins.Value)
 			end
 		end
 		row("再 Roll 一次",function() self:command("roll") end)
@@ -308,13 +313,13 @@ function View:render()
 		end
 		for _,slot in Parts.SLOTS do
 			local selected=w.staged[slot]
-			row((slot==self.tab and "▾ " or "▸ ")..Parts.SLOT_NAMES[slot].."  ·  "..(selected and Parts.NAMES[slot][selected] or "空槽"),function() self.tab=slot self:render() end)
+			row((slot==self.tab and "▾ " or "▸ ")..E.SLOT_NAMES[slot].."  ·  "..(selected and E.PART_NAMES[slot][selected] or "空槽"),function() self.tab=slot self:render() end)
 			if slot==self.tab then
-				for tier=1,3 do
+				for tier=1,E.TIERS do
 					local count=w.bag[slot.."_"..tier] or 0
-					row(("%s · %s  |  %s"):format(Parts.NAMES[slot][tier],tier==1 and "∞" or ("×"..count),difference(w,slot,tier)),function() self:command("stage",slot,tier) end,editable and self.flights.Value>0 and selected~=tier and (tier==1 or count>0))
+					row(("%s · %s  |  %s"):format(E.PART_NAMES[slot][tier],tier==1 and "∞" or ("×"..count),difference(w,slot,tier)),function() self:command("stage",slot,tier) end,editable and self.flights.Value>0 and selected~=tier and (tier==1 or count>0))
 				end
-				if editable and selected and self.flights.Value>0 then row("移出"..Parts.SLOT_NAMES[slot],function() self:command("stage",slot,0) end) end
+				if editable and selected and self.flights.Value>0 then row("移出"..E.SLOT_NAMES[slot],function() self:command("stage",slot,0) end) end
 			end
 		end
 		if editable then
@@ -339,15 +344,19 @@ function View:offers()
 	local w=self.data
 	for i,slot in Parts.SLOTS do
 		local mode=if w.sold[slot] then "sold" elseif w.offers[slot] then "offer" else "idle"
-		Parts.setState(self.rollArea["PartPad_"..i],{mode=mode,tier=w.offers[slot]},{homeColor=self.color})
+		local tier=w.offers[slot]
+		Parts.setState(self.rollArea["PartPad_"..i],{mode=mode,tier=tier,price=tier and E.PRICE[slot][tier],name=tier and E.PART_NAMES[slot][tier]},{homeColor=self.color})
 	end
 end
-function View:update(w,op,slot,reason,streak,best)
+function View:update(w,op,slot,reason,streak,best,maxDest)
 	local prev=self.data
 	self.data=w
+	self.maxDest=maxDest or 0
 	self.busy=false
 	local p=Workshop.preview(w.staged) or Rules.performance(w.pad or Rules.basic)
-	self.progress.Text=w.jupiter and "木星  ✓ 已解锁" or ("木星  Δv %d / 900"):format(math.round(p.dv or 0))
+	-- Next planet beyond the farthest one reached, and how far the staged rocket gets towards it
+	local target=E.PLANETS[math.max(self.maxDest,p.destIndex or 0)+1]
+	self.progress.Text=if target then ("下一站 %s  Δv %d / %d"):format(target.name,math.round(p.dv or 0),target.dv) else "六颗星  ✓ 全部到达"
 	self.streakText.Text=("连续完美 %d · 最佳 %d"):format(streak,best)
 	if op=="error" then self.tell(reason) self:render() self:controls() return end
 	if op=="init" then
@@ -390,13 +399,13 @@ function View:update(w,op,slot,reason,streak,best)
 		if root then RR.buy(self.rollArea["PartPad_"..i],root,{homeColor=self.color}) end
 		self:offers()
 		self.animating=false
-		self.tell("已购买 · "..Parts.NAMES[slot][w.offers[slot]].."已入背包")
+		self.tell("已购买 · "..E.PART_NAMES[slot][w.offers[slot]].."已入背包")
 	elseif op=="testKit" then
 		self:close()
 		self:staging()
 		JR.setUnlocked(w.jupiter and 1 or 0)
 	elseif op=="testLevel" then
-		self.tell(("测试支架已切换到 L%d · %s"):format(w.level,Arms.LEVELS[w.level].name))
+		self.tell(("测试支架已切换到 L%d · %s"):format(w.level,E.BRACKET[w.level].name))
 	elseif op=="testCoins" then
 		self.tell("测试金币已到账")
 	elseif op=="assemble" then

@@ -9,6 +9,7 @@ local net=require(sh.logic.Network).event(false)
 local AB,AS=require(sh.AssemblyBay),require(sh.AssemblyShow)
 local LS,FS=require(sh.LaunchShow),require(sh.FlightShow)
 local SD,O,G=require(sh.Stardust),require(sh.Orbits),require(sh.OrbitGate)
+local Route=require(script.Parent:WaitForChild("RouteShow"))
 local index=player:GetAttribute("FlightHome")
 while index==nil do player:GetAttributeChangedSignal("FlightHome"):Wait() index=player:GetAttribute("FlightHome") end
 local B=require(sh.BuildLib)
@@ -155,7 +156,7 @@ cancel.Activated:Connect(function()
 	work:controls()
 	tell(work:hint())
 end)
-local launch,flight,clock,plan,id,chargeStart,holding
+local launch,flight,clock,plan,id,chargeStart,holding,showMap
 local lapIndex,landing,streak,received,visualDone
 local shards={}
 local now=function() return workspace:GetServerTimeNow() end
@@ -178,15 +179,26 @@ local function finish()
 		work:controls()
 		return
 	end
-	local rows,dust,bonus,total,result,firstJupiter=table.unpack(received,1,6)
-	local saved=received[8]~=false
+	local r0=received
+	local result,total,saved=r0.result,r0.total,r0.saved~=false
 	local labels={perfect="完美接住",great="良好接住",early="提前接住",crash="残骸回收"}
-	local lines={not saved and "保存失败 · 本趟收益未入账，即将断开重连" or firstJupiter and "首次木星飞行！" or received[7] and "新的最佳飞行！" or "飞行回收"}
-	for i,r in rows do
-		table.insert(lines,("%s %d  ·  %s  +%d\n连圈 ×%g   点火 ×%g   门 ×%g   星尘 ×%g%s"):format(
-			r.body=="jupiter" and "木星" or "月球",i,r.grade,r.coins,r.chain,r.ignition,r.gate,r.shards,r.fever and "   狂热 ×2" or ""))
+	local first=r0.firsts and r0.firsts[#r0.firsts]
+	local lines={not saved and "保存失败 · 本趟收益未入账，即将断开重连" or first and ("首次飞到%s！"):format(Route.name(first)) or r0.record and "新的最佳飞行！" or "飞行回收"}
+	local flybys={}
+	for i,r in r0.rows do
+		if r.kind=="flyby" then
+			table.insert(flybys,("%s %s +%d%s"):format(Route.name(r.body),r.grade,r.coins,r.fever and " ×2" or ""))
+		else
+			table.insert(lines,("%s 第 %d 圈  ·  %s  +%d\n连圈 ×%g   点火 ×%g   门 ×%g   星尘 ×%g%s"):format(
+				Route.name(r.body),r.lap or i,r.grade,r.coins,r.chain,r.ignition,r.gate,r.shards,r.fever and "   狂热 ×2" or ""))
+		end
 	end
-	table.insert(lines,("星尘 +%d    %s +%d\n合计  +%d 金币"):format(dust,labels[result],bonus,total))
+	if #flybys>0 then table.insert(lines,2,"掠过门  ·  "..table.concat(flybys,"   ")) end
+	table.insert(lines,("星尘 +%d    %s +%d"):format(r0.dust,labels[result],r0.bonus))
+	if r0.coinMult~=1 or r0.money~=1 then
+		table.insert(lines,("加成  ·  机器人 +%d%%   图鉴 +%d%%   Robux ×%g"):format(math.round(100*r0.robot),math.round(100*r0.index),r0.money))
+	end
+	table.insert(lines,("合计  +%d 金币"):format(total))
 	if result=="perfect" and streak>=1 then
 		table.insert(lines,("连续完美 %d 次 · 连击奖励 ×%g"):format(streak+1,1+.25*math.min(streak,4)))
 	elseif streak>0 then
@@ -207,10 +219,13 @@ local function finish()
 	action("领取","gold",{pulse=true}) act:burst()
 	phase="receipt"
 end
-local function showGate(body)
-	local planet=world.Planets:FindFirstChild(body=="moon" and "Moon" or "Jupiter")
+-- The gate of a gate entry in plan.laps (a planet without geometry yet has none; its laps use the stand-in's gate)
+local function showGate(body,kind)
+	local key=Route.body(body,kind)
+	local planet=key and world.Planets:FindFirstChild(Route.model(key))
 	return planet and planet:FindFirstChild("OrbitGate")
 end
+local function lapGate(i) local lap=plan.laps[i] return showGate(lap.body,lap.kind) end
 local function clearShards()
 	for _,s in shards do s:Destroy() end
 	table.clear(shards)
@@ -218,11 +233,16 @@ end
 local function startLap(i)
 	clearShards()
 	lapIndex=i
-	local body=O.bodies[plan.laps[i].body]
-	for j,pos in O.shardPoints(body) do shards[j]=SD.build(CFrame.new(pos),O.shardSize(body),workspace) end
+	local lap=plan.laps[i]
 	action("BOOST","boost")
-	tell(("%s · 第 %d/%d 圈 · 门圈重合时 BOOST，沿途点击星尘"):format(plan.laps[i].body=="moon" and "月球" or "木星",i,#plan.laps))
-	local gate=showGate(plan.laps[i].body)
+	if lap.kind=="flyby" then
+		tell(("掠过%s · 第 %d/%d 道掠过门 · 门圈重合时 BOOST"):format(Route.name(lap.body),i,plan.flybys))
+	else
+		local body=Route.geometry(lap.body,lap.kind)
+		for j,pos in O.shardPoints(body) do shards[j]=SD.build(CFrame.new(pos),O.shardSize(body),workspace) end
+		tell(("%s · 第 %d/%d 圈 · 门圈重合时 BOOST，沿途点击星尘"):format(Route.name(lap.body),lap.lap,plan.lapCount))
+	end
+	local gate=lapGate(i)
 	if gate then G.setState(gate,flight.fever and "fever" or "normal") end
 end
 local function down(input,pos)
@@ -248,7 +268,7 @@ local function down(input,pos)
 		elseif lapIndex then
 			if pos then
 				for j,shard in shards do
-					local point,visible=camera:WorldToViewportPoint(O.shardPoints(O.bodies[plan.laps[lapIndex].body])[j])
+					local point,visible=camera:WorldToViewportPoint(O.shardPoints(Route.geometry(plan.laps[lapIndex].body,"lap"))[j])
 					local radius=input.UserInputType==Enum.UserInputType.Touch and 84 or 66
 					if not shard:GetAttribute("Collected") and visible and (pos-Vector2.new(point.X,point.Y)).Magnitude<=radius and math.abs(t-plan.laps[lapIndex].shards[j])<=.9 then
 						fire("shard",lapIndex,j) return
@@ -265,7 +285,7 @@ local function down(input,pos)
 		receiptId+=1 Sound.chord("claim")
 		if not Style.reduced() then
 			local token=widget("TextLabel","CoinAward",UDim2.fromScale(.5,.48),UDim2.fromOffset(85,32))
-			token.Text="+"..received[4]
+			token.Text="+"..received.total
 			game:GetService("TweenService"):Create(token,TweenInfo.new(.45),{Position=balance.Position,BackgroundTransparency=1}):Play()
 			game:GetService("Debris"):AddItem(token,.46)
 		end
@@ -291,7 +311,7 @@ Input.InputEnded:Connect(function(i) if i==holding or (holding and i.UserInputTy
 net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h)
 	if kind=="workshop" then
 		if b=="init" then phase=a.pad and "pad" or "bay" end
-		work:update(a,b,c,d,e,f)
+		work:update(a,b,c,d,e,f,g)
 	elseif kind=="retry" then
 		if a=="charge" and phase=="charge" then
 			holding=nil
@@ -341,18 +361,18 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h)
 		clock=e
 		local changed=flight and flight.fever~=d
 		if changed then
-			flight:setFever(d,f) Sound.fever(d)
-			if d then fever:start(flight.rocket:GetPivot().Position,f)
+			flight:setFever(d,Route.feverBody(f)) Sound.fever(d)
+			if d then fever:start(flight.rocket:GetPivot().Position,Route.body(f,g and plan.laps[g].kind) or Route.body(plan.dest))
 			else
 				-- Fever also ends after the last gate even on a PERFECT (paid ×2): show that hit before closing
 				if a=="PERFECT" then
-					local body=O.bodies[f]
+					local body=g and Route.geometry(f,plan.laps[g].kind)
 					if body then fever:perfect(O.gateCF(body).Position,body.gateR) end
 				end
 				fever:stop(true,g~=nil and g==#plan.laps)
 			end
 		elseif d and a=="PERFECT" then
-			local body=O.bodies[f]
+			local body=g and Route.geometry(f,plan.laps[g].kind)
 			if body then fever:perfect(O.gateCF(body).Position,body.gateR) end
 		end
 		if not (changed and d) then callout(("%s   +%d"):format(a,b),JUDGE_COLOR[a]) end
@@ -374,10 +394,13 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h)
 		tell("回收支架已启动")
 	elseif kind=="shard" then
 		Sound.play("shard",nil,1+.1*b)
-		if a==lapIndex and shards[b] then SD.collect(shards[b]) local g=showGate(plan.laps[a].body) if g then G.setState(g,"boost") end end
+		if a==lapIndex and shards[b] then SD.collect(shards[b]) local g=lapGate(a) if g then G.setState(g,"boost") end end
 	elseif kind=="receipt" then
-		received={a,b,c,d,e,f,g,h}
+		received=a
 		finish()
+	elseif kind=="level2Teaser" then
+		-- T12 placeholder: the wormhole teaser show (art F10) plugs in here
+		callout("海王星之外 · 新的星域即将开启",Color3.fromRGB(180,150,255))
 	end
 end)
 task.spawn(function()
@@ -404,12 +427,14 @@ Run.RenderStepped:Connect(function(dt)
 			launch:runTo(math.min(t/intro,1)*launch.duration)
 			if t<intro then return end
 			launch:destroy()
-			flight=FS.prepare(launch.rocket,launch.home,plan.legs,{launchArea=area,scale0=launch.scale0,catchClosed=launch.catchPose0,speed=plan.speed,ascentDuration=2.6/plan.speed,live=true,timeline=plan,landing="crash"})
+			local legs,timeline
+			legs,timeline,showMap=Route.build(plan)
+			flight=FS.prepare(launch.rocket,launch.home,legs,{launchArea=area,scale0=launch.scale0,catchClosed=launch.catchPose0,speed=plan.speed,ascentDuration=2.6/plan.speed,live=true,timeline=timeline,landing="crash"})
 			local descentSpeed=(flight.hover.Y-launch.home.Y)/2.6
 			flight.catchShow.green,flight.catchShow.yellow=require(sh.CatchZone).heightsFor(plan.catchWindow,descentSpeed)
 			phase="flight"
 		end
-		flight:runTo(math.clamp(t-intro,0,flight.duration))
+		flight:runTo(math.clamp(showMap(t)-intro,0,flight.duration))
 		fever:track(flight.rocket:GetPivot().Position)
 		flightCamera:flight(flight,dt)
 		-- Latest lap whose window contains t; but keep the previous lap on screen until its PERFECT window has
@@ -425,7 +450,7 @@ Run.RenderStepped:Connect(function(dt)
 			local lap=plan.laps[i]
 			do
 				if lapIndex~=i then startLap(i) end
-				local g=showGate(lap.body)
+				local g=lapGate(i)
 				local left=lap.gate-t
 				local beat=if left<=0 then 3 elseif left<=.3 then 2 elseif left<=.6 then 1 else 0
 				if beat>(beats[i] or 0) then beats[i]=beat Sound.play(beat==3 and "beat" or "count",nil,1+.04*i+.08*beat) end
@@ -442,15 +467,12 @@ Run.RenderStepped:Connect(function(dt)
 				break
 			end
 		end
-		local last=plan.laps[#plan.laps]
-		local between=plan.legs[2] and t>plan.laps[1].gate+.54 and t<plan.laps[2].start
-		if t<plan.laps[1].start or t>last.gate+.54 or between then
-			if lapIndex then
-				local g=showGate(plan.laps[lapIndex].body)
-				if g then G.setShrink(g,nil) G.setActive(g,false) G.setState(g,"normal") end
-				clearShards() lapIndex=nil action(nil)
-				if between then tell("飞向木星！") end
-			end
+		if not active and lapIndex then
+			local g=lapGate(lapIndex)
+			if g then G.setShrink(g,nil) G.setActive(g,false) G.setState(g,"normal") end
+			local transfer=plan.laps[lapIndex].kind=="flyby"
+			clearShards() lapIndex=nil action(nil)
+			if transfer then tell(("飞向%s！"):format(Route.name(plan.dest))) end
 		end
 		if t>=plan.landStart and not landing then
 			local left=plan.duration-t
@@ -465,7 +487,7 @@ Run.RenderStepped:Connect(function(dt)
 				-- Allow the server to confirm a last-frame catch before choosing crash FX (bounded wait).
 				local waited=os.clock()
 				while not received and os.clock()-waited<RECEIPT_TIMEOUT do task.wait() end
-				local result=received and received[5] or landing or "crash"
+				local result=received and received.result or landing or "crash"
 				if result=="crash" then Sound.play("crash",pad) callout("华丽坠毁 · 无人机回收",Color3.fromRGB(255,160,90)) crash.play(area,flight.rocket) else task.wait(.3) end
 				flight:cleanup()
 				flight=nil

@@ -5,6 +5,7 @@ local Rules=require(RS.OrbitShared.logic.Rules)
 local net=require(RS.OrbitShared.logic.Network).event(true)
 local Profiles=require(script.Parent.Profiles)
 local Workshop=require(RS.OrbitShared.logic.Workshop)
+local E=require(RS.OrbitShared.logic.Economy)
 local Arms=require(RS.OrbitShared.CatchArms)
 local Build=require(RS.OrbitShared.BuildLib)
 local rollRng=Random.new()
@@ -34,7 +35,9 @@ return function(home,index)
 		local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		return root and (root.Position-part.Position).Magnitude<=26
 	end
+	-- Bracket numbers come from Economy; CatchArms is only the model. L5–L6 show the L4 model until the art arrives.
 	local function showArms(level)
+		level=math.min(level,#Arms.LEVELS)
 		local old=home.LaunchArea:FindFirstChild("CatchArms")
 		if not old or old:GetAttribute("Level")~=level then
 			if old then old:Destroy() end
@@ -44,7 +47,7 @@ return function(home,index)
 	end
 
 	local function snapshot(s,op,slot,reason)
-		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak)
+		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak,s.data.maxDest)
 	end
 
 	local function transact(player,s,revision,op,slot,tier)
@@ -60,7 +63,7 @@ return function(home,index)
 			if not studio then snapshot(s,"error",nil,"仅 Studio 测试可用") return end
 		elseif op=="roll" then station=rollButton
 		elseif op=="buy" then
-			local index=table.find(require(RS.OrbitShared.PartPad).SLOTS,slot)
+			local index=table.find(E.SLOTS,slot)
 			if not index then return end
 			station=rollArea["PartPad_"..index].Cap
 			if near(player,rollButton) then station=rollButton end
@@ -140,8 +143,8 @@ return function(home,index)
 	end
 	local function launch(s,stamp)
 		plan=Rules.performance(s.data.workshop.pad)
-		plan.catchWindow=Arms.LEVELS[s.data.workshop.level].win
-		plan.catchBonus=Arms.LEVELS[s.data.workshop.level].bonus
+		local bracket=E.BRACKET[s.data.workshop.level]
+		plan.catchWindow,plan.catchBonus,plan.catchShare=bracket.win,bracket.bonus,bracket.share
 		s.judge,s.factor=Rules.ignition(stamp-s.charge)
 		s.id=Http:GenerateGUID(false)
 		s.clock={wall=now()+.1,t=0,rate=1,slow=plan.duration-plan.catchWindow-.6}
@@ -152,12 +155,13 @@ return function(home,index)
 		publish()
 		send("launch",s.id,s.judge,plan,s.clock,s.data.perfectStreak)
 	end
+	-- Every gate in plan.laps (flyby and lap) goes through here, so the streak and fever run across planets.
 	local function gate(s,i,judge,factor)
 		local lap=plan.laps[i]
 		local count=0
 		for j=1,2 do if s.shards[i*2+j] then count+=1 end end
-		local coins=math.round(lap.base*plan.coinFactor*(1+.5*(i-1))*s.factor*factor*(1+.25*count)*(s.fever and 2 or 1))
-		s.rows[i]={grade=judge,coins=coins,body=lap.body,chain=1+.5*(i-1),ignition=s.factor,gate=factor,shards=1+.25*count,fever=s.fever}
+		local coins,order,shard=Rules.gateCoins(plan,lap,s.factor,factor,count,s.fever)
+		s.rows[i]={kind=lap.kind,lap=lap.lap,grade=judge,coins=coins,body=lap.body,chain=order,ignition=s.factor,gate=factor,shards=shard,fever=s.fever}
 		local chain,fever=Rules.chain(s.chain,judge)
 		s.chain=chain
 		-- Fever only lives inside the orbits: after the last gate the return and landing run at normal speed
@@ -172,20 +176,39 @@ return function(home,index)
 		publish()
 		send("gate",judge,coins,s.chain,s.fever,s.clock,lap.body,i)
 	end
+	-- Coin multipliers (T3 hooks): robots (T7) and index bar (T8) add to coin, the Robux money pass (T9) doubles.
+	local function multipliers(data)
+		local robot,index=0,0
+		local money=if studio and E.TEST_PASSES.money2 then E.PASS_MONEY else 1
+		return {coin=1+robot+index,money=money,robot=robot,index=index}
+	end
+	-- Rocket models for the index (T8 reads these): full = all 3 laps at the destination, rich = gold or crown nose,
+	-- craft = grid, blade or star fins. Only counted when the destination was actually reached.
+	local function rocketModels(eq,rows)
+		local laps=0
+		for _,r in rows do if r.kind=="lap" then laps+=1 end end
+		if laps==0 then return {} end
+		local out={}
+		if laps>=E.OUTER_MAX_LAPS and plan.lapCount>=E.OUTER_MAX_LAPS then table.insert(out,plan.dest.."_full") end
+		if eq.nose==3 or eq.nose==5 then table.insert(out,plan.dest.."_rich") end
+		if eq.fins>=3 then table.insert(out,plan.dest.."_craft") end
+		return out
+	end
 	local function settle(s,player)
 		s.phase="saving"
-		s.wasAtJupiter=s.data.workshop.reachedJupiter
 		local result=s.catch or "crash"
 		local streak=if result=="perfect" then s.data.perfectStreak+1 else 0
-		local bonus=math.round(plan.catchBonus*(result=="crash" and .5 or s.catchFactor)*(1+.25*math.clamp(streak-1,0,4)))
-		local total=bonus+s.dust
-		-- Only laps actually flown count (a player who leaves mid-flight is settled with what they earned)
-		local reachedJupiter=false
+		-- Only gates actually flown count (a player who leaves mid-flight is settled with what they earned)
+		local mult=multipliers(s.data)
+		local bill=Rules.settle(s.rows,s.dust,E.BRACKET[s.data.workshop.level],result,s.catchFactor,streak,mult)
+		local total=bill.total
+		local reached=0
 		for i,r in s.rows do
-			total+=r.coins
-			if plan.laps[i].body=="jupiter" then reachedJupiter=true end
+			if r.kind=="lap" then reached=math.max(reached,plan.destIndex) else reached=math.max(reached,E.PLANET_INDEX[plan.laps[i].body]) end
 		end
+		local models=rocketModels(s.data.workshop.pad,s.rows)
 		local record=total>s.data.bestFlight
+		local firsts,teaser={},false
 		local ok,data
 		for attempt=1,MAX_SETTLE_TRIES do
 			ok,data=pcall(Profiles.change,player,function(d)
@@ -193,7 +216,16 @@ return function(home,index)
 				d.lastFlight=s.id
 				d.coins+=total
 				d.flights+=1
-				Workshop.landed(d.workshop,reachedJupiter and "jupiter" or "moon")
+				Workshop.landed(d.workshop)
+				firsts,teaser={},false
+				-- First arrival: every planet up to the farthest one reached lights its index entry
+				for k=d.maxDest+1,reached do
+					table.insert(firsts,E.PLANETS[k].key)
+					d.index.planets[E.PLANETS[k].key]=true
+				end
+				d.maxDest=math.max(d.maxDest,reached)
+				for _,key in models do d.index.rockets[key]=true end
+				if reached>=#E.PLANETS and not d.seenLevel2 then d.seenLevel2=true teaser=true end
 				if s.judge=="super" then d.workshop.superSeen=true end
 				d.perfectStreak=streak
 				d.bestStreak=math.max(d.bestStreak,streak)
@@ -211,15 +243,19 @@ return function(home,index)
 				public.coins=data.coins
 				snapshot(s,"landed")
 			end
+		else
+			firsts,teaser={},false
 		end
 		public.flight=nil
 		public.event,public.eventAt=result,now()
 		publish()
-		-- Always answer so the client can finish the landing (8th field = saved). A failed save is reported,
-		-- then the player is sent back to rejoin (same handling as other lost-session paths).
+		-- Always answer so the client can finish the landing (saved=false is reported, then the player is sent
+		-- back to rejoin, same handling as other lost-session paths).
 		if player.Parent then
-			local firstJupiter=saved and reachedJupiter and not s.wasAtJupiter
-			send("receipt",s.rows,s.dust,bonus,total,result,firstJupiter,saved and record,saved)
+			send("receipt",{rows=s.rows,dust=s.dust,bonus=bill.bonus,flyby=bill.flyby,laps=bill.laps,subtotal=bill.subtotal,
+				coinMult=bill.coinMult,money=bill.money,robot=mult.robot,index=mult.index,total=total,result=result,
+				firsts=firsts,record=saved and record,saved=saved,dest=plan.dest})
+			if teaser then send("level2Teaser") end
 			if not saved then
 				task.delay(4,function()
 					if player.Parent then player:Kick("存档连接中断，本趟收益未保存，请重新加入") end
@@ -275,9 +311,9 @@ return function(home,index)
 				if kind=="boost" then
 					local grade,k=Rules.gate(t-lap.gate,plan.window,s.fever)
 					if grade~="MISS" then gate(s,i,grade,k) end
-				elseif kind=="shard" and (j==1 or j==2) and math.abs(t-lap.shards[j])<=.9 and not s.shards[i*2+j] then
+				elseif kind=="shard" and lap.kind=="lap" and (j==1 or j==2) and math.abs(t-lap.shards[j])<=.9 and not s.shards[i*2+j] then
 					s.shards[i*2+j]=true
-					s.dust+=math.round(lap.base*.5*plan.coinFactor)
+					s.dust+=Rules.shardCoins(plan,lap)
 					send("shard",i,j)
 				end
 			end
@@ -301,7 +337,7 @@ return function(home,index)
 		if player~=owner or leaving then return end
 		leaving=true
 		local s=state
-		-- Leaving mid-flight keeps what was earned: laps and shards so far, no catch (counts as a crash)
+		-- Leaving mid-flight keeps what was earned: gates and shards so far, no catch (counts as a crash)
 		if s and s.phase=="flight" then settle(s,player) end
 		while s and (s.phase=="saving" or s.writing) do task.wait(.1) end
 		if s then pcall(Profiles.change,player,nil,true) end

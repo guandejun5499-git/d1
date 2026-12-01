@@ -1,4 +1,6 @@
 local rules=require("../shared/logic/Rules")
-assert(require("./Performance")(rules)==11)
+local economy=require("../shared/logic/Economy")
+assert(require("./Performance")(rules)==10)
 assert(require("./FlightRules")(rules))
-print("11 performance combinations and flight rule checks passed")
+assert(require("./Settle")(rules,economy)==3)
+print("10 performance combinations, 3 settlements and flight rule checks passed")

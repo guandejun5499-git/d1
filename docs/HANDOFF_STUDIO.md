@@ -414,3 +414,21 @@ CFrame.new(Vector3.new(math.sin(a), 0, math.cos(a)) * 122) * CFrame.Angles(0, a,
 - `Workshop.applyTest`：补注释，说明测试配装缺件时是「赠送」，每件最多赠送一次，背包 + 待组装守恒不受影响。
 - 过门窗口 ±0.24 / 0.28 / 0.33 s 已写入设计方案（Web Demo 未同步）。
 
+
+## 18. [逻辑] M2 阶段 A：Economy、5 档 + 六星直飞 + 掠过门、结算、存档 v2（11-30，待用户验收）
+
+分支 `feat/m2-logic`。Studio 已同步、和本地逐字节一致（按 LF 比较长度 + 哈希）；用户 11-30 验收阶段 A，已提交、Studio 已保存。支架分成基数 = 掠过门 + 绕圈门 + 星尘，`maxDest` = 1–6（0 = 没飞过），两处都已获用户确认。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Economy`（新） | M2 全部数值，和 `tools/economy/m2_economy.py` 顶部常量一一对应 |
+| `OrbitShared.logic.Rules` | `performance` 5 档 + 六星直飞 + 门序列；`gateCoins`、`shardCoins`、`settle` |
+| `OrbitShared.logic.Workshop` | 读 Economy；档位 1–5；支架升级到 L6；去掉 v1 存档迁移；测试配装按星球（`moon` … `neptune`），测试金币 1,000 / 10,000 / 100,000 |
+| `ServerScriptService.HomeSession` | 掠过门走 `gate()`；结算用 `Rules.settle`（`multipliers()` 是 T7–T9 的接口）；`maxDest`、首次到达、火箭型号、`seenLevel2` / `level2Teaser`；`receipt` 改为一张表；`workshop` 快照第 8 个参数是 `maxDest` |
+| `ServerScriptService.Profiles` | 存档键 v2，新字段 `version` / `maxDest` / `index` |
+| `ServerScriptService.FirstFlight` | NPC 回收奖金读 `Economy.BRACKET` |
+| `StarterPlayerScripts.RouteShow`（新） | 门序列 → 现有 `FlightShow` 的过渡适配（见 SESSION_NOTES 11-30） |
+| `StarterPlayerScripts.FirstFlight` / `WorkshopView` / `HarborView` | 掠过门提示和结算单、5 档部件、Economy 价格 / 名字传给 `PartPad.setState`、测试面板 6 颗星 + L1–L6、「下一站」进度 |
+
+- 测试：Edit 里跑 `studio/tests` 的四个文件（克隆 `OrbitShared` 到 ServerStorage 再 require，测完删除）；T10 对照见 SESSION_NOTES。
+- Play 驱动方法：Client 里 `task.spawn` 一个脚本，直接 `FireServer("work" / "charge" / "release" / "boost" / "shard" / "catch")`，`OnClientEvent` 的结果写进 `workspace` 属性再读（角色用 `PivotTo` 移到组装舱 / 发射台旁）。

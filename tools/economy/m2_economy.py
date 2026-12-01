@@ -2,6 +2,7 @@
 Orbit Roll · Milestone 2 经济模拟
 
 用法：python tools/economy/m2_economy.py [--runs 400] [--seed 1] [--md out.md]
+      python tools/economy/m2_economy.py --dump-json out.json   # 导出 625 种组合，给 Studio 里的 Rules.performance 对照（T10）
 
 - 第 1 部分：静态表（5 档部件性能、6 星航线、625 种组合里每颗星的最便宜组合、图鉴火箭型号可行性）
 - 第 2 部分：蒙特卡洛模拟一个新玩家的前 20 分钟（Roll / 购买 / 组装 / 飞行 / 升级 / 抽蛋 / 事件）
@@ -11,6 +12,7 @@ Orbit Roll · Milestone 2 经济模拟
 """
 import argparse
 import itertools
+import json
 import math
 import random
 import statistics
@@ -57,6 +59,7 @@ FLYBY_GATES = True  # 途经星各一道掠过门，连击跨星累计
 FLYBY_COINS = True  # 掠过门给金币（11-30 用户确认）
 MOON_RETURN = 4.2
 OUTER_MIN_LAPS, OUTER_MAX_LAPS = 2, 3
+MOON_MAX_LAPS = 3  # 火星门槛 600 以下最多就是 3 圈
 
 
 def perf(eq):
@@ -77,7 +80,7 @@ def perf(eq):
     dest = max(i for i, pl in enumerate(PLANETS) if dv >= pl[2])
     pl = PLANETS[dest]
     if dest == 0:
-        laps = min(5, math.floor((dv - 150) / 120))
+        laps = min(MOON_MAX_LAPS, math.floor((dv - 150) / 120))
     else:
         laps = min(OUTER_MAX_LAPS, OUTER_MIN_LAPS + math.floor((dv - pl[2]) / pl[6]))
     p.update(route="orbit", dest=dest, laps=laps)
@@ -438,13 +441,36 @@ def eq_name(eq):
     return " + ".join(NAMES[s][eq[i]] for i, s in enumerate(SLOTS))
 
 
+def dump_json(path):
+    """625 种组合：档位 1–5（和 Rules.lua 一致）、推重比、Δv、航线、目的地 key、圈数、单趟时长、预计绕行金币。"""
+    rows = []
+    for p in ALL:
+        rows.append({
+            "eq": [x + 1 for x in p["eq"]],
+            "twr": p["twr"],
+            "route": p["route"],
+            "dv": p["dv"],
+            "dest": PLANETS[p["dest"]][0] if p["dest"] is not None else None,
+            "laps": p["laps"],
+            "duration": p.get("duration"),
+            "coins": p.get("base_coins"),
+        })
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=True, separators=(",", ":"))
+    print(f"wrote {len(rows)} combinations to {path}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=400)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--minutes", type=float, default=20)
     ap.add_argument("--flyby-coins", action="store_true")
+    ap.add_argument("--dump-json", metavar="PATH", help="导出 625 种组合（档位从 1 起）后退出")
     a = ap.parse_args()
+    if a.dump_json:
+        dump_json(a.dump_json)
+        return
     global FLYBY_COINS
     FLYBY_COINS = FLYBY_COINS or a.flyby_coins
     out = sys.stdout

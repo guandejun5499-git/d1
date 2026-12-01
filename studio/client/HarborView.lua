@@ -9,6 +9,8 @@ local Assembly=require(RS.AssemblyShow)
 local Bay=require(RS.AssemblyBay)
 local Roll=require(RS.RollReveal)
 local Parts=require(RS.PartPad)
+local E=require(RS.logic.Economy)
+local Route=require(script.Parent:WaitForChild("RouteShow"))
 local Crash=require(RS.CrashShow)
 local visitors=require(RS.VisitorShow)
 local style=require(RS.UIStyle)
@@ -67,7 +69,8 @@ local function draw(v,data,now,near)
 				for i,slot in Parts.SLOTS do
 					local pad=roll:FindFirstChild("PartPad_"..i)
 					local tier=data.offers and data.offers[slot]
-					if pad then Parts.setState(pad,{mode=data.sold and data.sold[slot] and "sold" or tier and "offer" or "idle",tier=tier},{homeColor=v.color,lite=true}) end
+					if pad then Parts.setState(pad,{mode=data.sold and data.sold[slot] and "sold" or tier and "offer" or "idle",tier=tier,
+						price=tier and E.PRICE[slot][tier],name=tier and E.PART_NAMES[slot][tier]},{homeColor=v.color,lite=true}) end
 				end
 			end
 			local staged=data.staged or {}
@@ -110,15 +113,17 @@ local function draw(v,data,now,near)
 	if not f then return end
 	if not v.flight then
 		v.rocket.Parent=area
-		v.flight=Flight.prepare(v.rocket,v.cf,f.plan.legs,{speed=f.plan.speed,fromPad=true,worldFever=false,live=true,launchArea=area,landing="crash"})
+		local legs,timeline,map=Route.build(f.plan)
+		v.flight=Flight.prepare(v.rocket,v.cf,legs,{speed=f.plan.speed,fromPad=true,worldFever=false,live=true,launchArea=area,landing="crash",timeline=timeline})
+		v.showMap=map
 		v.flightId=f.id
 		if near and now-f.clock.wall<1 then visitors.cheer(v.cf.Position,1.2) Sound.play("launch",area.LaunchPad.FlameHole) end
 	end
 	local show=v.flight
-	if show.fever~=f.fever then show:setFever(f.fever,f.body or "moon") end
+	if show.fever~=f.fever then show:setFever(f.fever,Route.feverBody(f.body or "moon")) end
 	if f.catch and show.catchShow then show.catchShow.result=f.catch show.catchShow.inputLead=f.lead end
-	local t=math.clamp(Rules.position(f.clock,now),0,show.duration)
-	show:runTo(t)
+	local t=math.max(Rules.position(f.clock,now),0)
+	show:runTo(math.clamp(v.showMap(t),0,show.duration))
 	local lap=0
 	for i,segment in f.plan.laps do if t>=segment.start then lap=i end end
 	if not v.tag or v.tag.Parent~=v.rocket then
