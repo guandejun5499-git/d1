@@ -22,12 +22,12 @@ local P = {}
 P.SLOTS = { "nose", "tank", "engine", "fins" }
 P.SLOT_NAMES = { nose = "鼻锥", tank = "燃料舱", engine = "发动机", fins = "尾翼" }
 P.NAMES = {
-	nose = { "基础鼻锥", "气动鼻锥", "黄金鼻锥" },
-	tank = { "基础燃料舱", "大燃料舱", "巨型燃料舱" },
-	engine = { "基础发动机", "涡轮发动机", "等离子发动机" },
-	fins = { "基础尾翼", "后掠尾翼", "栅格尾翼" },
+	nose = { "基础鼻锥", "气动鼻锥", "黄金鼻锥", "流星鼻锥", "王冠鼻锥" },
+	tank = { "基础燃料舱", "大燃料舱", "巨型燃料舱", "冷凝燃料舱", "反物质燃料舱" },
+	engine = { "基础发动机", "涡轮发动机", "等离子发动机", "离子发动机", "曲率发动机" },
+	fins = { "基础尾翼", "后掠尾翼", "栅格尾翼", "鳍刃尾翼", "星翼尾翼" },
 }
-P.PRICES = { nose = { 0, 40, 150 }, tank = { 0, 50, 180 }, engine = { 0, 60, 220 }, fins = { 0, 30, 100 } }
+P.PRICES = { nose = { 0, 40, 150, 4000, 15000 }, tank = { 0, 50, 180, 5000, 18000 }, engine = { 0, 60, 220, 5600, 21000 }, fins = { 0, 30, 100, 3200, 10500 } }
 P.RING = {
 	idle = { Color = hex("4A5578"), Material = Enum.Material.SmoothPlastic, Transparency = 0 },
 	rolling = { Color = C.cyan, Material = NEON, Transparency = 0.2 },
@@ -41,6 +41,8 @@ local RAR = {
 	{ label = "BASIC · 基础", top = hex("8E9AB0"), bot = hex("3B4258"), stroke = hex("D7DEEA"), rc = hex("E6ECF5") },
 	{ label = "ADVANCED · 高级", top = hex("2F8CFF"), bot = hex("102C6E"), stroke = hex("6DB5FF"), rc = hex("9ED0FF") },
 	{ label = "ELITE · 精英", top = hex("FFC53D"), bot = hex("3A2508"), stroke = hex("FFE08A"), rc = hex("FFE7A3") },
+	{ label = "EPIC · 史诗", top = hex("A45CFF"), bot = hex("2A0F5E"), stroke = hex("D2A8FF"), rc = hex("E3C8FF") },
+	{ label = "LEGENDARY · 传说", top = hex("FF9A2E"), bot = hex("4A1A06"), stroke = hex("FFD27A"), rc = hex("FFE3B0") },
 }
 P.RARITY = RAR -- 组装舱部件坞铭牌（AssemblyBay）用同一套稀有度配色
 

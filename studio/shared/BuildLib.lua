@@ -36,10 +36,10 @@ B.C = {
 	purple = hex("B46BFF"),
 	red = hex("FF4D5E"),
 }
-B.TIER_COLOR = { B.C.basic, B.C.adv, B.C.elite }
-B.ENGINE_H = { 3, 3.4, 3.4 }
-B.TANK_H = { 4, 6, 8 }
-B.NOSE_H = { 3, 4, 3.4 }
+B.TIER_COLOR = { B.C.basic, B.C.adv, B.C.elite, B.hex("A45CFF"), B.hex("FF9A2E") }
+B.ENGINE_H = { 3, 3.4, 3.4, 3.4, 3.4 }
+B.TANK_H = { 4, 6, 8, 8, 8 }
+B.NOSE_H = { 3, 4, 3.4, 3.4, 3.4 }
 
 ------------------------------------------------------------------ 基础几何
 function B.part(props, parent)
@@ -250,7 +250,7 @@ function B.dome(dia, h, cf, props, parent)
 end
 
 local NEON = Enum.Material.Neon
-local FLAME = { B.hex("FF8A1F"), B.hex("3FA7FF"), B.hex("B46BFF") } -- 尾焰：橙 / 蓝 / 紫
+local FLAME = { B.hex("FF8A1F"), B.hex("3FA7FF"), B.hex("B46BFF"), B.hex("E05CFF"), B.hex("FFB347") } -- 尾焰：橙 / 蓝 / 紫
 
 local function ring(cf, y, parent)
 	return B.cylAt(4.4, y, 0.35, cf, { Name = "InterfaceRing", Color = B.C.graphite }, parent)
@@ -545,7 +545,7 @@ end
 function B.engine(tier, cf, parent)
 	local m = B.model("Engine", parent)
 	local H = B.ENGINE_H[tier]
-	local nozzleCol = ({ B.C.nozzle, B.hex("4A5270"), B.C.graphite2 })[tier]
+	local nozzleCol = ({ B.C.nozzle, B.hex("4A5270"), B.C.graphite2, B.C.graphite2, B.C.graphite2 })[tier]
 	-- 喷管钟罩：圆锥尖藏进外壳，只露出下部的截头锥
 	B.cone(3.1, 2.7, cf, { Name = "Nozzle", Color = nozzleCol }, m)
 	B.cylAt(3.18, 0, 0.12, cf, { Name = "NozzleLip", Color = FLAME[tier], Material = NEON, Transparency = 0.25 }, m)

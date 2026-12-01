@@ -4,6 +4,8 @@
 	轨道：p(a) = c + u·orbit·cos a + v·orbit·sin a；轨道门在 a0，门面法线 = 该点切线（飞行方向）。
 	星尘碎片：每圈 36% / 64% 处各一颗，径向偏移 ±13% 轨道半径、竖直偏移 ∓7%。
 	月球 → 木星转场：三次贝塞尔，从月球门出发沿切线飞出 80·S，再从木星门反切线方向 200·S 接入。
+	M2（11-30，美术会话）：新增火星、土星、天王星、海王星的占位几何，按原画 A-B4「越往后越大、越远、越暗」排开，
+	正式位置等 S4 六星布局白模再调。base / orbitDur 只作显示，数值以逻辑会话的 Economy 为准（美术清单 8.2 约定 3）。
 ]]
 
 local O = {}
@@ -24,7 +26,35 @@ O.bodies = {
 		u = Vector3.xAxis, v = V(0, -0.25, 1).Unit,
 		a0 = math.pi, gateR = 11 * S, base = 60, orbitDur = 8,
 	},
+	-- 以下四颗为 M2 占位（距玩家家园约 475 / 1190 / 1400 / 1730 studs）
+	mars = {
+		key = "mars", name = "火星",
+		c = V(-146, 262, -115) * S, r = 23 * S, orbit = 44 * S,
+		u = Vector3.xAxis, v = V(0, -0.3, 1).Unit,
+		a0 = math.pi / 2, gateR = 7 * S, base = 200, orbitDur = 7, shard = 1.6,
+	},
+	saturn = {
+		key = "saturn", name = "土星",
+		c = V(400, 590, -480) * S, r = 62 * S, orbit = 165 * S, -- 环外径约 2.25r，轨道放在环外
+		u = Vector3.xAxis, v = V(0, -0.18, 1).Unit,
+		a0 = math.pi, gateR = 12 * S, base = 800, orbitDur = 9, shard = 2.6,
+	},
+	uranus = {
+		key = "uranus", name = "天王星",
+		c = V(-60, 800, -620) * S, r = 45 * S, orbit = 92 * S, -- 竖环外径约 1.6r
+		u = Vector3.xAxis, v = V(0, -0.35, 1).Unit,
+		a0 = math.pi / 2, gateR = 10 * S, base = 1600, orbitDur = 9, shard = 2.2,
+	},
+	neptune = {
+		key = "neptune", name = "海王星",
+		c = V(480, 900, -760) * S, r = 48 * S, orbit = 82 * S,
+		u = Vector3.xAxis, v = V(0, -0.22, 1).Unit,
+		a0 = math.pi, gateR = 10 * S, base = 3200, orbitDur = 10, shard = 2.2,
+	},
 }
+
+-- 由近到远的顺序（航线、图鉴、解锁都按这个顺序）
+O.order = { "moon", "mars", "jupiter", "saturn", "uranus", "neptune" }
 
 function O.pt(b, a)
 	return b.c + b.u * (b.orbit * math.cos(a)) + b.v * (b.orbit * math.sin(a))
@@ -54,9 +84,9 @@ function O.shardPoints(b)
 	return out
 end
 
--- 碎片尺寸（Web：月球 1.3、木星 2.4，八面体半径 1.5，乘放大系数）
+-- 碎片尺寸（Web：月球 1.3、木星 2.4，八面体半径 1.5，乘放大系数；新星球用 b.shard）
 function O.shardSize(b)
-	return (b.key == "jupiter" and 2.4 or 1.3) * 1.5 * S
+	return (b.shard or (b.key == "jupiter" and 2.4 or 1.3)) * 1.5 * S
 end
 
 local function bez3(p0, p1, p2, p3, t)

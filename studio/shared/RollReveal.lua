@@ -26,7 +26,7 @@ local NSK = NumberSequenceKeypoint.new
 local RR = {}
 
 RR.PILLAR_H = { 12, 24, 48 }
-RR.COLORS = { B.hex("DDE5F2"), B.hex("3EA0FF"), B.hex("FFC53D") } -- 光柱 / 爆闪：基础偏白，比台上的银灰更亮
+RR.COLORS = { B.hex("DDE5F2"), B.hex("3EA0FF"), B.hex("FFC53D"), B.hex("B46BFF"), B.hex("FFB347") } -- 光柱 / 爆闪：基础偏白，比台上的银灰更亮
 local CYAN = B.C.cyan
 local GREEN = B.hex("3BD85C")
 local T_FLY0, T_FLY = 0.12, 0.42 -- 光球出发时间与飞行时长（每颗错开 0.06）
