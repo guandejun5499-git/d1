@@ -20,12 +20,13 @@ function Workshop.initialize(data)
 		data.workshop = {
 			revision = 0, level = 1, rolls = 0, bag = {}, pity = {}, offers = {}, sold = {},
 			staged = table.clone(Rules.basic), pad = veteran and table.clone(Rules.basic) or nil,
-			guide = veteran and "roll" or "assembly", jupiter = false, luckLv = 1, rollsLv = 1,
+			guide = veteran and "roll" or "assembly", jupiter = false, luckLv = 1, rollsLv = 1, hints = {},
 		}
 		return
 	end
 	-- v2 saves written before T4 (Studio tests): single offers become one-pad arrays
 	w.luckLv, w.rollsLv = w.luckLv or 1, w.rollsLv or 1
+	w.hints = w.hints or {}
 	for _,slot in E.SLOTS do
 		if typeof(w.offers[slot])=="number" then w.offers[slot] = {w.offers[slot]} end
 		if typeof(w.sold[slot])=="boolean" then w.sold[slot] = {w.sold[slot]} end
@@ -189,6 +190,7 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 		if data.coins<cost then return ("还差 %d 金币"):format(cost-data.coins) end
 		data.coins -= cost
 		w.level += 1
+		w.hints.bracket = true
 	elseif op=="upgradeLuck" or op=="upgradeRolls" then
 		local luck = op=="upgradeLuck"
 		local cost = if luck then E.LUCK[w.luckLv].cost else E.ROLLS[w.rollsLv].cost
@@ -197,6 +199,7 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 		if data.coins<cost then return ("还差 %d 金币"):format(cost-data.coins) end
 		data.coins -= cost
 		if luck then w.luckLv += 1 else w.rollsLv += 1 end
+		w.hints.rollUp = true
 	elseif op=="sell" then
 		-- T6: slot = bag key "slot_tier", tier = count
 		local part, t = string.match(if typeof(slot)=="string" then slot else "", "^(%a+)_(%d)$")
@@ -207,6 +210,13 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 		if count>Workshop.sellable(w,part,t) then return "这件正在使用或数量不足" end
 		adjust(w,part,t,-count)
 		data.coins += count*Workshop.sellPrice(part,t)
+	elseif op=="dismissHint" then
+		-- T13: the one-time arrows after the guide; slot = hint key (Economy.HINTS)
+		local known = false
+		for _,h in E.HINTS do if h.key==slot then known = true end end
+		if not known then return "未知提示" end
+		if w.hints[slot] then return "提示已关闭" end
+		w.hints[slot] = true
 	elseif op=="sellDuplicates" then
 		local list = Workshop.duplicates(w)
 		if #list==0 then return "没有重复的部件" end
@@ -218,6 +228,17 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 		return "未知操作"
 	end
 	w.revision += 1
+end
+
+-- T13: the one-time hint arrow to show now (after the guide, the first one whose coins are reached and that was
+-- neither dismissed nor used), nil otherwise
+function Workshop.hint(data)
+	local w = data.workshop
+	if w.guide~="free" then return nil end
+	for _,h in E.HINTS do
+		if not (w.hints and w.hints[h.key]) and data.coins>=h.coins then return h end
+	end
+	return nil
 end
 
 function Workshop.landed(w)

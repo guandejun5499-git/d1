@@ -158,5 +158,29 @@ return function(W,Rules,E)
 	apply("sellDuplicates")
 	assert(d.coins==400 and w.bag.tank_2==0 and w.bag.engine_3==1)
 	denied("sellDuplicates")
-	return {offers=counts,checks="gift, resume, inventory, tiers 1–5, invalid builds, prices, jupiter unlock, upgrades bracket / luck / pads, context, multi-pad roll, test kits, odds, pity, sell"}
+	-- T13 hints: only after the guide, first one whose coins are reached; dismissed or used once and gone
+	d=fresh(1)
+	w=d.workshop
+	w.guide="second"
+	d.coins=900
+	assert(W.hint(d)==nil)
+	w.guide="free"
+	d.coins=299
+	assert(W.hint(d)==nil)
+	d.coins=300
+	assert(W.hint(d).key=="bracket")
+	denied("dismissHint","nope")
+	apply("dismissHint","bracket")
+	denied("dismissHint","bracket")
+	assert(W.hint(d)==nil)
+	d.coins=800
+	assert(W.hint(d).key=="rollUp")
+	apply("upgradeLuck")
+	assert(w.hints.rollUp and W.hint(d)==nil)
+	d=fresh(1)
+	d.workshop.guide="free"
+	d.coins=5000
+	apply("upgrade")
+	assert(d.workshop.hints.bracket and W.hint(d).key=="rollUp")
+	return {offers=counts,checks="gift, resume, inventory, tiers 1–5, invalid builds, prices, jupiter unlock, upgrades bracket / luck / pads, context, multi-pad roll, test kits, odds, pity, sell, hints"}
 end

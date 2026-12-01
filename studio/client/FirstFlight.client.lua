@@ -122,6 +122,8 @@ local work=require(script.Parent:WaitForChild("WorkshopView")).new({
 	flights=player.leaderstats.Flights,assemblePrompt=assemblePrompt,padPrompt=padPrompt,
 	prompt=prompt,tell=tell,idle=function() return phase=="bay" or phase=="pad" or phase=="confirm" end,
 	send=function(revision,op,slot,tier) net:FireServer("work",workspace:GetServerTimeNow(),revision,op,slot,tier) end,
+	-- T9: Robux requests (the server prompts the purchase, or simulates it in Studio while the IDs are placeholders)
+	robux=function(action,arg) net:FireServer("robux",workspace:GetServerTimeNow(),action,arg) end,
 })
 assemblePrompt.Triggered:Connect(function()
 	if not work.data then return end
@@ -161,6 +163,29 @@ local lapIndex,landing,streak,received,visualDone
 local shards={}
 local now=function() return workspace:GetServerTimeNow() end
 local function fire(kind,i,j) net:FireServer(kind,now(),id,i,j) end
+-- T11 star-whale cruise: banner, whale stand-in and orbs on the planet being circled
+local kun=require(script.Parent:WaitForChild("KunShow")).new(gui,{callout=callout,flight=function()
+	if phase~="flight" or not plan or not lapIndex then return nil end
+	local lap=plan.laps[lapIndex]
+	return {body=lap.body,kind=lap.kind}
+end})
+-- T12 placeholder: a glowing ring at the edge of the solar system (art F10: wormhole and the teaser camera)
+local function teaser()
+	callout("海王星之外 · 新的星域即将开启",Color3.fromRGB(180,150,255))
+	local O=require(sh.Orbits)
+	local ring=Instance.new("Part")
+	ring.Name="_Level2Wormhole"
+	ring.Shape=Enum.PartType.Cylinder
+	ring.Size=Vector3.new(6,180,180)
+	ring.Anchored,ring.CanCollide,ring.CanQuery,ring.CanTouch=true,false,false,false
+	ring.Material=Enum.Material.Neon
+	ring.Color=Color3.fromRGB(170,120,255)
+	ring.Transparency=.25
+	local at=O.bodies.jupiter.c+Vector3.new(700,260,-600)
+	ring.CFrame=CFrame.lookAt(at,camera.CFrame.Position)*CFrame.Angles(0,math.pi/2,0)
+	ring.Parent=workspace
+	game:GetService("Debris"):AddItem(ring,10)
+end
 local function restore()
 	flightCamera:reset()
 	camera.CameraType=Enum.CameraType.Custom
@@ -200,11 +225,19 @@ local function finish()
 		end
 	end
 	if #flybys>0 then table.insert(lines,2,"掠过门  ·  "..table.concat(flybys,"   ")) end
+	local haul=r0.kun
+	if haul then
+		local extra={}
+		if haul.potions>0 then table.insert(extra,("幸运药水 ×%d"):format(haul.potions)) end
+		if haul.scales>0 then table.insert(extra,("鲲鳞 +%d%s"):format(haul.scales,haul.scalesNow and ("（%d/%d）"):format(haul.scalesNow,10) or "")) end
+		if haul.robots>0 then table.insert(extra,"集齐鲲鳞 · 获得鲲宝！") end
+		table.insert(lines,("星鲲光球 ×%d  +%d%s"):format(haul.orbs,haul.coins,#extra>0 and ("   "..table.concat(extra,"   ")) or ""))
+	end
 	if not r0.floor then table.insert(lines,("星尘 +%d    %s +%d"):format(r0.dust,labels[result],r0.bonus)) end
 	if r0.coinMult~=1 or r0.money~=1 then
 		table.insert(lines,("加成  ·  机器人 +%d%%   图鉴 +%d%%   Robux ×%g"):format(math.round(100*r0.robot),math.round(100*r0.index),r0.money))
 	end
-	table.insert(lines,("合计  +%d 金币"):format(total))
+	table.insert(lines,("合计  +%d 金币"):format(total+(haul and haul.coins or 0)))
 	if result=="perfect" and streak>=1 then
 		table.insert(lines,("连续完美 %d 次 · 连击奖励 ×%g"):format(streak+1,1+.25*math.min(streak,4)))
 	elseif streak>0 then
@@ -268,6 +301,7 @@ local function down(input,pos)
 		gauge:update(0,0,act,true)
 		padPrompt.Enabled=false
 	elseif phase=="flight" and flight then
+		if pos and kun:click(pos,input.UserInputType==Enum.UserInputType.Touch,function(event,orb) net:FireServer("kunClaim",now(),event,orb) end) then return end
 		local t=Rules.position(clock,now())
 		if t>=plan.landStart then
 			if not landing and t<=plan.duration then fire("catch") end
@@ -291,7 +325,7 @@ local function down(input,pos)
 		receiptId+=1 Sound.chord("claim")
 		if not Style.reduced() then
 			local token=widget("TextLabel","CoinAward",UDim2.fromScale(.5,.48),UDim2.fromOffset(85,32))
-			token.Text="+"..received.total
+			token.Text="+"..(received.total+(received.kun and received.kun.coins or 0))
 			game:GetService("TweenService"):Create(token,TweenInfo.new(.45),{Position=balance.Position,BackgroundTransparency=1}):Play()
 			game:GetService("Debris"):AddItem(token,.46)
 		end
@@ -314,10 +348,12 @@ local function release()
 	if phase=="charge" and holding then holding=nil fire("release") end
 end
 Input.InputEnded:Connect(function(i) if i==holding or (holding and i.UserInputType==Enum.UserInputType.MouseButton1) then release() end end)
-net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j)
+net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 	if kind=="workshop" then
 		if b=="init" then phase=a.pad and "pad" or "bay" end
-		work:update(a,b,c,d,e,f,g,h,i,j)
+		work:update(a,b,c,d,e,f,g,h,i,j,k)
+	elseif string.sub(kind,1,3)=="kun" then
+		kun:event(kind,a,b,c)
 	elseif kind=="padsUnlocked" then
 		work:padsUnlocked(a)
 	elseif kind=="retry" then
@@ -407,8 +443,8 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j)
 		received=a
 		finish()
 	elseif kind=="level2Teaser" then
-		-- T12 placeholder: the wormhole teaser show (art F10) plugs in here
-		callout("海王星之外 · 新的星域即将开启",Color3.fromRGB(180,150,255))
+		-- T12: sent after the last gate of the first Neptune flight, before the return
+		teaser()
 	end
 end)
 task.spawn(function()

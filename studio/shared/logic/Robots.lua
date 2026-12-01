@@ -13,14 +13,33 @@ local Robots = {}
 Robots.EGG = {}
 for i, egg in E.EGGS do Robots.EGG[egg.key] = egg end
 
--- {egg, rarity, coin, luck, name} of a robot ID, nil for an unknown ID
+-- {kind, egg, rarity, coin, luck, name} of a robot ID, nil for an unknown ID.
+-- kind: "regular" (egg robots), "event" (kun, the star-whale treasure, T11), "limited" (limited_1–3, Robux only, T9)
 function Robots.info(id)
+	if id == "kun" then
+		return { kind = "event", rarity = 4, coin = E.KUN.kunCoin, luck = E.KUN.kunLuck, name = "鲲宝" }
+	end
+	local n = tonumber(string.match(typeof(id) == "string" and id or "", "^limited_(%d)$"))
+	if n and E.LIMITED_ROBOT.names[n] then
+		return { kind = "limited", rarity = 4, coin = E.LIMITED_ROBOT.coin, luck = E.LIMITED_ROBOT.luck, name = E.LIMITED_ROBOT.names[n] }
+	end
 	local key, rarity = string.match(typeof(id) == "string" and id or "", "^(%a+)_(%d)$")
 	local egg = key and Robots.EGG[key]
 	rarity = tonumber(rarity)
 	local odds = egg and egg.odds[rarity]
 	if not odds then return nil end
-	return { egg = key, rarity = rarity, coin = odds.coin, luck = odds.luck, name = egg.name:gsub("蛋", "") .. E.RARITY_NAMES[rarity] .. "机器人" }
+	return { kind = "regular", egg = key, rarity = rarity, coin = odds.coin, luck = odds.luck, name = egg.name:gsub("蛋", "") .. E.RARITY_NAMES[rarity] .. "机器人" }
+end
+
+-- Robux price of a robot the player may buy directly (T9), nil when it is not for sale: regular robots of an
+-- unlocked egg that the player has not lit yet, and the limited ones; the event robot is never sold.
+function Robots.robux(data, id)
+	local info = Robots.info(id)
+	if not info then return nil end
+	if info.kind == "limited" then return E.LIMITED_ROBOT.robux end
+	if info.kind ~= "regular" or not Robots.unlocked(data, info.egg) then return nil end
+	if data.index and data.index.robots[id] then return nil end
+	return E.ROBOT_ROBUX[info.rarity]
 end
 
 function Robots.initialize(data)
@@ -104,6 +123,18 @@ local function autoEquip(data, passes, robot)
 		for _, r in active do table.insert(data.equipped, r.uid) end
 		table.insert(data.equipped, robot.uid)
 	end
+end
+
+-- A robot that does not come from an egg (kun scales, Robux purchase): into the bag, lit, auto-equipped.
+-- Ignores the bag cap so a paid or earned robot is never lost. Does not touch the revision.
+function Robots.give(data, id, passes)
+	Robots.initialize(data)
+	data.robotSerial += 1
+	local robot = { id = id, uid = tostring(data.robotSerial) }
+	table.insert(data.robots, robot)
+	if data.index then data.index.robots[id] = true end
+	autoEquip(data, passes, robot)
+	return robot
 end
 
 function Robots.apply(data, op, arg, count, rng, passes)

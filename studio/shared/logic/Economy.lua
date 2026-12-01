@@ -104,10 +104,27 @@ E.KUN = {
 	orbMult = 1.5, -- 每颗光球 = 当前目的地每圈基础 × 1.5 × 机器人金币倍率
 	potionChance = 0.05, potionMult = 1.5, potionTime = 300,
 	scaleChance = 0.01, scalesNeeded = 10, kunCoin = 0.5, kunLuck = 0.5, -- 鲲宝：金币 +50%、幸运 +0.5x
+	-- T11 实现参数：巨鲲游 15 s；每颗星的轨道上掉 8 颗光球（玩家只看得到自己正在绕的那颗星），每颗亮 5 s
+	duration = 15, perBody = 8, orbLife = 5,
+	-- 新玩家保底：进服 8 分钟后还没抢到过光球，下一次发射时给他单独来一次；到 10 分钟还没发射就直接预告
+	personalFrom = 8 * 60, personalBy = 10 * 60,
+}
+
+---------------------------------------------------------------- 新手引导之后的一次性提示箭头（T13）
+-- 第一次攒够 coins 时指向 target；点掉或用过目标就不再出现（500 金币的蛋台由首航后的 egg 引导负责）
+E.HINTS = {
+	{ key = "bracket", coins = 300, target = "upgrade", text = "攒够 300 金币 · 去橙色升级牌升级回收支架" },
+	{ key = "rollUp", coins = 800, target = "roll", text = "攒够 800 金币 · 去 Roll 台升级幸运" },
 }
 
 ---------------------------------------------------------------- Robux（商品 ID 先占位，商业化阶段填）
-E.PASSES = { money2 = 0, luck2 = 0, extraPad = 0, robotSlot = 0 }
+E.PASSES = { money2 = 0, luck2 = 0, extraPad = 0, robotSlot = 0 } -- 通行证 ID（0 = 还没创建）
+E.PASS_ORDER = { "money2", "luck2", "extraPad", "robotSlot" }
+E.PASS_NAMES = { money2 = "金钱 ×2", luck2 = "幸运 ×2", extraPad = "额外点位", robotSlot = "机器人装备位" }
+E.PASS_TEXT = { money2 = "每趟回收金币 ×2", luck2 = "总幸运 ×2", extraPad = "每个部位多 1 座部件台（最多 4）", robotSlot = "机器人装备位 +1" }
+E.PASS_ROBUX = { money2 = 199, luck2 = 249, extraPad = 399, robotSlot = 149 } -- 占位价格
+-- 限定机器人（只卖 Robux，不进进度条）：加成按传说档（取木星蛋传说，待定）
+E.LIMITED_ROBOT = { coin = 0.40, luck = 0.50, robux = 199, names = { "星环限定机器人", "极光限定机器人", "彗尾限定机器人" } }
 E.PASS_MONEY, E.PASS_LUCK = 2, 2
 E.TEST_PASSES = {} -- Studio 测试：{ money2 = true, ... } 模拟已拥有
 -- 金币包：按已到达的最远星球（1 月球 … 6 海王星）{小, 中, 大}
@@ -116,6 +133,8 @@ E.COIN_PACKS = {
 	{ 70000, 200000, 550000 }, { 230000, 700000, 1000000 }, { 300000, 600000, 1000000 },
 }
 E.COIN_PACK_PRODUCTS = { 0, 0, 0 } -- 小 / 中 / 大 的开发者商品 ID
+E.COIN_PACK_NAMES = { "小袋金币", "一箱金币", "金币宝库" }
+E.COIN_PACK_ROBUX = { 49, 129, 299 } -- 占位价格
 E.ROBOT_ROBUX = { 9, 19, 49, 99 } -- 机器人直购价格（按稀有度，占位）
 E.ROBOT_PRODUCTS = {} -- [机器人 ID] = 开发者商品 ID
 

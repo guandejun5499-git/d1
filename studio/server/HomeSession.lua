@@ -8,6 +8,9 @@ local Workshop=require(RS.OrbitShared.logic.Workshop)
 local E=require(RS.OrbitShared.logic.Economy)
 local Robots=require(RS.OrbitShared.logic.Robots)
 local Index=require(RS.OrbitShared.logic.Index)
+local Kun=require(RS.OrbitShared.logic.Kun)
+local Monetization=require(script.Parent.Monetization)
+local KunEvent=require(script.Parent.KunEvent)
 local Arms=require(RS.OrbitShared.CatchArms)
 local Build=require(RS.OrbitShared.BuildLib)
 local rollRng=Random.new()
@@ -54,12 +57,12 @@ return function(home,index)
 		Arms.updateBoard(board,level)
 	end
 
-	-- Robux passes (T9) are simulated in Studio through Economy.TEST_PASSES until Monetization exists
+	-- Robux passes of the owner (T9 Monetization: owned passes, plus Economy.TEST_PASSES / testGrant in Studio)
 	local function passes()
-		return studio and E.TEST_PASSES or {}
+		return if owner then Monetization.passes(owner) else {}
 	end
-	-- Roll context inputs (T4). Robots (T7) and the index 100% nodes (T8) add luck; kun (T11) later; the luck potion lasts
-	-- until data.luckPotionUntil.
+	-- Roll context inputs (T4). Robots (T7, the kun treasure of T11 included) and the index 100% nodes (T8) add luck;
+	-- the star-whale luck potion (T11) lasts until data.luckPotionUntil.
 	local function rollExtra(data)
 		local test=passes()
 		return {robotLuck=Robots.bonus(data,test).luck,indexLuck=Index.bonus(data).luck,kunLuck=0,luck2=test.luck2==true,extraPad=test.extraPad==true,
@@ -72,7 +75,7 @@ return function(home,index)
 
 	local function snapshot(s,op,slot,reason)
 		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak,s.data.maxDest,
-			Workshop.context(s.data,rollExtra(s.data)),Robots.view(s.data,passes()),Index.view(s.data))
+			Workshop.context(s.data,rollExtra(s.data)),Robots.view(s.data,passes()),Index.view(s.data),passes())
 	end
 	-- Equipped robot IDs for the follow models every client builds (RobotFollow): "moon_3,jupiter_1"
 	local function showRobots(player,data)
@@ -82,12 +85,19 @@ return function(home,index)
 	end
 
 	local function transact(player,s,revision,op,slot,tier)
-		if s.writing or (s.phase~="bay" and s.phase~="pad" and s.phase~="done") then
+		if s.writing or s.granting or (s.phase~="bay" and s.phase~="pad" and s.phase~="done") then
 			snapshot(s,"error",nil,"当前操作进行中")
 			return
 		end
 		if revision~=s.data.workshop.revision then snapshot(s,"error",nil,"状态已更新，请重试") return end
 		if typeof(op)~="string" or (slot~=nil and typeof(slot)~="string") or (tier~=nil and typeof(tier)~="number") then return end
+		if op=="testEvent" then
+			-- T10 / T11: start a server-wide star-whale cruise in 5 s (Studio only)
+			if not studio then snapshot(s,"error",nil,"仅 Studio 测试可用") return end
+			KunEvent.test()
+			snapshot(s,"testEvent")
+			return
+		end
 		local station
 		local testing=op=="testKit" or op=="testLevel" or op=="testCoins" or op=="testLuck" or op=="testRolls"
 		if testing then
@@ -104,7 +114,7 @@ return function(home,index)
 		elseif op=="stage" or op=="assemble" then station=bay
 		elseif op=="sell" or op=="sellDuplicates" then station=sellStation
 		elseif op=="hatch" then station=eggStation
-		elseif Robots.OPS[op] or Index.OPS[op] then station=nil
+		elseif Robots.OPS[op] or Index.OPS[op] or op=="dismissHint" then station=nil
 		else return end
 		if station and not near(player,station) then snapshot(s,"error",nil,"请靠近对应操作台") return end
 		if (op=="roll" or op=="buy") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"揭晓中") return end
@@ -182,6 +192,7 @@ return function(home,index)
 		public.pad,public.staged,public.offers,public.sold=data.workshop.pad,data.workshop.staged,data.workshop.offers,data.workshop.sold
 		publish()
 		player:SetAttribute("FlightHome",index)
+		Monetization.join(player)
 	end
 	local function launch(s,stamp)
 		plan=Rules.performance(s.data.workshop.pad)
@@ -193,6 +204,7 @@ return function(home,index)
 		s.phase="flight"
 		s.rows,s.shards,s.dust,s.chain,s.fever={}, {},0,0,false
 		s.catch,s.catchFactor,s.lastStamp=nil,nil,0
+		s.kun,s.teased=Kun.haul(),false
 		public.flight={id=s.id,plan=plan,clock=s.clock,fever=false}
 		publish()
 		send("launch",s.id,s.judge,plan,s.clock,s.data.perfectStreak)
@@ -217,11 +229,17 @@ return function(home,index)
 		public.flight.clock,public.flight.fever,public.flight.body=s.clock,s.fever,lap.body
 		publish()
 		send("gate",judge,coins,s.chain,s.fever,s.clock,lap.body,i)
+		-- T12: the first Neptune flight shows the level 2 teaser after its last gate, before the return (seenLevel2 is
+		-- saved with the settle)
+		if i==#plan.laps and plan.destIndex==#E.PLANETS and not s.data.seenLevel2 and not s.teased then
+			s.teased=true
+			send("level2Teaser")
+		end
 	end
 	-- Coin multipliers (T3 hooks): robots (T7) and index bar (T8) add to coin, the Robux money pass (T9) doubles.
 	local function multipliers(data)
 		local robot,index=Robots.bonus(data,passes()).coin,Index.bonus(data).coin
-		local money=if studio and E.TEST_PASSES.money2 then E.PASS_MONEY else 1
+		local money=if passes().money2 then E.PASS_MONEY else 1
 		return {coin=1+robot+index,money=money,robot=robot,index=index}
 	end
 	-- Rocket models for the index (T8): only when the destination was reached (laps flown at the destination)
@@ -247,12 +265,15 @@ return function(home,index)
 		local models=rocketModels(s.data.workshop.pad,s.rows)
 		local record=total>s.data.bestFlight
 		local firsts,teaser={},false
+		local kunRobots=0
 		local ok,data
 		for attempt=1,MAX_SETTLE_TRIES do
 			ok,data=pcall(Profiles.change,player,function(d)
 				if d.lastFlight==s.id then return end
 				d.lastFlight=s.id
 				d.coins+=total
+				-- Star-whale orbs of this flight (T11): coins, potion and scales, kept on a crash too
+				kunRobots=Kun.grant(d,s.kun,os.time(),passes())
 				d.flights+=1
 				Workshop.landed(d.workshop)
 				firsts,teaser={},false
@@ -279,6 +300,7 @@ return function(home,index)
 				player.leaderstats.Coins.Value=data.coins
 				player.leaderstats.Flights.Value=data.flights
 				public.coins=data.coins
+				if kunRobots>0 then showRobots(player,data) end
 				snapshot(s,"landed")
 			end
 		else
@@ -292,8 +314,9 @@ return function(home,index)
 		if player.Parent then
 			send("receipt",{rows=s.rows,dust=s.dust,bonus=bill.bonus,flyby=bill.flyby,laps=bill.laps,subtotal=bill.subtotal,
 				coinMult=bill.coinMult,money=bill.money,robot=mult.robot,index=mult.index,total=total,result=result,floor=bill.floor,repair=repair,
-				firsts=firsts,record=saved and record,saved=saved,dest=plan.dest})
-			if teaser then send("level2Teaser") end
+				firsts=firsts,record=saved and record,saved=saved,dest=plan.dest,
+				kun=s.kun.orbs>0 and {orbs=s.kun.orbs,coins=s.kun.coins,potions=s.kun.potions,scales=s.kun.scales,robots=saved and kunRobots or 0,
+					scalesNow=saved and data.kunScales or nil} or nil})
 			if not saved then
 				task.delay(4,function()
 					if player.Parent then player:Kick("存档连接中断，本趟收益未保存，请重新加入") end
@@ -390,8 +413,57 @@ return function(home,index)
 		leaving=false
 	end
 
+	-- Robux grant (T9, ProcessReceipt or the Studio testGrant): one save write with receipt idempotency. true only when
+	-- the change is in the save (including a receipt that was already granted).
+	local function grant(player,receipt,change)
+		local s=state
+		if player~=owner or not s or leaving then return false end
+		local t0=os.clock()
+		while (s.writing or s.granting) and os.clock()-t0<10 do task.wait(.1) end
+		if s.writing or s.granting or player~=owner then return false end
+		s.granting=true
+		local ok,data=pcall(Profiles.change,player,function(d)
+			d.purchases=d.purchases or {}
+			if d.purchases[receipt] then return end
+			d.purchases[receipt]=os.time()
+			change(d)
+			d.workshop.revision+=1
+		end)
+		s.granting=false
+		if not ok or not data then return false end
+		if s.phase~="saving" then s.data=data end
+		if player.Parent and not leaving then
+			player.leaderstats.Coins.Value=data.coins
+			public.coins=data.coins
+			publish()
+			showRobots(player,data)
+			snapshot(s,"grant")
+		end
+		return true
+	end
+	-- Star-whale orb (T11, KunEvent has checked the event side): the player is flying and the orb's planet is on the route
+	local function kunClaim(player,body,rng)
+		local s=state
+		if player~=owner or not s or s.phase~="flight" then return nil end
+		local onRoute=false
+		for _,lap in plan.laps do if lap.body==body then onRoute=true end end
+		if not onRoute then return nil end
+		local reward=Kun.roll(plan.destIndex,Robots.bonus(s.data,passes()).coin,rng)
+		Kun.add(s.kun,reward)
+		send("kunReward",reward,s.kun)
+		return reward
+	end
+
 	return {
-		join=join, input=input, leave=leave, tick=tick,
+		join=join, input=input, leave=leave, tick=tick, grant=grant, kunClaim=kunClaim,
+		flying=function(player) return player==owner and state~=nil and state.phase=="flight" end,
+		data=function(player) return if player==owner and state then state.data else nil end,
+		-- Passes changed (T9) or a request was refused: new snapshot, robots re-shown (the pass changes the slots)
+		refresh=function(player,reason)
+			if player~=owner or not state or leaving then return end
+			snapshot(state,if reason then "error" else "passes",nil,reason)
+			showRobots(player,state.data)
+		end,
 		renew=function(player)
 			if owner==player and state and not leaving then
 				local ok,data=pcall(Profiles.change,player)

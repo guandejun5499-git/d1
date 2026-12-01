@@ -156,18 +156,19 @@ function View:card(tab, id)
 		return "???", ("飞到%s"):format(planetName(id)), nil, "locked"
 	end
 	local info = Robots.info(id)
-	if info then
+	if info and info.kind == "regular" then
 		local egg = Robots.EGG[info.egg]
 		if lit then return info.name, ("金币 +%d%%%s"):format(math.round(info.coin * 100), info.luck > 0 and (" · 幸运 +%gx"):format(info.luck) or ""), RARITY_COLOR[info.rarity], "lit" end
 		if maxDest < egg.unlock then return "???", ("飞到%s解锁"):format(E.PLANETS[egg.unlock].name), nil, "locked" end
-		return "???", ("%s · %s\n或 %d R$（商业化阶段开放）"):format(egg.name, E.RARITY_NAMES[info.rarity], E.ROBOT_ROBUX[info.rarity]), nil, "dark"
+		-- T9: robots of an unlocked egg can be bought directly (the card is a button)
+		return "???", ("%s · %s\n或 %d R$ · 点击购买"):format(egg.name, E.RARITY_NAMES[info.rarity], E.ROBOT_ROBUX[info.rarity]), nil, "dark", true
 	end
 	if id == "kun" then
 		if lit then return "鲲宝", "金币 +50% · 幸运 +0.5x", RARITY_COLOR[4], "lit" end
 		return "???", "星鲲巡游 · 集齐 10 片鳞片", nil, "dark"
 	end
-	if lit then return "限定机器人", "Robux 限定", RARITY_COLOR[4], "lit" end
-	return "???", "Robux 限定（商业化阶段开放）", nil, "dark"
+	if lit then return info.name, ("金币 +%d%% · 幸运 +%gx"):format(math.round(info.coin * 100), info.luck), RARITY_COLOR[4], "lit" end
+	return "???", ("Robux 限定 · %d R$ · 点击购买"):format(E.LIMITED_ROBOT.robux), nil, "dark", true
 end
 
 function View:render()
@@ -202,8 +203,12 @@ function View:render()
 	elseif robots and self.robotTab == "limited" then ids = table.clone(Index.LIMITED)
 	else ids = Index.entries(tab) end
 	for order, id in ids do
-		local title, sub, color, state = self:card(tab, id)
-		local card = new("Frame", { LayoutOrder = order, BorderSizePixel = 0 }, self.grid)
+		local title, sub, color, state, buy = self:card(tab, id)
+		local card = new(if buy then "TextButton" else "Frame", { LayoutOrder = order, BorderSizePixel = 0 }, self.grid)
+		if buy then
+			card.Text = ""
+			card.Activated:Connect(function() if self.work.robux then self.work.robux("robot", id) end end)
+		end
 		style.apply(card)
 		if color then card.BackgroundColor3 = color:Lerp(style.panel, 0.45) card.BackgroundTransparency = 0.05 end
 		if state ~= "lit" then card.BackgroundTransparency = 0.35 end

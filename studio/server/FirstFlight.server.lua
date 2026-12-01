@@ -7,6 +7,8 @@ local E=require(SH.logic.Economy)
 local Arms=require(SH.CatchArms)
 local net=require(SH.logic.Network).event(true)
 local createSession=require(script.Parent.HomeSession)
+local KunEvent=require(script.Parent.KunEvent)
+local Monetization=require(script.Parent.Monetization)
 local homes=workspace:WaitForChild("OrbitWorld"):WaitForChild("Homes")
 -- Review stands remain available in Edit mode, outside the replicated play scene.
 for _,name in {"_PartsReview","_P0Review","_PaidBrackets","_DroneReview"} do
@@ -88,9 +90,21 @@ end
 Players.PlayerAdded:Connect(join)
 Players.PlayerRemoving:Connect(leave)
 for _,p in Players:GetPlayers() do task.spawn(join,p) end
-net.OnServerEvent:Connect(function(p,...)
+-- The star-whale cruise (T11) and Robux (T9) talk to the player's home session through this lookup
+local function sessionOf(p)
 	local slot=assigned[p]
-	if slot then slot.api.input(p,...) end
+	return slot and slot.api
+end
+KunEvent.start(sessionOf)
+Monetization.start(sessionOf)
+net.OnServerEvent:Connect(function(p,kind,...)
+	local slot=assigned[p]
+	if not slot then return end
+	if kind=="kunClaim" then KunEvent.claim(p,...)
+	elseif kind=="robux" then
+		local _,action,arg=...
+		if typeof(action)=="string" then Monetization.request(p,action,arg) end
+	else slot.api.input(p,kind,...) end
 end)
 for _,slot in slots do
 	game:GetService("RunService").Heartbeat:Connect(function()

@@ -492,3 +492,24 @@ Studio 已同步、和本地逐字节一致，未保存、未提交。
 | `StarterPlayerScripts.FirstFlight` | 转发第 10 个参数 |
 
 - 卡片的 ViewportFrame 模型 / 剪影留给美术视觉稿；数据接口：`IndexView:card(tab, id)` 返回标题、说明、底色、状态（lit / dark / locked）。
+
+## 23. [逻辑] M2 阶段 D：T11 星鲲巡游、T9 Robux、T12 关卡 2 预告、T13 提示箭头（12-01，待用户验收）
+
+Studio 已同步、12 个脚本和本地逐字节一致，未保存、未提交。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Kun`（新） | `orbs(seed)`（每颗星 8 颗、15 s 内出现、各亮 5 s）、`open`、`coins` / `roll`、`haul` / `add`、`grant`（金币、药水时长叠加、10 鳞换鲲宝） |
+| `OrbitShared.logic.Economy` | `KUN` 加 `duration / perBody / orbLife / personalFrom / personalBy`；`HINTS`；`PASS_ORDER / NAMES / TEXT / ROBUX`、`LIMITED_ROBOT`（限定机器人加成取木星传说 0.40 / 0.50，**待定**）、`COIN_PACK_NAMES / ROBUX`（价格占位） |
+| `OrbitShared.logic.Robots` | `info` 认 `kun`（event）和 `limited_1–3`（limited），多一个 `kind` 字段；`robux(data, id)`（可直购的价格）；`give(data, id, passes)` |
+| `OrbitShared.logic.Workshop` | `w.hints`；`dismissHint` 指令；升级支架 / 幸运 / 点位时记已用；`Workshop.hint(data)` |
+| `ServerScriptService.KunEvent`（新） | 全服每 4 分钟调度（提前 20 s `kunWarn`）、新玩家 8–10 分钟保底个人版、`claim` 判定（先到先得）、结束公告 |
+| `ServerScriptService.Monetization`（新） | 通行证缓存 / 购买后刷新、`ProcessReceipt`（`purchases[receiptId]` 幂等、写盘成功才 Granted）、客户端请求 `robux(action, arg)`；ID 为 0 时 Studio 直接模拟成功（通行证再点一次取消），线上提示「商业化阶段开放」 |
+| `ServerScriptService.HomeSession` | `passes()` 改走 Monetization；快照第 11 个参数 = 通行证；`testEvent`、`dismissHint`；飞行中记星鲲收获、结算一起写盘、结算单 `kun`；首次海王星最后一道门后发 `level2Teaser`；对外接口 `grant / kunClaim / flying / data / refresh` |
+| `ServerScriptService.FirstFlight` | 启动 KunEvent / Monetization；远程事件 `kunClaim`、`robux` 分流 |
+| `StarterPlayerScripts.KunShow`（新 ModuleScript） | 横幅倒计时、巨鲲占位（一串发光球）、光球（只显示玩家正在绕的那颗星）、点击抢夺、奖励提示、结束公告 |
+| `StarterPlayerScripts.FirstFlight` | 接 KunShow；结算单「星鲲光球」行；Robux 请求；关卡 2 预告占位（紫色光环 + 提示） |
+| `StarterPlayerScripts.WorkshopView` | 礼包台 `Shop_3` Prompt + Robux 页；Roll 面板、机器人页的通行证行；Roll 价格卡「获取金币」；提示箭头 + 可点掉的提示条；测试面板「星鲲巡游」「Robux 测试购买」 |
+| `StarterPlayerScripts.IndexView` | 未拥有的常规机器人（已解锁蛋）和限定机器人卡片可点击购买 |
+
+- 给美术的接口：巨鲲 / 光球替换 `KunShow`（光球位置 `KunShow:orbPosition(orb, kind)`，事件流见模块头注释）；关卡 2 预告替换 `FirstFlight.client` 的 `teaser()`；礼包台 `Shop_3` 的 `ShopPrompt` 挂点；Robux 页 / 提示条的视觉稿。

@@ -108,6 +108,11 @@ function View.new(ctx)
 	self.eggPrompt=self.prompt(self.eggPart,"蛋台 · 抽维修机器人")
 	self.eggPrompt.MaxActivationDistance=10
 	self.eggPrompt.Triggered:Connect(function() self:open("egg") end)
+	-- Gift stand (shop slot 3, T9): the Robux page; the art's ShopPrompt part when it exists, the shutter until then
+	local giftShop=self.home.ShopSlots:WaitForChild("Shop_3")
+	self.giftPrompt=self.prompt(giftShop:FindFirstChild("ShopPrompt") or giftShop:WaitForChild("Shutter"),"礼包台 · Robux")
+	self.giftPrompt.MaxActivationDistance=10
+	self.giftPrompt.Triggered:Connect(function() self:open("robux") end)
 	self.oddsSign=self.rollArea:FindFirstChild("OddsSign")
 	self.rollPrompt.Triggered:Connect(function() self:command("roll") end)
 	self.upPrompt.Triggered:Connect(function() self:open("upgrade") end)
@@ -130,6 +135,13 @@ function View.new(ctx)
 	self.indexButton.AutomaticSize=Enum.AutomaticSize.None
 	self.indexButton.Position=UDim2.new(.015,154,.09,0)
 	self.indexButton.Size=UDim2.fromOffset(66,32)
+	-- T13: one-time hint after the guide (the arrow points at its target); clicking dismisses it for good
+	self.hintButton=textBox(self.gui,"",function() if self.hintKey then self:command("dismissHint",self.hintKey) end end)
+	self.hintButton.Name="HintTip"
+	self.hintButton.AutomaticSize=Enum.AutomaticSize.None
+	self.hintButton.Position=UDim2.fromScale(.015,.205)
+	self.hintButton.Size=UDim2.new(.3,0,0,34)
+	self.hintButton.Visible=false
 	if Run:IsStudio() then
 		self.testButton=textBox(self.gui,"测试配置",function() self:open("test") end)
 		self.testButton.Name="TestConfig"
@@ -203,13 +215,14 @@ function View:controls()
 	consider(self.upPrompt,free)
 	consider(self.sellPrompt,free)
 	consider(self.eggPrompt,free)
+	consider(self.giftPrompt,free)
 	for p,at in self.padPrompts do
 		local tier=w and w.offers[at.slot] and w.offers[at.slot][at.k]
 		local offer=free and tier and tier>1 and not w.sold[at.slot][at.k]
 		consider(p,offer)
 		if offer then p.ActionText=("%s · %d 金币"):format(E.PART_NAMES[at.slot][tier],E.PRICE[at.slot][tier]) end
 	end
-	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt,self.sellPrompt,self.eggPrompt} do p.Enabled=p==nearest end
+	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt,self.sellPrompt,self.eggPrompt,self.giftPrompt} do p.Enabled=p==nearest end
 	for p in self.padPrompts do p.Enabled=p==nearest end
 	local target
 	if idle then
@@ -217,6 +230,13 @@ function View:controls()
 		elseif w.guide=="launch" or w.guide=="second" then target=self.pad
 		elseif w.guide=="roll" then target=self.rollPart
 		elseif w.guide=="egg" then target=self.eggPart end
+	end
+	local hint=free and Workshop.hint({workshop=w,coins=self.coins.Value})
+	self.hintKey=hint and hint.key
+	self.hintButton.Visible=hint~=nil and hint~=false
+	if hint then
+		self.hintButton.Text=hint.text.."  ×"
+		target=target or (if hint.target=="upgrade" then self.upPart else self.rollPart)
 	end
 	self.arrow.Adornee=target
 	self.arrow.Enabled=target~=nil
@@ -266,6 +286,14 @@ local function oddsText(odds)
 	end
 	return table.concat(parts," · ")
 end
+-- A Robux pass row (T9): owned ✓, or a button that asks the server (real prompt, or the Studio testGrant)
+local function passRow(self,row,key)
+	local has=self.passes and self.passes[key]
+	local item=row(("Robux · %s通行证 · %s%s"):format(E.PASS_NAMES[key],E.PASS_TEXT[key],has and " · 已拥有 ✓" or (" · %d R$"):format(E.PASS_ROBUX[key])),
+		function() self.robux("pass",key) end,not has or Run:IsStudio())
+	style.apply(item,has and "emerald" or "amber")
+	return item
+end
 -- Roll upgrade rows (T4): luck and pads, shown under the roll results (the art's S2 holo board mirrors them later)
 local function upgradeRows(self,row,w)
 	local luck,rolls=E.LUCK[w.luckLv],E.ROLLS[w.rollsLv]
@@ -276,6 +304,8 @@ local function upgradeRows(self,row,w)
 	row(("点位 %d → %s"):format(rolls.pads,nextRolls and tostring(nextRolls.pads) or "已满级（Robux 可再 +1）"),function() self:command("upgradeRolls") end,
 		rolls.cost~=nil and rolls.cost<=self.coins.Value)
 	if rolls.cost then row(("升级点位 · %d 金币%s"):format(rolls.cost,rolls.cost>self.coins.Value and (" · 还差 %d"):format(rolls.cost-self.coins.Value) or "")) end
+	passRow(self,row,"luck2")
+	passRow(self,row,"extraPad")
 end
 local function difference(w,slot,tier)
 	local eq=table.clone(Rules.basic)
@@ -338,6 +368,8 @@ function View:render()
 		local rollLabels={}
 		for i,lv in E.ROLLS do rollLabels[i]=tostring(lv.pads) end
 		choices(rollLabels,function(i) self:command("testRolls",nil,i) end,w.rollsLv)
+		row("星鲲巡游 · 全服事件",function() self:command("testEvent") end,not self.busy)
+		row("Robux 测试购买（商品 ID 未填时直接模拟成功，通行证再点取消）",function() self:open("robux") end)
 		row("领取测试金币")
 		local labels={}
 		for i,amount in Workshop.testCoins do labels[i]="+"..amount end
@@ -357,6 +389,7 @@ function View:render()
 		else row("支架已满级") end
 	elseif mode=="roll" then
 		local ctx=self.ctx
+		local short=false
 		row(("免费 Roll · 幸运 %gx · 每个部位 %d 座台\n%s"):format(ctx.luck,ctx.pads,oddsText(ctx.odds)))
 		for _,slot in Parts.SLOTS do
 			for k,tier in w.offers[slot] or {} do
@@ -364,10 +397,15 @@ function View:render()
 				local owned=w.bag[slot.."_"..tier] or 0
 				local sold=w.sold[slot][k]
 				-- Lure: high tiers are offered even when the player can't afford them yet (coin packs arrive in T9)
+				if not sold and tier>1 and price>self.coins.Value then short=true end
 				local status=if sold then "已入包" elseif tier==1 then "不限量" elseif price>self.coins.Value then ("还差 %d 金币 · 获取金币"):format(price-self.coins.Value) else ("购买 %d 金币"):format(price)
 				row(("%s%s · %s · %s · 已有 %s\n%s"):format(#w.offers[slot]>1 and ("台 %d · "):format(k) or "",E.TIER_NAMES[tier],E.PART_NAMES[slot][tier],status,tier==1 and "∞" or owned,difference(w,slot,tier)),
 					function() self:command("buy",slot,k) end,not sold and tier>1 and price<=self.coins.Value)
 			end
+		end
+		if short then
+			local get=row("金币不够？获取金币（Robux）",function() self:open("robux") end)
+			style.apply(get,"amber")
 		end
 		row("再 Roll 一次",function() self:command("roll") end)
 		upgradeRows(self,row,w)
@@ -417,6 +455,16 @@ function View:render()
 			local label=("%s · 金币 +%d%%%s · %s"):format(info.name,math.round(info.coin*100),info.luck>0 and (" · 幸运 +%gx"):format(info.luck) or "",on[r.uid] and "已装备 · 点击卸下" or "点击装备")
 			local item=row(label,function() self:command(on[r.uid] and "unequip" or "equip",r.uid) end,on[r.uid] or #bots.equipped<bots.slots)
 			if on[r.uid] then style.apply(item,"boost") end
+		end
+		passRow(self,row,"robotSlot")
+	elseif mode=="robux" then
+		-- T9 Robux page: the four passes, then the coin packs of the farthest planet reached
+		row("Robux 礼包台 · 通行证永久生效，金币包按已到达的最远星球发放")
+		for _,key in E.PASS_ORDER do passRow(self,row,key) end
+		local tier=E.COIN_PACKS[math.max(1,self.maxDest or 0)]
+		for size,amount in tier do
+			local item=row(("%s · +%d 金币 · %d R$"):format(E.COIN_PACK_NAMES[size],amount,E.COIN_PACK_ROBUX[size]),function() self.robux("coins",size) end)
+			style.apply(item,"gold")
 		end
 	elseif mode=="sell" then
 		row(("回收站 · 按原价 %d%% 回收 · 基础件、待组装和发射台上的件不可卖"):format(math.round(E.SELL_RATE*100)))
@@ -499,8 +547,9 @@ function View:padsUnlocked(pads)
 	sound.chord("unlock")
 	self.tell(("点位升级 · 每个部位 %d 座部件台，下次 Roll 生效"):format(pads))
 end
-function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index)
+function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	local prev=self.data
+	self.passes=passes or self.passes
 	local prevBots=self.bots
 	self.bots=bots or self.bots
 	self.indexView:update(index,maxDest)
@@ -593,6 +642,15 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index)
 		self.tell(self:hint())
 	elseif op=="testCoins" then
 		self.tell("测试金币已到账")
+	elseif op=="grant" then
+		sound.chord("claim")
+		self.tell("购买成功 · 已到账")
+	elseif op=="passes" then
+		self.tell("通行证已更新")
+	elseif op=="testEvent" then
+		self.tell("测试 · 星鲲 5 秒后出现，先发射火箭")
+	elseif op=="dismissHint" then
+		self.tell(self:hint())
 	elseif op=="assemble" then
 		self:close()
 	elseif op=="stage" then
