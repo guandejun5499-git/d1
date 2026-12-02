@@ -391,3 +391,18 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
   - **测试**：新增 `studio/tests/Kun.lua`（光球生成、窗口、金币、2 万次掉落 4.9% / 0.9%、写盘、鲲宝、直购规则），`studio/tests/Workshop.lua` 加提示箭头用例，Edit 里通过。Play（session-only）：`testEvent` 后起飞前点光球无效；飞月球时每颗光球连发两次只发一次奖，4 颗 +600 进结算单；金币包 +4,000；幸运 ×2（1 → 2）、额外点位（1 → 2 台）、装备位（1 → 2）生效，取消后恢复；直购 moon_4 / limited_2 到账并装备，重复买、未解锁蛋、鲲宝被拒；金钱 ×2 + 海王星：最后一道门（19.2 s）后收到预告、返航 21 s，结算 money = 2；第二趟海王星不再预告。控制台无新报错。
   - **待定 / 没做**：限定机器人加成（暂取木星传说）和 Robux 占位价格；金币计数器「+」；两个客户端同时抢同一颗光球没有实机验证（服务器按到达顺序只认第一个，单客户端连发两次已验证）；新玩家保底只做了代码，没等 8 分钟实测。
 - **12-01 [逻辑] 改名「星系之门」→「虫洞之门」**（美术会话转达）：`D1_Milestone2_设计方案.md` 第 30、50、63、77、262 行和 `火箭发射游戏设计方案.md` 第 352 行已改（第 77 行「星系之门虫洞」改成「虫洞之门」，避免重复）。美术清单 A-B5 / S4 / M9 三行由美术分支改，本分支未动；代码和预告字幕里没有这个名字。未提交。
+- **12-01 [逻辑] UI 改英文 + 接 UIStyle.R 收尾**（Studio 已同步、逐字节一致，未保存；git 未提交）
+  - 被打断时 Studio 里的 `WorkshopView`、`IndexView` 两个模块不见了（整文件替换做到一半），已按本地文件重建；`Text` 加 `CARD_KIND`，`WorkshopView` / `IndexView` 的稀有度键改从 `Text` 取（`UIStyle.R.RARITY` 的键是中文，只当颜色键、不显示）；`Index.lua` 删掉没人用的中文名表。
+  - 修 `WorkshopView.button`：父级是 ScreenGui 时读 `ZIndex` 报错，Studio 的 TEST 按钮会让整个面板初始化失败。
+  - 逻辑文件里（客户端、服务器、shared/logic）代码中的中文显示文字已清零（注释不算）。Play 首飞（月球 450）：HUD、结算单、引导气泡、入口栏全英文，控制台无报错。场景里剩下的中文都在美术归属的对象上（组装舱屏幕和停靠卡、部件台槽位牌和价格卡档位、概率牌第一行、店招「即将开放」、支架牌和升级按钮），等美术会话换完再跑一次。
+  - **复测（美术换完场景文字后）**：Play 首飞（月球 450）全程扫 PlayerGui、家园和整个 Workspace 的文字和 Prompt，中文 0 处，控制台无报错。
+- **12-01 [逻辑] A-F1 逐页精修（U1–U20 + 金币「+」）**（Studio 已同步、逐字节一致，未保存；git 未提交；等 D1-Loop1 验收）
+  - 新模块 `StarterPlayerScripts.Pages`（WorkshopView 传入辅助函数）：U1+U2+U3 Roll 升级、U4 回收站、U5 开蛋轮播、U6 开蛋结果（全屏光芒 + EQUIP / OK）、U7 机器人背包、U9 / U10 商店两个页签、U11 组装舱（航线星链 + Δv 条）、U12 支架牌、U16 结算单（正常 / 坠毁 · 保底金币）、U19 新星球解锁横幅。U8 图鉴加蛋列和稀有度角标；U14 入口栏红点（图鉴未看条数、新机器人种类）；U18 增益图标按原画排序；U13「+」打开商店金币包页。
+  - 逻辑：`Robots` 新增 `equipBest`；`Text` 加 `CARD_KIND`、`PASS_NAME`；接上美术 S1 的 `PartPad.setRows`（有这个函数时才调）。
+  - 预览方法：`ServerStorage._PreviewHarness`（StringValue，Archivable = false）用假数据在 `StarterGui._LogicPreview` 搭面板截图，克隆 OrbitShared 避开模块缓存；用完会删预览。截图在 `art/ui/review/`。Play 里首飞 → 结算单 → 解锁横幅 → 商店 / 背包 / 图鉴 → 开蛋结果 → EQUIP 全部跑通，无报错。
+  - **暂停点（12-01，额度）**：第 1 组改动已同步 Studio；第 2、3 组验收意见（回收站 DUPLICATES 小标题、装备位最多 3 格 + REACH JUPITER / +1 SLOT 锁格、图鉴 EVENT / LIMITED 红点、金币包叠金币）只改了本地 `Pages.lua` / `IndexView.lua`，**还没同步 Studio**。继续后：同步这两个文件 → 截世界价格卡（等美术 PartPad st.need 同步）和 U11 → 发第 4 组（U11、U12、U16 正常 / 坠毁）给 D1-Loop1。
+- **12-01 [逻辑] UI 精修收尾（D1-Loop1 验收全部通过）**：四组意见都已改完并同步 Studio（字节一致，未保存、未提交）——面板 / 图鉴从屏幕 152px 起不压 Buff 行；部件卡暂统一火箭图标；概率条传说行用 R.RAINBOW；开蛋页标题栏金币余额；回收站「DUPLICATES · sold together」小标题；装备位最多 3 格（REACH JUPITER / +1 SLOT 锁格）；图鉴 EVENT / LIMITED 红点（按页记已看）；金币包按档叠金币；组装舱、支架牌收高；结算单内置 CLAIM / OK 按钮、两卡等高、坠毁说明含 fever；星鲲横幅文案；TEST 挪左下；入口栏间距 100px。接上美术接口：`PartPad.setRows(…, animate)`、`OddsBoard.set`、价格卡 `st.need`。新增 `Robots` 的 `equipBest` 单测（Studio 通过）。总览截图 `art/ui/review/overview_final.jpg`。
+  - 阶段 E：625 组合对照不重跑（`Rules.performance` 未改）；新档完整实测暂不做（占 Studio、耗额度），计划见 `docs/M2_实测计划.md`，等用户决定。
+  - **暂停点（12-01，额度）**：RollBoard.set 已接进 WorkshopView 并同步 Studio；美术后加的 luckNeed / rollsNeed / luckLevel 三个字段只改了本地 WorkshopView（31,660 字节），**还没同步 Studio**，恢复后先同步这一处。
+  - **恢复后**：升级板三个新字段已同步 Studio，WorkshopView 与本地一致（31,660 字节）。待命；完整实测等用户决定。
+  - **S3 店铺接线**：美术换了三店白模（Shop_1 = eggs、Shop_2 = gift、Shop_3 = sell，Body / Shutter 已删），旧代码写死店序号并等这两个零件，会卡住。HomeSession / WorkshopView 改为按属性 `ShopKind` 找 `ShopPrompt` 挂点（Attachment），服务器用 WorldPosition 判距离；Play 冒烟三店 Prompt 都在、无报错。两文件已同步 Studio、字节一致。

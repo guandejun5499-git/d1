@@ -513,3 +513,11 @@ Studio 已同步、12 个脚本和本地逐字节一致，未保存、未提交�
 | `StarterPlayerScripts.IndexView` | 未拥有的常规机器人（已解锁蛋）和限定机器人卡片可点击购买 |
 
 - 给美术的接口：巨鲲 / 光球替换 `KunShow`（光球位置 `KunShow:orbPosition(orb, kind)`，事件流见模块头注释）；关卡 2 预告替换 `FirstFlight.client` 的 `teaser()`；礼包台 `Shop_3` 的 `ShopPrompt` 挂点；Robux 页 / 提示条的视觉稿。
+
+## 20. [逻辑] A-F1 UI 精修（12-01，验收通过，Studio 未保存）
+
+- 新模块 `StarterPlayerScripts.Pages`：WorkshopView 把辅助函数传进去（`require(Pages)(helpers)`），各页版式都在这里：roll / sell / egg / hatch（U6 全屏结果）/ robots / shop（金币包、通行证两个页签）/ bay / upgrade / receipt（U16，FirstFlight 调 `work.pages.receipt`）/ unlock（U19）。
+- WorkshopView：`PAGE` / `PAGE_SIZE`（宽、高比例、最大高度 px）决定面板；全屏面板从 `PANEL_TOP = 152` 开始，避开金币计数器和 Buff 行；`View:dots()` 画入口栏红点，`View:unlock(key)` 播星球解锁横幅。
+- 美术接口：`PartPad.setRows(rollArea, n, animate)`（进家园 / 邻居不播动画，padsUnlocked 播 F3）、`OddsBoard.set(sign, odds, luck)`、`PartPad.setState` 的 `st.need`（买不起时红卡 + NEED · GET COINS），都在函数存在时才调用。
+- `Robots.apply` 新增 `equipBest`；`Text` 新增 `CARD_KIND`、`PASS_NAME`（`UIStyle.R.card` 的稀有度键是中文，只做颜色键）。
+- Edit 预览：`ServerStorage._PreviewHarness`（StringValue，Archivable = false，Studio 重开会丢）用假数据把面板搭进 `StarterGui._LogicPreview`，克隆 OrbitShared 到 `_PreviewShared` 避开模块缓存；截完删预览、恢复美术的 `_UIPreviewEN`。截图在 `art/ui/review/`。
