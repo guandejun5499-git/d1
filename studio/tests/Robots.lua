@@ -83,5 +83,15 @@ return function(Robots,W,E)
 		assert(math.abs(counts[r]/10000-o.p)<.015,("rarity %d %d"):format(r,counts[r]))
 	end
 	assert(big.coins==0)
+	-- equipBest (U6 / U7): rarity first, then coin bonus; fills only the slots there are (1 before Jupiter, +1 at Jupiter, +1 Robux)
+	local e=fresh(0)
+	e.robots={{id="moon_1",uid="1"},{id="moon_3",uid="2"},{id="jupiter_2",uid="3"},{id="moon_2",uid="4"}}
+	e.robotSerial=4
+	assert(Robots.apply(e,"equipBest",nil,nil,rng)==nil)
+	assert(#e.equipped==1 and e.equipped[1]=="2")
+	e.maxDest=E.EQUIP_BONUS_DEST
+	assert(Robots.apply(e,"equipBest",nil,nil,rng,{robotSlot=true})==nil)
+	assert(#e.equipped==3 and e.equipped[1]=="2" and e.equipped[2]=="3" and e.equipped[3]=="4")
+	assert(Robots.apply(fresh(0),"equipBest",nil,nil,rng)~=nil) -- no robots yet
 	return counts
 end

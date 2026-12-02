@@ -124,7 +124,7 @@ E.PASS_NAMES = { money2 = "金钱 ×2", luck2 = "幸运 ×2", extraPad = "额外
 E.PASS_TEXT = { money2 = "每趟回收金币 ×2", luck2 = "总幸运 ×2", extraPad = "每个部位多 1 座部件台（最多 4）", robotSlot = "机器人装备位 +1" }
 E.PASS_ROBUX = { money2 = 199, luck2 = 249, extraPad = 399, robotSlot = 149 } -- 占位价格
 -- 限定机器人（只卖 Robux，不进进度条）：加成按传说档（取木星蛋传说，待定）
-E.LIMITED_ROBOT = { coin = 0.40, luck = 0.50, robux = 199, names = { "星环限定机器人", "极光限定机器人", "彗尾限定机器人" } }
+E.LIMITED_ROBOT = { coin = 0.40, luck = 0.50, robux = 199, names = { "黄金工匠", "霓虹喵", "像素龙" } } -- 显示名见 Text.ROBOT
 E.PASS_MONEY, E.PASS_LUCK = 2, 2
 E.TEST_PASSES = {} -- Studio 测试：{ money2 = true, ... } 模拟已拥有
 -- 金币包：按已到达的最远星球（1 月球 … 6 海王星）{小, 中, 大}

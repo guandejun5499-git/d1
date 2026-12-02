@@ -1,0 +1,63 @@
+--[[
+	Text · 游戏里显示的英文文案（ReplicatedStorage.OrbitShared.logic.Text）
+	12-01 用户定：游戏 UI 用英文（HANDOFF_STUDIO 18.1 对照表）；部件 / 机器人 / 支架 / 型号的英文名取 18.2 提案（待用户确认，改名只改这里）。
+	Economy 里的中文名只作设计参照，界面一律从这里取。写法：短、按钮和标题全大写、能用数字就用数字。
+]]
+local T = {}
+
+T.PLANET = { moon = "MOON", mars = "MARS", jupiter = "JUPITER", saturn = "SATURN", uranus = "URANUS", neptune = "NEPTUNE" }
+T.SLOT = { nose = "NOSE", tank = "TANK", engine = "ENGINE", fins = "FINS" }
+T.TIER = { "BASIC", "ADVANCED", "ELITE", "EPIC", "LEGEND" }
+T.PART = {
+	nose = { "Basic Nose Cone", "Aerodynamic Nose Cone", "Golden Nose Cone", "Meteor Nose Cone", "Crown Nose Cone" },
+	tank = { "Basic Fuel Tank", "Large Fuel Tank", "Mega Fuel Tank", "Cryo Fuel Tank", "Antimatter Fuel Tank" },
+	engine = { "Basic Engine", "Turbo Engine", "Plasma Engine", "Ion Engine", "Warp Engine" },
+	fins = { "Basic Fins", "Swept Fins", "Grid Fins", "Blade Fins", "Star Fins" },
+}
+T.RARITY = { "COMMON", "RARE", "EPIC", "LEGEND" }
+-- Rarity keys of UIStyle.R.card (the art's table is keyed in Chinese)
+T.CARD_RARITY = { "普通", "稀有", "史诗", "传说" }
+T.CARD_KIND = { limited = "限定", event = "活动" }
+T.EGG = { moon = "MOON EGG", jupiter = "JUPITER EGG", neptune = "NEPTUNE EGG" }
+T.ROBOT = {
+	moon_1 = "Wrenchy", moon_2 = "Bunny Fixer", moon_3 = "Crater Scanner", moon_4 = "Moonlight Knight",
+	jupiter_1 = "Stripe Welder", jupiter_2 = "Storm Copter", jupiter_3 = "Red Spot Pincer", jupiter_4 = "Jovian Commander",
+	neptune_1 = "Frosty Hammer", neptune_2 = "Deep Diver", neptune_3 = "Gale Patcher", neptune_4 = "Trident King",
+	limited_1 = "Golden Smith", limited_2 = "Neon Kitty", limited_3 = "Pixel Dragon",
+	kun = "Baby Kun",
+}
+T.CATCHER = { "Basic Catcher", "Hydraulic Catcher", "Heavy Catcher", "Starlight Catcher", "Aurora Catcher", "Halo Catcher" }
+T.MODEL = { full = "ORBITER", rich = "TYCOON", craft = "PRECISION" }
+T.MODEL_HINT = { full = "Fly all 3 laps here", rich = "Golden or Crown Nose Cone", craft = "Grid, Blade or Star Fins" }
+T.TAB = { rocket = "ROCKETS", robot = "ROBOTS", planet = "PLANETS" }
+T.PASS = { money2 = "x2 MONEY", luck2 = "x2 LUCK", extraPad = "+1 ROLL", robotSlot = "+1 SLOT" }
+T.PASS_NAME = { money2 = "MONEY", luck2 = "LUCK", extraPad = "EXTRA ROLL", robotSlot = "ROBOT SLOT" }
+T.PASS_TEXT = { money2 = "Every flight pays x2", luck2 = "Total luck x2", extraPad = "+1 part pad per slot", robotSlot = "+1 robot slot" }
+T.PACK = { "SMALL", "MEDIUM", "BIG" }
+T.HINT = { bracket = "300 COINS! UPGRADE YOUR CATCHER", rollUp = "800 COINS! UPGRADE YOUR LUCK" }
+T.GUIDE = {
+	assembly = "Go to the WORKSHOP and build your first rocket",
+	launch = "Go to the LAUNCH PAD · let go in the green zone",
+	egg = "HATCH ROBOTS HERE! A Moon Egg costs 200",
+	roll = "Go to the ROLL machine for 4 free parts",
+	tank = "Large Fuel Tank is in your bag · put it in at the WORKSHOP",
+	second = "Launch your new rocket · 2 laps around the Moon!",
+	free = "ROLL new parts, or upgrade your CATCHER",
+}
+T.JUDGE = { perfect = "PERFECT CATCH", great = "GREAT CATCH", early = "EARLY CATCH", crash = "CRASHED" }
+
+-- 1234567 → "1,234,567"
+function T.n(n)
+	local s = tostring(math.floor(n + 0.5))
+	return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^(-?),", "%1"))
+end
+function T.planet(key) return T.PLANET[key] or string.upper(tostring(key)) end
+function T.part(slot, tier) return T.PART[slot] and T.PART[slot][tier] or "?" end
+function T.robot(id) return T.ROBOT[id] or tostring(id) end
+-- "moon_rich" → "MOON TYCOON"
+function T.model(id)
+	local planet, kind = string.match(id, "^(%a+)_(%a+)$")
+	return T.planet(planet) .. " " .. (T.MODEL[kind] or "")
+end
+
+return T

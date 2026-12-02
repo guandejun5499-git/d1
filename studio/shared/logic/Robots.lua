@@ -8,6 +8,7 @@
 	  skipEgg：跳过首航后的抽蛋引导（guide "egg" → "roll"，T13）
 ]]
 local E = require(script.Parent.Economy)
+local T = require(script.Parent.Text)
 local Robots = {}
 
 Robots.EGG = {}
@@ -17,18 +18,18 @@ for i, egg in E.EGGS do Robots.EGG[egg.key] = egg end
 -- kind: "regular" (egg robots), "event" (kun, the star-whale treasure, T11), "limited" (limited_1–3, Robux only, T9)
 function Robots.info(id)
 	if id == "kun" then
-		return { kind = "event", rarity = 4, coin = E.KUN.kunCoin, luck = E.KUN.kunLuck, name = "鲲宝" }
+		return { kind = "event", rarity = 4, coin = E.KUN.kunCoin, luck = E.KUN.kunLuck, name = T.robot("kun") }
 	end
 	local n = tonumber(string.match(typeof(id) == "string" and id or "", "^limited_(%d)$"))
 	if n and E.LIMITED_ROBOT.names[n] then
-		return { kind = "limited", rarity = 4, coin = E.LIMITED_ROBOT.coin, luck = E.LIMITED_ROBOT.luck, name = E.LIMITED_ROBOT.names[n] }
+		return { kind = "limited", rarity = 4, coin = E.LIMITED_ROBOT.coin, luck = E.LIMITED_ROBOT.luck, name = T.robot(id) }
 	end
 	local key, rarity = string.match(typeof(id) == "string" and id or "", "^(%a+)_(%d)$")
 	local egg = key and Robots.EGG[key]
 	rarity = tonumber(rarity)
 	local odds = egg and egg.odds[rarity]
 	if not odds then return nil end
-	return { kind = "regular", egg = key, rarity = rarity, coin = odds.coin, luck = odds.luck, name = egg.name:gsub("蛋", "") .. E.RARITY_NAMES[rarity] .. "机器人" }
+	return { kind = "regular", egg = key, rarity = rarity, coin = odds.coin, luck = odds.luck, name = T.robot(id) }
 end
 
 -- Robux price of a robot the player may buy directly (T9), nil when it is not for sale: regular robots of an
@@ -142,12 +143,12 @@ function Robots.apply(data, op, arg, count, rng, passes)
 	local w = data.workshop
 	if op == "hatch" then
 		local egg = Robots.EGG[arg]
-		if not egg then return "未知的蛋" end
-		if not table.find(E.HATCH_COUNTS, count) then return "无效数量" end
-		if not Robots.unlocked(data, arg) then return ("先飞到%s解锁"):format(E.PLANETS[egg.unlock].name) end
-		if #data.robots + count > E.ROBOT_CAP then return "机器人已满" end
+		if not egg then return "UNKNOWN EGG" end
+		if not table.find(E.HATCH_COUNTS, count) then return "INVALID COUNT" end
+		if not Robots.unlocked(data, arg) then return ("REACH %s FIRST"):format(T.planet(E.PLANETS[egg.unlock].key)) end
+		if #data.robots + count > E.ROBOT_CAP then return "ROBOT BAG FULL" end
 		local price = egg.price * count
-		if data.coins < price then return ("还差 %d 金币"):format(price - data.coins) end
+		if data.coins < price then return ("NEED %s MORE COINS"):format(T.n(price - data.coins)) end
 		data.coins -= price
 		for _ = 1, count do
 			data.robotSerial += 1
@@ -159,25 +160,37 @@ function Robots.apply(data, op, arg, count, rng, passes)
 		if w.guide == "egg" then w.guide = "roll" end
 	elseif op == "equip" then
 		local robot = find(data, arg)
-		if not robot then return "没有这个机器人" end
+		if not robot then return "NO SUCH ROBOT" end
 		local active = Robots.active(data, passes)
-		for _, r in active do if r.uid == arg then return "已装备" end end
-		if #active >= Robots.slots(data, passes) then return "装备位已满 · 先卸下一个" end
+		for _, r in active do if r.uid == arg then return "ALREADY EQUIPPED" end end
+		if #active >= Robots.slots(data, passes) then return "SLOTS FULL · UNEQUIP ONE FIRST" end
 		data.equipped = {}
 		for _, r in active do table.insert(data.equipped, r.uid) end
 		table.insert(data.equipped, arg)
 	elseif op == "unequip" then
 		local i = table.find(data.equipped, arg)
-		if not i then return "没有装备这个机器人" end
+		if not i then return "NOT EQUIPPED" end
 		table.remove(data.equipped, i)
+	elseif op == "equipBest" then
+		-- U6 / U7: the best robots by rarity, then coin and luck bonus, fill every equip slot
+		if #data.robots == 0 then return "NO ROBOTS YET" end
+		local all = table.clone(data.robots)
+		table.sort(all, function(a, b)
+			local ia, ib = Robots.info(a.id), Robots.info(b.id)
+			if ia.rarity ~= ib.rarity then return ia.rarity > ib.rarity end
+			if ia.coin ~= ib.coin then return ia.coin > ib.coin end
+			return ia.luck > ib.luck
+		end)
+		data.equipped = {}
+		for i = 1, math.min(#all, Robots.slots(data, passes)) do table.insert(data.equipped, all[i].uid) end
 	elseif op == "skipEgg" then
-		if w.guide ~= "egg" then return "没有可跳过的引导" end
+		if w.guide ~= "egg" then return "NOTHING TO SKIP" end
 		w.guide = "roll"
 	else
-		return "未知操作"
+		return "UNKNOWN COMMAND"
 	end
 	w.revision += 1
 end
 
-Robots.OPS = { hatch = true, equip = true, unequip = true, skipEgg = true }
+Robots.OPS = { hatch = true, equip = true, unequip = true, equipBest = true, skipEgg = true }
 return Robots

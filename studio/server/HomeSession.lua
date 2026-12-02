@@ -24,12 +24,15 @@ return function(home,index)
 	local rollButton=rollArea.RollButton.Button
 	local board=home.LaunchArea.FrameBoard
 	local boardButton=board.UpgradeButton
-	-- Shop slot 1 is the recycling shop (T6); the art adds a ShopPrompt part later, the shop body is the station until then
-	local sellShop=home:WaitForChild("ShopSlots"):WaitForChild("Shop_1")
-	local sellStation=sellShop:FindFirstChild("ShopPrompt") or sellShop:WaitForChild("Body")
-	-- Shop slot 2 is the egg stand (T7); same fallback until the art's stand and ShopPrompt arrive
-	local eggShop=home.ShopSlots:WaitForChild("Shop_2")
-	local eggStation=eggShop:FindFirstChild("ShopPrompt") or eggShop:WaitForChild("Body")
+	-- Shops (art S3): each shop model says what it is (ShopKind = eggs / gift / sell) and carries a ShopPrompt attachment
+	-- on its base; that attachment is the station for the distance check (T6 recycle, T7 egg stand)
+	local shops=home:WaitForChild("ShopSlots")
+	local function shopStation(kind)
+		for _,s in shops:GetChildren() do
+			if s:GetAttribute("ShopKind")==kind then return s:FindFirstChild("ShopPrompt",true) end
+		end
+	end
+	local sellStation,eggStation=shopStation("sell"),shopStation("eggs")
 	local padFrame=Build.homeFrame(index)*CFrame.new(0,0,-26)
 	local owner,state
 	local leaving=false
@@ -44,7 +47,8 @@ return function(home,index)
 	end
 	local function near(player,part)
 		local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		return root and (root.Position-part.Position).Magnitude<=26
+		local at=if part:IsA("Attachment") then part.WorldPosition else part.Position
+		return root and (root.Position-at).Magnitude<=26
 	end
 	-- Bracket numbers come from Economy; CatchArms is only the model. L5–L6 show the L4 model until the art arrives.
 	local function showArms(level)
@@ -74,8 +78,11 @@ return function(home,index)
 	end
 
 	local function snapshot(s,op,slot,reason)
+		-- ctx also carries the luck potion end time (os.time) for the HUD timer (U18)
+		local ctx=Workshop.context(s.data,rollExtra(s.data))
+		ctx.potionUntil=s.data.luckPotionUntil
 		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak,s.data.maxDest,
-			Workshop.context(s.data,rollExtra(s.data)),Robots.view(s.data,passes()),Index.view(s.data),passes())
+			ctx,Robots.view(s.data,passes()),Index.view(s.data),passes())
 	end
 	-- Equipped robot IDs for the follow models every client builds (RobotFollow): "moon_3,jupiter_1"
 	local function showRobots(player,data)
@@ -86,14 +93,14 @@ return function(home,index)
 
 	local function transact(player,s,revision,op,slot,tier)
 		if s.writing or s.granting or (s.phase~="bay" and s.phase~="pad" and s.phase~="done") then
-			snapshot(s,"error",nil,"当前操作进行中")
+			snapshot(s,"error",nil,"BUSY")
 			return
 		end
-		if revision~=s.data.workshop.revision then snapshot(s,"error",nil,"状态已更新，请重试") return end
+		if revision~=s.data.workshop.revision then snapshot(s,"error",nil,"UPDATED · TRY AGAIN") return end
 		if typeof(op)~="string" or (slot~=nil and typeof(slot)~="string") or (tier~=nil and typeof(tier)~="number") then return end
 		if op=="testEvent" then
 			-- T10 / T11: start a server-wide star-whale cruise in 5 s (Studio only)
-			if not studio then snapshot(s,"error",nil,"仅 Studio 测试可用") return end
+			if not studio then snapshot(s,"error",nil,"STUDIO ONLY") return end
 			KunEvent.test()
 			snapshot(s,"testEvent")
 			return
@@ -101,7 +108,7 @@ return function(home,index)
 		local station
 		local testing=op=="testKit" or op=="testLevel" or op=="testCoins" or op=="testLuck" or op=="testRolls"
 		if testing then
-			if not studio then snapshot(s,"error",nil,"仅 Studio 测试可用") return end
+			if not studio then snapshot(s,"error",nil,"STUDIO ONLY") return end
 		elseif op=="roll" or op=="upgradeLuck" or op=="upgradeRolls" then station=rollButton
 		elseif op=="buy" then
 			-- Near that pad, or near the Roll button (same as Loop 1); pads the art has not built yet use the button
@@ -116,8 +123,8 @@ return function(home,index)
 		elseif op=="hatch" then station=eggStation
 		elseif Robots.OPS[op] or Index.OPS[op] or op=="dismissHint" then station=nil
 		else return end
-		if station and not near(player,station) then snapshot(s,"error",nil,"请靠近对应操作台") return end
-		if (op=="roll" or op=="buy") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"揭晓中") return end
+		if station and not near(player,station) then snapshot(s,"error",nil,"GET CLOSER") return end
+		if (op=="roll" or op=="buy") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"REVEALING") return end
 		-- One result per revision, including across UpdateAsync retries and ambiguous write acknowledgements.
 		local seed=rollRng:NextInteger(1,2147483646)
 		local token=Http:GenerateGUID(false)
@@ -125,7 +132,7 @@ return function(home,index)
 		s.writing=true
 		local ok,data=pcall(Profiles.change,player,function(d)
 			if d.workshop.lastCommand==token then reason=nil return end
-			if d.workshop.revision~=revision then reason="状态已更新" return end
+			if d.workshop.revision~=revision then reason="UPDATED" return end
 			if testing then reason=Workshop.applyTest(d,op,slot,tier)
 			elseif Robots.OPS[op] then reason=Robots.apply(d,op,slot,tier,Random.new(seed),passes())
 			elseif Index.OPS[op] then reason=Index.apply(d,op,slot)
@@ -134,7 +141,7 @@ return function(home,index)
 		end)
 		s.writing=false
 		if not ok or not data then
-			if player.Parent then player:Kick("存档连接中断，请重新加入以恢复已保存的进度") end
+			if player.Parent then player:Kick("Lost the save connection. Rejoin to get your saved progress back.") end
 			return
 		end
 		s.data=data
@@ -175,7 +182,7 @@ return function(home,index)
 			if ok and data then Profiles.change(player,nil,true) end
 			return
 		end
-		if not ok or not data then player:Kick("无法取得存档，请稍后重试") return end
+		if not ok or not data then player:Kick("Could not load your save. Please try again later.") return end
 		local stats=Instance.new("Folder")
 		stats.Name="leaderstats"
 		for key,value in {Coins=data.coins,Flights=data.flights} do
@@ -319,7 +326,7 @@ return function(home,index)
 					scalesNow=saved and data.kunScales or nil} or nil})
 			if not saved then
 				task.delay(4,function()
-					if player.Parent then player:Kick("存档连接中断，本趟收益未保存，请重新加入") end
+					if player.Parent then player:Kick("Lost the save connection. This flight was not saved, please rejoin.") end
 				end)
 			end
 		end
@@ -337,7 +344,7 @@ return function(home,index)
 			return
 		end
 		if kind=="work" then
-			if wall-(s.lastWork or 0)<.06 then snapshot(s,"error",nil,"操作过快") return end
+			if wall-(s.lastWork or 0)<.06 then snapshot(s,"error",nil,"TOO FAST") return end
 			s.lastWork=wall
 			transact(player,s,id,i,j,tier)
 			return
@@ -467,7 +474,7 @@ return function(home,index)
 		renew=function(player)
 			if owner==player and state and not leaving then
 				local ok,data=pcall(Profiles.change,player)
-				if (not ok or not data) and player.Parent then player:Kick("存档连接中断，请重新加入") end
+				if (not ok or not data) and player.Parent then player:Kick("Lost the save connection. Please rejoin.") end
 			end
 		end,
 	}

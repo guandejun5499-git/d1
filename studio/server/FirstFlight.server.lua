@@ -45,7 +45,7 @@ for index=0,5 do
 	slots[index]={home=home,index=index}
 end
 local botLevels={1,2,1,4,3,2}
-local botNames={"织女星","天琴","海燕","猎户","天鹅","星尘"}
+local botNames={"Vega","Lyra","Petrel","Orion","Cygnus","Stardust"}
 local function resetBot(slot)
 	local k=slot.index
 	local level=botLevels[k+1]
@@ -75,7 +75,7 @@ local function join(p)
 			return
 		end
 	end
-	p:Kick("六个家园均已有人，请加入其他服务器")
+	p:Kick("All six homes are taken. Please join another server.")
 end
 local function leave(p)
 	local slot=assigned[p]

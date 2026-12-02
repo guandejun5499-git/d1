@@ -91,7 +91,7 @@ function M.request(player, action, arg)
 			testOwned[player][arg] = if testOwned[player][arg] then nil else true
 			changed(player, nil)
 		else
-			changed(player, "商业化阶段开放")
+			changed(player, "COMING SOON")
 		end
 	elseif action == "coins" or action == "robot" then
 		local id, change
@@ -100,16 +100,16 @@ function M.request(player, action, arg)
 			id, change = E.COIN_PACK_PRODUCTS[arg], coinPack(arg)
 		else
 			local data = api.data(player)
-			if not data or not Robots.robux(data, arg) then changed(player, "这个机器人现在不能购买") return end
+			if not data or not Robots.robux(data, arg) then changed(player, "NOT FOR SALE") return end
 			id, change = E.ROBOT_PRODUCTS[arg] or 0, robot(arg, player)
 		end
 		if id ~= 0 then
 			MPS:PromptProductPurchase(player, id)
 		elseif studio then
 			-- testGrant: the same grant path as ProcessReceipt with a made-up receipt
-			if not api.grant(player, "test-" .. Http:GenerateGUID(false), change) then changed(player, "测试购买写盘失败") end
+			if not api.grant(player, "test-" .. Http:GenerateGUID(false), change) then changed(player, "TEST PURCHASE NOT SAVED") end
 		else
-			changed(player, "商业化阶段开放")
+			changed(player, "COMING SOON")
 		end
 	end
 end

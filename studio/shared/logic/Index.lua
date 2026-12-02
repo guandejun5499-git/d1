@@ -10,10 +10,8 @@ local E = require(script.Parent.Economy)
 local Index = {}
 
 Index.TABS = { "rocket", "robot", "planet" }
-Index.TAB_NAMES = { rocket = "火箭", robot = "机器人", planet = "星球" }
 Index.MODELS = { "full", "rich", "craft" }
-Index.MODEL_NAMES = { full = "满圈号", rich = "富豪号", craft = "精工号" }
-Index.MODEL_HINTS = { full = "在这颗星绕满 3 圈", rich = "装黄金或王冠鼻锥飞到这颗星", craft = "装栅格、鳍刃或星翼尾翼飞到这颗星" }
+-- Display names: Text.TAB / Text.MODEL / Text.MODEL_HINT (UI is English, 12-01)
 Index.EVENT = { "kun" }
 Index.LIMITED = { "limited_1", "limited_2", "limited_3" }
 local STORE = { rocket = "rockets", robot = "robots", planet = "planets" }
@@ -105,12 +103,12 @@ end
 function Index.apply(data, op, tab)
 	Index.initialize(data)
 	if op == "claimIndex" then
-		if not STORE[tab] then return "未知栏目" end
+		if not STORE[tab] then return "UNKNOWN TAB" end
 		local claimed = data.index.claimed[tab]
-		if claimed >= Index.reached(data, tab) then return "还没到下一个节点" end
+		if claimed >= Index.reached(data, tab) then return "NOT THERE YET" end
 		data.index.claimed[tab] = claimed + 1
 	else
-		return "未知操作"
+		return "UNKNOWN COMMAND"
 	end
 	data.workshop.revision += 1
 end

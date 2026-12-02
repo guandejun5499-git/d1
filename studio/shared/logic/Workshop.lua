@@ -1,5 +1,6 @@
 local Rules = require(script.Parent.Rules)
 local E = require(script.Parent.Economy)
+local T = require(script.Parent.Text)
 local Workshop = {}
 
 -- Numeric tiers 1–5 (Economy). Bag keys identify both slot and tier.
@@ -91,11 +92,11 @@ end
 
 function Workshop.preview(staged)
 	for _,slot in E.SLOTS do
-		if not staged[slot] then return nil, "还缺"..E.SLOT_NAMES[slot] end
+		if not staged[slot] then return nil, "NEED A "..T.SLOT[slot] end
 	end
 	local p = Rules.performance(staged)
 	if not p.duration then
-		return p, if p.route=="ground" then ("太重 · 推重比 %.2f"):format(p.twr) else ("Δv 不足 %d，无法入轨"):format(E.PLANETS[1].dv)
+		return p, if p.route=="ground" then ("TOO HEAVY · TWR %.2f"):format(p.twr) else ("NEED Δv %d TO REACH ORBIT"):format(E.PLANETS[1].dv)
 	end
 	return p
 end
@@ -151,25 +152,25 @@ end
 function Workshop.apply(data,op,slot,tier,rng,ctx)
 	local w = data.workshop
 	if op=="roll" then
-		if data.flights==0 then return "先完成首飞" end
+		if data.flights==0 then return "FINISH THE FIRST FLIGHT" end
 		roll(w,rng,ctx or Workshop.context(data))
 	elseif op=="buy" then
-		if not E.PRICE[slot] then return "未知部位" end
+		if not E.PRICE[slot] then return "UNKNOWN SLOT" end
 		local offers, sold = w.offers[slot], w.sold[slot]
 		local k = tier
-		if not offers or not whole(k,1,#offers) or sold[k] or offers[k]==1 then return "该部件不可购买" end
+		if not offers or not whole(k,1,#offers) or sold[k] or offers[k]==1 then return "NOT FOR SALE" end
 		local offer = offers[k]
 		local price = E.PRICE[slot][offer]
-		if data.coins<price then return ("还差 %d 金币"):format(price-data.coins) end
+		if data.coins<price then return ("NEED %s MORE COINS"):format(T.n(price-data.coins)) end
 		data.coins -= price
 		sold[k] = true
 		adjust(w,slot,offer,1)
 	elseif op=="stage" then
-		if data.flights==0 then return "首飞使用预装基础件" end
-		if not E.PRICE[slot] or not whole(tier,0,E.TIERS) then return "无效部件" end
+		if data.flights==0 then return "FIRST FLIGHT USES BASIC PARTS" end
+		if not E.PRICE[slot] or not whole(tier,0,E.TIERS) then return "INVALID PART" end
 		local old = w.staged[slot]
-		if old==tier or (not old and tier==0) then return "槽位没有变化" end
-		if tier>1 and (w.bag[slot.."_"..tier] or 0)<1 then return "背包数量不足" end
+		if old==tier or (not old and tier==0) then return "ALREADY IN" end
+		if tier>1 and (w.bag[slot.."_"..tier] or 0)<1 then return "NOT IN YOUR BAG" end
 		adjust(w,slot,old,1)
 		adjust(w,slot,tier,-1)
 		w.staged[slot] = if tier>0 then tier else nil
@@ -185,18 +186,18 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 		if w.guide=="tank" and w.pad.tank>=2 then w.guide="second" end
 	elseif op=="upgrade" then
 		local cost = E.BRACKET[w.level].cost
-		if not cost then return "支架已满级" end
-		if data.flights==0 then return "先完成首飞" end
-		if data.coins<cost then return ("还差 %d 金币"):format(cost-data.coins) end
+		if not cost then return "CATCHER MAXED" end
+		if data.flights==0 then return "FINISH THE FIRST FLIGHT" end
+		if data.coins<cost then return ("NEED %s MORE COINS"):format(T.n(cost-data.coins)) end
 		data.coins -= cost
 		w.level += 1
 		w.hints.bracket = true
 	elseif op=="upgradeLuck" or op=="upgradeRolls" then
 		local luck = op=="upgradeLuck"
 		local cost = if luck then E.LUCK[w.luckLv].cost else E.ROLLS[w.rollsLv].cost
-		if not cost then return if luck then "幸运已满级" else "点位已满级" end
-		if data.flights==0 then return "先完成首飞" end
-		if data.coins<cost then return ("还差 %d 金币"):format(cost-data.coins) end
+		if not cost then return if luck then "LUCK MAXED" else "ROLLS MAXED" end
+		if data.flights==0 then return "FINISH THE FIRST FLIGHT" end
+		if data.coins<cost then return ("NEED %s MORE COINS"):format(T.n(cost-data.coins)) end
 		data.coins -= cost
 		if luck then w.luckLv += 1 else w.rollsLv += 1 end
 		w.hints.rollUp = true
@@ -204,28 +205,28 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 		-- T6: slot = bag key "slot_tier", tier = count
 		local part, t = string.match(if typeof(slot)=="string" then slot else "", "^(%a+)_(%d)$")
 		t = tonumber(t)
-		if not part or not E.PRICE[part] or not whole(t,2,E.TIERS) then return "无效部件" end
+		if not part or not E.PRICE[part] or not whole(t,2,E.TIERS) then return "INVALID PART" end
 		local count = tier
-		if not whole(count,1,999) then return "数量无效" end
-		if count>Workshop.sellable(w,part,t) then return "这件正在使用或数量不足" end
+		if not whole(count,1,999) then return "INVALID COUNT" end
+		if count>Workshop.sellable(w,part,t) then return "IN USE" end
 		adjust(w,part,t,-count)
 		data.coins += count*Workshop.sellPrice(part,t)
 	elseif op=="dismissHint" then
 		-- T13: the one-time arrows after the guide; slot = hint key (Economy.HINTS)
 		local known = false
 		for _,h in E.HINTS do if h.key==slot then known = true end end
-		if not known then return "未知提示" end
-		if w.hints[slot] then return "提示已关闭" end
+		if not known then return "UNKNOWN HINT" end
+		if w.hints[slot] then return "HINT CLOSED" end
 		w.hints[slot] = true
 	elseif op=="sellDuplicates" then
 		local list = Workshop.duplicates(w)
-		if #list==0 then return "没有重复的部件" end
+		if #list==0 then return "NO DUPES" end
 		for _,item in list do
 			adjust(w,item.slot,item.tier,-item.count)
 			data.coins += item.coins
 		end
 	else
-		return "未知操作"
+		return "UNKNOWN COMMAND"
 	end
 	w.revision += 1
 end
@@ -265,7 +266,7 @@ function Workshop.applyTest(data,op,slot,value)
 	local w = data.workshop
 	if op=="testKit" then
 		local kit = Workshop.testKits[slot]
-		if not kit then return "未知测试配装" end
+		if not kit then return "UNKNOWN TEST KIT" end
 		for _,part in E.SLOTS do
 			local old,new = w.staged[part],kit[part]
 			if old~=new then
@@ -280,19 +281,19 @@ function Workshop.applyTest(data,op,slot,value)
 		if reaches(kit,E.PLANET_INDEX.jupiter) then w.jupiter=true end
 		return Workshop.apply(data,"assemble")
 	elseif op=="testLevel" then
-		if not E.BRACKET[value] then return "无效支架等级" end
+		if not E.BRACKET[value] then return "INVALID LEVEL" end
 		w.level = value
 	elseif op=="testLuck" then
-		if not E.LUCK[value] then return "无效幸运等级" end
+		if not E.LUCK[value] then return "INVALID LEVEL" end
 		w.luckLv = value
 	elseif op=="testRolls" then
-		if not E.ROLLS[value] then return "无效点位等级" end
+		if not E.ROLLS[value] then return "INVALID LEVEL" end
 		w.rollsLv = value
 	elseif op=="testCoins" then
-		if not table.find(Workshop.testCoins,value) then return "无效金币数量" end
+		if not table.find(Workshop.testCoins,value) then return "INVALID AMOUNT" end
 		data.coins += value
 	else
-		return "未知测试操作"
+		return "UNKNOWN TEST"
 	end
 	w.revision += 1
 end

@@ -28,7 +28,7 @@ local function update(player,transform,opening)
 		warn("First flight save retry",attempt,result)
 		task.wait(attempt)
 	end
-	error("存档服务不可用")
+	error("save service unavailable")
 end
 function Profiles.open(player)
 	return update(player,function(data)
