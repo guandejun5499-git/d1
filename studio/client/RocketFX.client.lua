@@ -1,7 +1,7 @@
 --!strict
 -- RocketFX · 场景装饰与运行态的客户端动画（StarterPlayer.StarterPlayerScripts）
 -- SpinFX（Model）：绕 WorldPivot 的本地 Y 轴旋转，属性 SpinSpeed（弧度/秒，可为负）。
--- PulseFX（BasePart）：透明度呼吸 / 闪烁，属性 PulseBase / PulseAmp / PulseSpeed。
+-- PulseFX（BasePart）：透明度呼吸 / 闪烁，属性 PulseBase / PulseAmp / PulseSpeed；FXMaxDist 放宽距离，FXHidden 时跳过（PlanetFX）。
 -- RainbowFX（BasePart / HandleAdornment）：颜色沿色相循环，属性 RainbowOffset（0–1）。彩虹尾焰、狂热轨道门用。
 -- BreatheFX（Model）：整体缩放呼吸，属性 BreatheAmp（默认 0.08）。星尘碎片用。
 -- 只改本地显示，不影响服务器；离相机很远的对象跳过，减少每帧开销。
@@ -77,7 +77,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	for model in spins do
 		if model.Parent then
 			local pivot = model:GetPivot()
-			if (pivot.Position - camPos).Magnitude < MAX_DIST then
+			if (pivot.Position - camPos).Magnitude < ((model:GetAttribute("SpinMaxDist") :: number?) or MAX_DIST) then -- 远景（虫洞旋涡）可放宽
 				local speed = (model:GetAttribute("SpinSpeed") :: number?) or 1
 				model:PivotTo(pivot * CFrame.Angles(0, speed * dt, 0))
 			end
@@ -87,6 +87,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local parent = model.Parent
 		if parent and parent:IsA("Model") then
 			local base = parent:GetPivot() * fw.rel
+			local bob = model:GetAttribute("BobAmp") :: number? -- 上下浮（S3 蛋台展示蛋、礼包台礼盒）
+			if bob then base *= CFrame.new(0, bob * math.sin(t * ((model:GetAttribute("BobSpeed") :: number?) or 1.6)), 0) end
 			if (base.Position - camPos).Magnitude < MAX_DIST then
 				fw.angle += ((model:GetAttribute("SpinSpeed") :: number?) or 1) * dt
 				model:PivotTo(base * CFrame.Angles(0, fw.angle, 0))
@@ -111,7 +113,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	for part, phase in pulses do
-		if part.Parent and (part.Position - camPos).Magnitude < MAX_DIST then
+		if part.Parent and not part:GetAttribute("FXHidden") and (part.Position - camPos).Magnitude < ((part:GetAttribute("FXMaxDist") :: number?) or MAX_DIST) then -- 星球特效：远距离也动；PlanetFX 锁定隐藏的层跳过
 			local base = (part:GetAttribute("PulseBase") :: number?) or 0.1
 			local amp = (part:GetAttribute("PulseAmp") :: number?) or 0.4
 			local speed = (part:GetAttribute("PulseSpeed") :: number?) or 3

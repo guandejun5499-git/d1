@@ -471,7 +471,7 @@ M2 的面板和 HUD 新元素按 A-F1 定稿改成 Roblox 常见风格。`UIStyl
 - 星球名：MOON / MARS / JUPITER / SATURN / URANUS / NEPTUNE；判定字 PERFECT / GREAT / OK 不变。
 - 部件、机器人、蛋的具体名字（扳手豆、木卫指挥官…）英文名待定，先显示中文或由逻辑会话按同样风格起名后交用户确认。
 
-### 18.2 [美术] 英文名提案（12-01，待用户确认）
+### 18.2 [美术] 英文名（12-01 用户已确认）
 
 原则：同一类用同一个后缀；一看就知道档位高低（Basic → Warp / Star）；部件用全称（见下）。
 
@@ -501,3 +501,55 @@ M2 的面板和 HUD 新元素按 A-F1 定稿改成 Roblox 常见风格。`UIStyl
 **火箭型号（图鉴）**：满圈号 Orbiter、富豪号 Tycoon、精工号 Precision；前面带星球名，例如 JUPITER TYCOON（木星 · 富豪号）。
 
 **事件与道具**：星鲲 Star Kun（横幅里简称 KUN）、光球 Star Orb、鲲鳞 Kun Scale、幸运药水 Luck Potion、虫洞之门 Wormhole Gate（12-01 由「星系之门」改名）、关卡 2 预告字幕「NEW GALAXY COMING SOON」。
+
+- **12-01 用户确认 18.2 节全部英文名；档位叫法用现行五档**：基础 BASIC / 高级 ADVANCED / 精英 ELITE / 史诗 EPIC / 传说 LEGEND（不用样表里的「初级 / 中级 / 高级」）。
+- **切换英文的时机（12-01 用户定）**：等逻辑会话把界面改英文时两边一起改，避免中英混排。届时分工：
+  - 美术：`PartPad.NAMES` / `SLOT_NAMES` / 档位标签 / 基础件卡片文字，`CatchArms.LEVELS[].name` 和升级牌文字，`AssemblyBay` 卡片，建造脚本里的场景文字（`06_home_roll` 概率牌等，需在 Studio 重跑建造脚本）。验收台不动。
+  - 逻辑：`WorkshopView`、`HarborView`、`FirstFlight.client`、`Workshop.lua` 等拼接的中文提示，按 18.1 对照表。
+
+### 18.3 [美术] 场景文字已换英文（12-01，Studio 未保存）
+
+逻辑会话改完界面后，美术侧按 18.1 / 18.2 同步切换。Studio 和本地逐字节一致（换行统一为 LF 后：PartPad 12,905、CatchArms 17,339、AssemblyBay 8,318、B03 9,166、B05 16,285、B06 5,174、B07 3,796、B12 4,984）。
+
+| 位置 | 中文 → 英文 |
+|---|---|
+| `PartPad.SLOT_NAMES` | 鼻锥 / 燃料舱 / 发动机 / 尾翼 → NOSE / TANK / ENGINE / FINS |
+| `PartPad.NAMES` | 18.2 全称（Basic Nose Cone … Antimatter Fuel Tank … Star Fins） |
+| `PartPad.RARITY[].label` | BASIC / ADVANCED / ELITE / EPIC / LEGEND（去掉中文后缀） |
+| 基础件卡片 | 背包不限量 · 不出售 → FREE · UNLIMITED |
+| `CatchArms.LEVELS[].name` | Basic / Hydraulic / Heavy / Starlight Catcher（L5 / L6 做 M6 时用 Aurora / Halo Catcher） |
+| 升级牌 | CATCHER；LV1 Basic Catcher · CATCH +10；UPGRADE → LV2 …；MAX · PERFECT WINDOW 0.36s；按钮 E · UPGRADE / MAX |
+| `AssemblyBay` 状态屏 / 停靠卡 | LOAD PARTS · n / 4 · FROM YOUR BAG；READY · PRESS E TO BUILD；BUILDING · PLEASE WAIT；空位 EMPTY |
+| B03 木星锁牌 | 🔒 JUPITER · LOCKED / NEED Δv 900 |
+| B05 组装舱控制台 | WORKSHOP / E · OPEN |
+| B06 概率牌 | EVERY PAD ROLLS · ELITE IN 10 / BASIC 55% · ADVANCED 35% · ELITE 10%（第二行运行时由逻辑客户端改写） |
+| B07 家园店招、B12 广场商店 | COMING SOON / PUBLIC SHOP |
+
+- `ServerStorage.WorldBuild` 之前没有 `B07_home_misc`，这次按本地 `07_home_misc.lua` 新建。
+- 场景里已建好的 40 处文字是按对照表直接替换的，**没有重跑整份建造脚本**，免得冲掉别的会话在 Studio 里后加的东西；以后重跑建造脚本，生成的也是英文。验收台（`_PartsReview`、`_P0Review`、`_PaidBrackets`、`_DroneReview`）保持中文不动。
+- `StarterGui._UIPreview` 里还是上个会话留的中文预览（Archivable = false，不随存档保存，Play 时也不会克隆到玩家界面）。
+- `UIStyle.R.card` 的稀有度键名仍是中文（普通 / 稀有 / 史诗 / 传说 / 限定 / 活动）或档位数字 1–5，只作内部键名用，不显示到界面上。
+
+## 19. [美术] S4 六星 / M1 部件按原画重做（12-01 验收通过，Studio 已保存 v164）
+
+**贴图**：`art/textures/*.png`（脚本 `src/make_textures.py`，SVG → 无头 Chrome），ID 见 `art/textures/asset_ids.json`。星球贴图是 2:1 等距柱状图。
+
+**星球贴图球**：SpecialMesh 一设 TextureId 就自动变成 FileMesh，内置 Sphere 贴不了图。用 `MeshId = rbxassetid://14255874510`（Creator Store「Earth UV Sphere MESH」，网格尺寸 200），`Scale = size / 200`，靠 `VertexColor` 压暗 / 着色。
+
+**PlanetFX**（`OrbitShared.PlanetFX`）：
+- 星球模型里特性特效件挂属性 `FXLayer` 1–4，最外层另加 `FXOuter = true`。
+- `setLocked(model, locked)`：锁定只显示最外层并淡 35%，粒子发射率 ×0.65，同时显示锁定件 `ShieldHex`、`LockIcon`、`GlowAnchor.LockGlow`。原值存在属性 `FX_*`。
+- 隐藏的 PulseFX 件打 `FXHidden`，RocketFX 跳过；`FXMaxDist` 放宽脉冲距离（星球用 6000）。
+
+**BillboardGui 尺寸上限**：在屏幕上超过约 400 px 时整个不画（不是透明度问题）。星球的 `LockGlow` 和部件的日冕光轮贴得很近时都会消失，所以部件日冕控制在 7–8 格。
+
+**实线光环**（PartsT45 `ring`）：
+- 透明挂点上两个 Attachment，位置 (±r, 0, 0)，Axis 分别是 ±Z；两条 Beam 互为首尾，`CurveSize0 = CurveSize1 = 4/3·r`，拼成整圆。
+- `FaceCamera = true`，任何角度都是实线；外面再叠一层宽 3–5 倍、透明 0.72 的淡光。
+- `Model:ScaleTo` 会连 Beam 宽度、弯度、Billboard 尺寸、粒子一起缩放，飞行和组装舱的缩放不用另外处理。
+
+**MeshPart 贴图 alpha**：`Transparency = 0` 时贴图透明处画成黑色，设 0.02 才按 alpha 透出底下的零件（流星鼻锥斜纹套锥）。
+
+**BuildLib.holo**：Beam / Trail 染成全息色（透明 0.75），Decal / Texture 染色（0.75），BillboardGui / 粒子关闭，MeshPart 去掉 TextureID。
+
+**第 4–5 档燃料舱不挂家园色带**（原画没有）；舷窗 / 竖窗朝部件本地 +Z，和 1–3 档一致。`_M1Review` 是从背面看过去的。

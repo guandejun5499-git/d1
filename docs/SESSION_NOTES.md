@@ -550,3 +550,47 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - 用户定：「星系之门」改为 **虫洞之门 Wormhole Gate**。美术侧已改：`a_b5_gate.py`（标题、注释；加了 `MODE = "O"` 重出无特效原版）、原画文件改名并重出 4 张（`A-B5_虫洞之门.png` 原版、`_A版`、`_B版`、`_定稿.png`，标题带 Wormhole Gate）、美术清单（A-B5 / S4 / M9 行）、`HANDOFF_STUDIO.md` 18.2 节。以上各条旧记录里的「星系之门」保持原样（只追加规则）。
 - 预告字幕「新的星系即将开放 / NEW GALAXY COMING SOON」说的是关卡 2 的新星系，不是门的名字，没改。
 - **需要逻辑会话同步**（文件归逻辑）：`D1_Milestone2_设计方案.md`（第 30、50、63、77、262 行）、`火箭发射游戏设计方案.md`（第 352 行）里的「星系之门」。
+
+## [美术] 12-01 · 英文名确认
+
+- 用户确认 `HANDOFF_STUDIO.md` 18.2 节的英文名；档位叫法用现行五档（BASIC / ADVANCED / ELITE / EPIC / LEGEND）。
+- 用户定：美术侧代码里的名字和场景文字**等逻辑会话界面改英文时一起改**（分工写在 HANDOFF_STUDIO 18.2 末尾）。在那之前代码保持中文。
+
+## [美术] 12-01 · 场景文字换英文
+
+- 用户换账号后，美术工作由原美术会话继续（12-01 用户确认）。逻辑会话（D1-Coding）完成界面英文后，美术侧同步切换，明细见 HANDOFF_STUDIO 18.3。
+  - 模块：PartPad、CatchArms、AssemblyBay。
+  - 建造脚本：B03、B05、B06、B07、B12。B07 在 WorldBuild 里是新建的。
+  - 场景里 40 处已建好的文字按对照表直接替换，验收台不动。
+- Studio 和本地逐字节一致；Studio 未保存；git 未提交。用完 Studio 已通知逻辑会话跑首飞确认。
+- 交接核对时发现 BuildLib 不一致：Studio 里是早先压缩过的版本（去注释、加分号、部分变量改名，23,052 字节），本地 30,060 字节，第 4–5 档改动两边都有。下次动 BuildLib 时用本地版整份覆盖 Studio。
+- 逻辑会话首飞复测（12-01）：界面、家园和 Workspace 中文 0 处，控制台无报错；Studio 仍未保存。
+
+## [美术] 12-01 · S1 白模暂停点（用量 94%，D1-Loop1 通知暂停）
+
+- 本地已改好 `studio/shared/PartPad.lua`（按排建台、紧凑卡、`setRows`，换行归一后 18,437 字节）和 `studio/world/06_home_roll.lua`（4 × 4 台、地面 37 × 28，5,852 字节），**还没同步进 Studio**。Studio 里这两个文件仍是旧版（12,905 / 5,174），场景没动。
+- 接口已发给 D1-Coding。继续时：等 Studio 空闲，同步 PartPad 和 B06_home_roll，重跑 B06，截图（默认玩家视角 + 俯视）发给 D1-Loop1 验收白模。
+- **S1 白模已进 Studio（12-01）**：PartPad（18,437）、B06（5,852）已同步并重跑 B06，与本地逐字节一致。截图在 `art/review/S1_白模_默认视角.jpg`、`S1_白模_俯视.jpg`，已送 D1-Loop1 验收。Studio 已恢复默认（只升起第 1 排），未保存。
+- **PartPad st.need（12-01，D1-Coding 要的 U2 世界价格卡）**：价格变红，卡片下方挂「NEED 18,600 · GET COINS」条（单独的 BillboardGui「NeedTag」，挂在同一锚点上往下偏移；完整卡和紧凑卡都有，基础件不挂）。本地已改（20,309 字节），**还没同步进 Studio**，等 Studio 空闲。
+- **图标 7 个（12-01，D1-Loop1 要的）**：`ui_kit.py` 新增 nose / tank / engine / fins / egg_moon / egg_jupiter / egg_neptune，已导出到 `art/ui/icons/`，对照图 `art/review/icons_1201.png`。**上传到 Roblox 等用户本人确认**（用他的账号对外发布），确认后写进 `UIStyle.R.ICONS` 和 `asset_ids.json`，ID 发给逻辑会话。
+- **S1 成品暂停点（12-01，用量暂停）**：本地已写完 PartPad（29,674 字节：升级台、豪华台、暗门、F3、卡片放大、价格读 Economy）、新建 `studio/shared/OddsBoard.lua`（6,088）、06_home_roll（5,709）。**都还没同步进 Studio**（Studio 里 PartPad 仍是 20,309 的 need 版，B06 是 5,852 白模版）。补丁已生成：scratchpad `s1f_a.lua`（PartPad）、`s1f_b.lua`（B06 + 新建 OddsBoard），生成脚本 `s1f_gen.py`。继续时：等 D1-Coding 回复 Studio 可用 → 执行两段补丁 → 重跑 B06 → 截默认视角、俯视、F3 中途（`PartPad.riseFrame(area, 2, 0.5)`）三张图给 D1-Loop1。接口变化（setRows 第三参数 animate、OddsBoard.set）已发 D1-Coding。
+- **S1 成品已进 Studio（12-01）**：PartPad 29,831 / OddsBoard 6,088（新建）/ B06 5,709，与本地逐字节一致，B06 已重跑；升级台、豪华台（金色光点粒子，邻居不放）、暗门、F3（setRows 第三参数 + riseFrame）、卡片放大 1.15 / 1.3、价格读 Economy + fmt、U3 五档概率牌（OddsBoard.build / set，移到 8.6, 11.7）。价格卡在台子完全升起前隐藏。截图 `art/review/S1_成品_*.jpg` 已送 D1-Loop1。Studio 已恢复默认，未保存。蒸汽粒子在 Edit 里不喷，Play 里才看得到。
+- **S1 小改 + S2 白模（12-01）**：PartPad 31,189（后排卡底 8.8 / 11.3 / 14.8，紧凑卡实心金币，豪华台光幕高度减半、透明 0.8）；新建 `studio/shared/RollBoard.lua`（5,678，S2 全息牌，(-5.4, 11.7) 后仰斜面板，接口 RollBoard.set）；B06 5,907 已重跑。均与本地逐字节一致。「R15 · 5 studs」属于 `_PartsReview.ScaleRef`，保留。截图 `art/review/S2_白模_默认视角.jpg` 已送 D1-Loop1。画面上的粗橙光柱是 Loop 1 的精英件金色光柱（48 格高），不是豪华台光幕，已请 Loop1 定是否缩短。
+- **S2 成品 + 精英光柱两段式（12-01）**：RollBoard 9,397（三叶草 / 骰子图标、幸运 5 点 / 台数 4 点（第 4 点 Robux 绿圈）、16 条扫描线、青边 PulseFX 呼吸；第二行改「PADS 2 → 3」；买不起 = 深底红价 + 下方「NEED x · GET COINS」；满级灰 MAX；Robux 白胶囊「R$ …」）。PartPad 32,334（LF）：精英光柱新揭晓且在运行时高 48 全亮 6 秒，0.6 s 收成高 14、透明 0.7、宽 0.7 的常驻标记；刷新重画（State 已是 Tier3）和 Edit 里直接是标记。Studio 已同步、B06 已重跑并复原演示态。截图 `art/review/S2_成品_默认视角.jpg`、`S2_成品_升级牌特写.jpg` 已送 D1-Loop1。下一步 S3 家园三店白模。
+- **暂停（12-01，D1-Loop1：额度到线）**：停在安全点。S2 成品已交付等验收；Studio 已复位相机、已告知逻辑会话「用完」，未保存；git 未提交。S2 成品 Loop1 已验收通过。恢复（Loop1 发「继续」，约 16:47）后：先把升级牌「NEED x · GET COINS」里的 GET COINS 改成和世界价格牌一样的绿色小胶囊（RollBoard），再做 S3 家园三店白模。
+- **继续：GET COINS 胶囊 + S3 三店白模（12-01）**：RollBoard 9,902（买不起条改成左「NEED x」+ 右绿色「GET COINS」小胶囊，和世界价格牌 NeedTag 同款）。`world/07_home_misc.lua` 店位段整段换成 S3 白模（9,209）：Shop_1 机器人蛋台（z −15.6，双层圆台 + 青光圈 + 悬浮木星蛋 + 光柱 + 右侧全息机器人 + 紫拱门「ROBOT EGGS」）、Shop_2 Robux 礼包台（z 0，金礼盒 + 白丝带蝴蝶结 + 头顶「R$ GIFT · 4 PASSES」）、Shop_3 回收站（z 15.6，白桶 + 绿腰带 + 绿光投料口 + 回收标志 + 头顶「RECYCLE · SELL」）。每店 Base 挂 Attachment `ShopPrompt`（正面中间、离地 2）+ 属性 ShopKind = eggs / gift / sell；提示牌挂在 Base 的 `HintAnchor` 上（StudsOffsetWorldSpace 在旋转圆柱上会偏，别用）。邻居 LITE 去全息、光柱、标志细件、提示牌和招牌字。Studio 已同步（逐字节）、B07 已重跑；截图 `art/review/S3_白模_默认视角.jpg`、`S3_白模_俯视.jpg` 已送 D1-Loop1。成品待做：拱门做圆弧、蛋旋转上下浮 + 全息扫描线、礼包星芒和轻弹跳、F8 回收口。
+- **S3 成品（12-01）**：Loop1 白模验收通过并带 3 点（放大 1.6 倍、大招牌、三箭头回收标）。`07_home_misc.lua` 14,705：店铺按 1 倍搭好后整店 `ScaleTo(1.6)`（底板 12.2），中心挪到 (−30, −18 / 0 / 18)；头顶大招牌 BillboardGui `ShopSign`（13 × 2.8 / 4.2 格，同部件台大卡风格：彩色渐变底 + 浅描边 + 白粗字，Card.Title / Card.Sub.Price），蛋台「ROBOT EGGS」+ 金币 200（读 Economy.EGGS[1].price）、礼包台「R$ GIFT / 4 PASSES」、回收站「SELL PARTS」；蛋台改圆弧拱门（10 段）、展示蛋默认月球蛋（子 Model `EggSpin`，属性 EggKey）、全息机器人加三条扫描线；礼盒子 Model `Gift` 轻弹跳 + 彩虹丝带（RainbowFX）+ 星芒；回收桶正面三箭头循环标（零件拼，R.ICONS 没有回收图标）、投料口星点、F8 挂点 `SellMouth`；ShopPrompt 改到离地 2.5、正面 6.6。`client/RocketFX.client.lua` 6,223：SpinFollowParent 的子 Model 支持 `BobAmp` / `BobSpeed` 上下浮。Studio 已同步（逐字节）、B07 已重跑；截图 `art/review/S3_成品_默认视角.jpg`、`S3_成品_俯视.jpg` 已送 D1-Loop1。逻辑会话随后把店铺 E 交互改成按 ShopKind 找 ShopPrompt（旧代码写死 Shop_1 = 回收站并等 Body / Shutter，重建后会卡住，已修）；**以后改店铺只要保留 Model 属性 ShopKind 和 Base 上的 ShopPrompt 挂点**。下一步 S4 六星布局 + 虫洞门位置。
+- **S3 小改 + S4 白模（12-01）**：S3 成品 Loop1 通过；展示蛋改实色月球蛋（光柱压到蛋底，B07 14,757）。S4：`Orbits.lua` 4,917——四颗新星按家园 (0, 5, 122) 仰望的方位角 / 仰角 / 距离重排：火星 (−178, 408, −56)、土星 (546, 906, −194)、天王星 (−83, 1321, −350)、海王星 (310, 1669, −321)，新增 `O.wormhole` (−998, 1948, −145) r 90（仰角越高方位差越被压扁，外圈往左右拉开；相邻视角间隔 ≥ 14°、轨道不相交）。`03_planets.lua` 15,429（Studio 15,428，差末尾换行）在木星门之后追加四星 + 虫洞白模：锁定态（压暗、ForceField 护盾、灰紫轨道虚线、锁定门、下方标签），火星峡谷 + 极冠、土星三层宽环（按家园视线张开约 20°）、天王星竖细环、海王星暗斑 + 高云；虫洞 = 紫外环 + 青内环 + 深色旋涡面。新标签尺寸 = 按格数 + 固定像素（越远越小）。Studio 里**只单独跑了新段**（没重跑整份 B03，月球 / 木星未重建）。截图 `art/review/S4_白模_六星全景.jpg`、`S4_白模_家园仰望.jpg` 已送 D1-Loop1。
+- **S4 成品（12-01）**：Loop1 白模布局通过，带 4 点。`Orbits.lua` 5,069：天王星 r 63·S / orbit 129·S、海王星 r 67·S / orbit 115·S（×1.4，家园视角天王星直径约 6.7°，月球 13°）。`03_planets.lua` 18,102（Studio 一致；之前 Studio 少的 1 字节是 Luau 长括号吞掉了开头换行，已补齐）：S4 段换成品——锁定标签统一 `lockLabel`（放在从家园看的屏幕下方、尺寸按格数 + 固定像素、Δv 读 `logic.Economy`），木星旧标签代码删掉改由该段重建（JupiterReveal 仍按 LabelAnchor 里第一个 BillboardGui 找标签）；四颗新星加淡紫外发光 BillboardGui `LockGlow`（**解锁演出要关掉**）；火星峡谷 + 极冠 + 陨坑，土星米黄条带 + 外环 / 卡西尼缝 / 中环 / 内环，天王星淡条带 + 竖细环，海王星条带 + 暗斑 + 高云；虫洞成品 = 粉紫亮边外环 + 由外亮到中心近黑的底盘 + 4 条紫粉渐变螺旋臂（子 Model `Vortex`，SpinFX 慢转，`SpinMaxDist` 6000）+ 粉色外发光 + 「LEVEL 2 · COMING SOON」。`client/RocketFX.client.lua` 6,312：SpinFX 支持 `SpinMaxDist`。Studio 只单独跑了 S4 段（月球 / 木星本体没重建）。截图 `art/review/S4_成品_家园仰望.jpg`、`S4_成品_六星全景.jpg` 已送 D1-Loop1。下一步 S5 天空与氛围。
+- **S4 小改 + S5 方案（12-01）**：S4 成品 Loop1 通过；虫洞放大 1.5（`O.wormhole.r` 135，外环粗细和螺旋臂宽度按 r 缩放；Orbits 5,130、03 18,135，Studio 一致）。S5 方案**只在 Studio 里试、没写进 01_atmosphere**（原值存在 Lighting 属性 `_S5Orig`：天空盒朝向 0,0,0、Bloom 0.7 / 28 / 1.6、ColorCorrection 0.02 / 0.08 / 0.12）：天空盒 `SkyboxOrientation` (0, 140, 0)（亮银河带从星球群背后移到地平线左侧）、Bloom 0.6 / 32 / 1.35、对比度 0.12。试过给星球 Body 加 Highlight 描边，条带和陨坑也被描线、太乱，已删掉（远处轮廓靠 S4 的 LockGlow）。截图 `art/review/S5_方案_家园默认视角.jpg`、`S5_方案_仰望.jpg` 已送 D1-Loop1。
+- **S5 成品 + 场景收尾 + M1 部件（12-01）**：S5 方案 Loop1 通过，参数写进 `world/01_atmosphere.lua`（2,697）；Studio 的 WorldBuild 原来没有 B01，已新建 `B01_atmosphere`（逐字节一致，没重跑）。**S1–S5 场景全部验收通过**。M1：新建 `shared/PartsT45.lua`（15,622 LF）= 第 4–5 档 8 件精模（流星 / 王冠鼻锥、冷凝 / 反物质燃料舱、离子 / 曲率发动机、鳍刃 / 星翼尾翼，按 A-D4 定稿）；`BuildLib.lua` 末尾加档位分派（tier ≥ 4 转 PartsT45，签名不变，B.rocket 也生效）——Studio 的 BuildLib 是压缩版，按「最后一个 return B 前」插入同一段，压缩版和本地仍不逐字节一致（待下次整份覆盖）。新验收台 `world/14_m1_review.lua` → `_M1Review`（家园背后 z≈232：史诗 / 传说两排 + 全史诗 / 全传说整箭 + R15），Studio `B14_m1_review` 一致。截图 `art/review/M1_第4-5档部件_验收台.jpg`、`M1_全史诗_全传说整箭.jpg`（M 系列留给用户回来验收）。F4 史诗 / 传说揭晓光柱未做，下一步。
+- **暂停（12-01，D1-Loop1：额度到线）**：停在安全点。S5 已写进 01 并核对字节（2,697），相机已复位，已告知逻辑会话「用完」；暂停消息到达前 M1 部件精模已经做完（见上条）。恢复后：F4 史诗 / 传说揭晓光柱（RollReveal）→ M2 机器人 16 款 → M5 新星球。Studio 未保存，git 未提交。
+
+## [美术] 12-01 · S4 六星与 M1 部件按原画重做（用户验收提出）
+
+- 用户验收别的账号做的 S1–S5 / M1 后要求：M1 按 A-D4 定稿、S4 按 A-B4 最大程度还原（模型、特效、贴图、纹理）。方案用户确认（「按方案做」），19 张贴图上传用户确认（「确认上传」），ID 在 `art/textures/asset_ids.json`，生成脚本 `art/textures/src/make_textures.py`。
+- **S4**：四颗新星 + 木星改成贴图球（FileMesh 球 `rbxassetid://14255874510`，SpecialMesh 设了 TextureId 就自动变 FileMesh，内置 Sphere 贴不了图），土星 / 天王星环换贴花薄板；锁定态 = 六边形纹护盾 + 锁图标 + 标签；每颗星 4 层特性特效（属性 FXLayer 1–4，最外层 FXOuter），新模块 `shared/PlanetFX.lua`（2,750）的 `setLocked` 统一切锁定 / 解锁（锁定只留最外层、淡 35%），JupiterReveal 解锁时调用。火星大气、天王星寒雾、海王星蓝光脉冲用和月球 Halo 一样的高透明霓虹球（试过 BillboardGui 柔光：屏幕上超过约 400 px 引擎不画，远处又太淡，弃用）。木星极光改细、单色。`03_planets.lua` 30,503、`RocketFX` 6,529、`PlanetFX` 2,750、`JupiterReveal` 12,458，Studio 逐字节一致；B03 已重跑（锁定态）。截图 `art/review/S4_重做_*.jpg`。
+- **M1**：`shared/PartsT45.lua` 重写（24,151）：能量环全部换成两段弯曲 Beam 拼的实线圆（FaceCamera，外叠一层淡光，环上一颗亮点 SpinFX 慢转）；流星鼻锥套一层贴 `fx_epic_stripe` 的锥（MeshPart Transparency 0.02 时贴图 alpha 才生效，0 时透明处是黑色）、彗尾弧 + 星芒；冷凝燃料舱上下霜白冷凝带、胶囊竖窗 + 气泡，去掉家园色带；离子发动机散热窗、外扩裙、蜂窝喷口贴花、两层 Beam 离子束；鳍刃加腹鳍和根部能量环、刃口呼吸；王冠 / 反物质 / 曲率背后日冕（BillboardGui `fx_corona`，StudsOffset 往后推）、星芒；反物质陀螺环改在舱间空当；曲率加金核尾焰 + 七色分光扇；星翼换 `fx_hexwing` 双面贴花板 + 翼面呼吸。`BuildLib.holo` 补了 Beam / Decal 染色、Billboard / 粒子关闭、MeshPart 去贴图（本地和 Studio 压缩版各改同一处，BuildLib 两边仍不逐字节一致，老问题）。`_M1Review` 已重跑。截图 `art/review/M1_重做_*.jpg`。
+- Studio 未保存；git 未提交。
+- **12-01 用户验收通过**（S4 重做 + M1 重做）。
+- Studio 已保存（Team Create 版本 164）。

@@ -207,8 +207,8 @@ local function build(K, LITE)
 	B.box(V(2.2, 3.0, 1.4), CS * CFrame.new(0, 1.5, 0), { Name = "Pedestal", Color = C.graphite }, con)
 	local panel = B.box(V(2.4, 1.5, 0.25), CS * CFrame.new(0, 3.35, -0.3) * CFrame.Angles(math.rad(35), 0, 0), { Name = "Panel", Color = C.orange }, con)
 	B.surfaceText(panel, Enum.NormalId.Front, {
-		{ text = "组装舱", h = 0.5 },
-		{ text = "E · 打开", h = 0.35, color = B.hex("FFF1E0"), font = Enum.Font.GothamBold },
+		{ text = "WORKSHOP", h = 0.5 },
+		{ text = "E · OPEN", h = 0.35, color = B.hex("FFF1E0"), font = Enum.Font.GothamBold },
 	}, { pps = 50 })
 
 	------------------------------------------------------------------ 运输带

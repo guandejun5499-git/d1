@@ -299,6 +299,50 @@ def _icon_layers(name):
                 + _det(_rrect(20, 34, 60, 32, 14), "#1E2A6E", 4)
                 + _det(_circ(37, 50, 7), "#56E0FF", 0) + _det(_circ(63, 50, 7), "#56E0FF", 0)
                 + _det(_rrect(2, 42, 10, 22, 4), "#FF9E52", 4) + _det(_rrect(88, 42, 10, 22, 4), "#FF9E52", 4))
+    # ---- 12-01 补：四个部位（取代 rocket / gear / star 凑数）
+    if name == "nose":  # 鼻锥：白色尖锥 + 蓝色斜纹 + 舷窗 + 石墨接口环
+        d = "M50,6 Q82,38 82,74 L18,74 Q18,38 50,6 Z"
+        cid = uid("vc")
+        return (_body(d, "#FFFFFF", "#C3C9DC", hl=(40, 30, 5, 12, 20))
+                + f'<clipPath id="{cid}"><path d="{d}"/></clipPath><g clip-path="url(#{cid})">'
+                + f'<path d="M10,58 L90,40 L90,50 L10,68 Z" fill="#2F8CFF"/></g>'
+                + _det(_circ(50, 40, 9), "#4FD8FF", 4) + _body(_rrect(12, 72, 76, 16, 5), "#4A5070", "#2E3247", sw=6, dep=3))
+    if name == "tank":  # 燃料舱：白色圆柱 + 石墨端盖 + 绿 / 蓝色带
+        return (_body(_rrect(22, 12, 56, 76, 10), "#FFFFFF", "#C3C9DC", hl=(34, 30, 5, 14, 0))
+                + _det(_rrect(18, 6, 64, 12, 5), "#4A5070", 4) + _det(_rrect(18, 82, 64, 12, 5), "#4A5070", 4)
+                + _det(_rrect(22, 32, 56, 9, 2), "#3BD85C", 3.5) + _det(_rrect(22, 58, 56, 9, 2), "#2F8CFF", 3.5))
+    if name == "engine":  # 发动机：白色机匣 + 石墨喷管 + 橙色尾焰
+        return (_det("M24,54 Q50,104 76,54 Z", "#FF9A2E", 4) + _det("M36,54 Q50,86 64,54 Z", "#FFE45C", 0)
+                + _body(_poly([(34, 30), (66, 30), (80, 56), (20, 56)]), "#5A6180", "#2E3247", sw=6, dep=4)
+                + _body(_rrect(18, 2, 64, 32, 8), "#FFFFFF", "#C3C9DC", hl=(32, 10, 8, 4, 0))
+                + _det(_rrect(18, 14, 64, 8, 2), "#2F8CFF", 3.5))
+    if name == "fins":  # 尾翼：石墨机身段 + 两片后掠翼（蓝）+ 中间腹鳍
+        return (_body(_poly([(38, 20), (10, 74), (10, 88), (38, 70)]), "#43A8FF", "#1F6FD6", sw=6, dep=4, hl=(22, 62, 4, 10, 30))
+                + _body(_poly([(62, 20), (90, 74), (90, 88), (62, 70)]), "#43A8FF", "#1F6FD6", sw=6, dep=4)
+                + _body(_rrect(36, 6, 28, 76, 8), "#5A6180", "#2E3247", sw=6, dep=4, hl=(44, 18, 3, 8, 0))
+                + _det(_rrect(46, 60, 8, 32, 3), "#FF4D5E", 3.5))
+    # ---- 12-01 补：三颗蛋（M3 / A-E3 造型）
+    if name in ("egg_moon", "egg_jupiter", "egg_neptune"):
+        d = "M50,6 C80,6 86,52 86,62 C86,84 70,92 50,92 C30,92 14,84 14,62 C14,52 20,6 50,6 Z"
+        base, dark = {"egg_moon": ("#EEF1F8", "#B9C0D2"), "egg_jupiter": ("#E8C9A0", "#B4825A"), "egg_neptune": ("#3E6FE6", "#1E3FA8")}[name]
+        cid = uid("vc")
+        inner = []
+        if name == "egg_moon":  # 环形坑纹
+            for x, y, r in ((36, 40, 9), (62, 30, 6), (60, 60, 11), (34, 70, 6), (72, 76, 5)):
+                inner.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#C5CADA" stroke="#9AA3B5" stroke-width="2.5"/>'
+                             f'<circle cx="{x+1.5}" cy="{y+1.5}" r="{r*0.6:.1f}" fill="#A7AEC3"/>')
+        elif name == "egg_jupiter":  # 条带 + 红斑
+            for y, h, col in ((24, 8, "#9A6A48"), (38, 10, "#F6E6C8"), (52, 9, "#B4703F"), (66, 10, "#F1DFC0"), (80, 8, "#8A6248")):
+                inner.append(f'<rect x="0" y="{y}" width="100" height="{h}" fill="{col}"/>')
+            inner.append(f'<ellipse cx="62" cy="58" rx="11" ry="6" fill="#C4493A" stroke="{OUT}" stroke-width="2.5"/>')
+        else:  # 深蓝冰晶 + 暗斑
+            for x, y, r in ((34, 34, 8), (64, 46, 10), (40, 70, 7), (70, 74, 6)):
+                inner.append(f'<path d="M{x},{y-r*1.5} L{x+r*0.6},{y} L{x},{y+r*1.5} L{x-r*0.6},{y} Z" fill="#BFE9FF" stroke="#FFFFFF" stroke-width="2"/>')
+            inner.append(f'<ellipse cx="52" cy="60" rx="10" ry="5" fill="#16246A"/>')
+        return (_body(d, base, dark, hl=(32, 26, 7, 12, -20)).replace("</g>", "", 0)
+                + f'<clipPath id="{cid}"><path d="{d}"/></clipPath><g clip-path="url(#{cid})">' + "".join(inner)
+                + f'<ellipse cx="32" cy="26" rx="7" ry="12" fill="#FFFFFF" opacity="0.4" transform="rotate(-20 32 26)"/></g>'
+                + f'<path d="{d}" fill="none" stroke="{OUT}" stroke-width="5"/>')
     raise KeyError(name)
 
 

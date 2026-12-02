@@ -42,20 +42,21 @@ local sky = skySrc and skySrc:Clone() or Instance.new("Sky")
 sky.Name = "SpaceSky"
 sky.CelestialBodiesShown = false -- 月球、木星用场景里的实体
 sky.StarCount = 3000
+sky.SkyboxOrientation = Vector3.new(0, 140, 0) -- S5（12-01）：亮银河带从星球群背后转到地平线左侧，远处星球轮廓更清楚
 sky.Parent = Lighting
 
 -- 不加 Atmosphere：白天时段的大气会把星云天空盒冲成一片灰雾。
 
 -- 后处理（美术方向 A2 指定参数）
 local bloom = Instance.new("BloomEffect")
-bloom.Intensity = 0.7
-bloom.Size = 28
-bloom.Threshold = 1.6
+bloom.Intensity = 0.6 -- S5：0.7 / 28 / 1.6 → 0.6 / 32 / 1.35，霓虹边和护盾辉光略柔略广
+bloom.Size = 32
+bloom.Threshold = 1.35
 bloom.Parent = Lighting
 
 local cc = Instance.new("ColorCorrectionEffect")
 cc.Saturation = 0.12
-cc.Contrast = 0.08
+cc.Contrast = 0.12 -- S5：0.08 → 0.12
 cc.Brightness = 0.02
 cc.TintColor = hex("F4F0FF")
 cc.Parent = Lighting

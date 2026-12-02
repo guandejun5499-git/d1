@@ -9,10 +9,13 @@ OUTDIR = pathlib.Path(__file__).resolve().parents[2] / "ui" / "icons"
 S = 512
 
 
-def main():
+NEW_1201 = ["nose", "tank", "engine", "fins", "egg_moon", "egg_jupiter", "egg_neptune"]  # 12-01 补：部位 4 + 蛋 3
+
+
+def main(names=None):
     OUTDIR.mkdir(parents=True, exist_ok=True)
     tmp = pathlib.Path(__file__).parent / "_icon.html"
-    for n in NAMES:
+    for n in names or (NAMES + NEW_1201):
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{S}" height="{S}" viewBox="0 0 {S} {S}"><defs>{defs_ui()}</defs>'
                f'{vicon(n, S/2, S/2 - 8, S * 0.9)}</svg>')
         tmp.write_text(f'<!doctype html><html><head><meta charset="utf-8"><style>html,body{{margin:0;background:transparent}}svg{{display:block}}</style></head><body>{svg}</body></html>', encoding="utf-8")

@@ -18,10 +18,10 @@ local CS = game:GetService("CollectionService")
 local A = {}
 
 A.LEVELS = {
-	{ name = "基础支架", bonus = 10, win = 0.16, cost = 50, color = hex("9AA3B5"), h = 6.5, foot = 0.5 },
-	{ name = "液压支架", bonus = 25, win = 0.22, cost = 140, color = hex("3EA0FF"), h = 8, foot = 0.6 },
-	{ name = "重型支架", bonus = 55, win = 0.28, cost = 320, color = hex("FF8A2E"), h = 10, foot = 0.8 },
-	{ name = "星辉支架", bonus = 110, win = 0.36, cost = nil, color = hex("FFD43D"), h = 12, foot = 0.7 },
+	{ name = "Basic Catcher", bonus = 10, win = 0.16, cost = 50, color = hex("9AA3B5"), h = 6.5, foot = 0.5 },
+	{ name = "Hydraulic Catcher", bonus = 25, win = 0.22, cost = 140, color = hex("3EA0FF"), h = 8, foot = 0.6 },
+	{ name = "Heavy Catcher", bonus = 55, win = 0.28, cost = 320, color = hex("FF8A2E"), h = 10, foot = 0.8 },
+	{ name = "Starlight Catcher", bonus = 110, win = 0.36, cost = nil, color = hex("FFD43D"), h = 12, foot = 0.7 },
 }
 A.ARM_X = 6.2
 A.DECK_Y = 1.5 -- 发射台台面高度
@@ -274,15 +274,15 @@ end
 function A.boardLines(level)
 	local lvl = A.LEVELS[level]
 	local lines = {
-		{ text = "回收支架", h = 0.3 },
-		{ text = ("Lv%d %s · 回收 +%d"):format(level, lvl.name, lvl.bonus), h = 0.22, color = hex("C9D1E0"), font = Enum.Font.GothamBold },
+		{ text = "CATCHER", h = 0.3 },
+		{ text = ("LV%d %s · CATCH +%d"):format(level, lvl.name, lvl.bonus), h = 0.22, color = hex("C9D1E0"), font = Enum.Font.GothamBold },
 	}
 	local nxt = A.LEVELS[level + 1]
 	if nxt then
-		table.insert(lines, { text = ("升级 → Lv%d %s"):format(level + 1, nxt.name), h = 0.22, color = hex("8FC6FF"), font = Enum.Font.GothamBold })
+		table.insert(lines, { text = ("UPGRADE → LV%d %s"):format(level + 1, nxt.name), h = 0.22, color = hex("8FC6FF"), font = Enum.Font.GothamBold })
 		table.insert(lines, { text = "◎ " .. lvl.cost, h = 0.24, color = C.yellow })
 	else
-		table.insert(lines, { text = ("已满级 · 完美窗口 %.2f s"):format(lvl.win), h = 0.22, color = hex("FFE08A"), font = Enum.Font.GothamBold })
+		table.insert(lines, { text = ("MAX · PERFECT WINDOW %.2fs"):format(lvl.win), h = 0.22, color = hex("FFE08A"), font = Enum.Font.GothamBold })
 		table.insert(lines, { text = "★ MAX", h = 0.24, color = C.yellow })
 	end
 	return lines
@@ -307,7 +307,7 @@ function A.updateBoard(board, level)
 		end
 		local maxed = A.LEVELS[level + 1] == nil
 		btn.Color = maxed and C.graphite2 or C.orange
-		B.surfaceText(btn, Enum.NormalId.Front, { { text = maxed and "已满级" or "E · 升级" } }, { pps = 50 })
+		B.surfaceText(btn, Enum.NormalId.Front, { { text = maxed and "MAX" or "E · UPGRADE" } }, { pps = 50 })
 	end
 	board:SetAttribute("Level", level)
 end

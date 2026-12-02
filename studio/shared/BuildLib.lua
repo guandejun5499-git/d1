@@ -646,9 +646,29 @@ function B.holo(inst, color)
 			d.Color = color
 			d.CastShadow = false
 			B.deco(d)
+			if d:IsA("MeshPart") then d.TextureID = "" end
+		elseif d:IsA("Beam") or d:IsA("Trail") then -- 第 4–5 档的能量环 / 离子束（12-01）
+			d.Color = ColorSequence.new(color)
+			d.Transparency = NumberSequence.new(0.75)
+		elseif d:IsA("Decal") or d:IsA("Texture") then
+			d.Color3 = color
+			d.Transparency = 0.75
+		elseif d:IsA("BillboardGui") or d:IsA("ParticleEmitter") then
+			d.Enabled = false
 		end
 	end
 	return inst
+end
+
+-- M1（12-01）：第 4–5 档部件在 PartsT45 里（史诗 / 传说），按档位分派；签名不变，B.rocket 也走这里
+do
+	local base = { nose = B.nose, tank = B.tank, engine = B.engine, fins = B.fins }
+	for k, f in pairs(base) do
+		B[k] = function(tier, ...)
+			if tier and tier >= 4 then return require(script.Parent.PartsT45)[k](B, tier, ...) end
+			return f(tier, ...)
+		end
+	end
 end
 
 return B

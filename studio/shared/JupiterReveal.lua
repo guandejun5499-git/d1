@@ -17,6 +17,7 @@ local B = require(script.Parent.BuildLib)
 local O = require(script.Parent.Orbits)
 local G = require(script.Parent.OrbitGate)
 local FX = require(script.Parent.ShowFX)
+local PFX = require(script.Parent.PlanetFX) -- 12-01：六边形护盾 / 锁 / 四层特性特效的锁定开关
 local Players = game:GetService("Players")
 
 local V = Vector3.new
@@ -120,7 +121,12 @@ end
 
 -- u：0 锁定 → 1 解锁（颜色、行星环、虚线）；护盾 / 牌 / 门在 J.setUnlocked 里按 u ≥ 1 切换
 local function applyColors(st, u)
-	for _, e in ipairs(st.parts) do e.p.Color = e.c0:Lerp(e.c1, u) end
+	for _, e in ipairs(st.parts) do
+		local c = e.c0:Lerp(e.c1, u)
+		e.p.Color = c
+		local sm = e.p:FindFirstChildOfClass("SpecialMesh") -- 12-01 本体换成贴图球：颜色走 VertexColor
+		if sm then sm.VertexColor = Vector3.new(c.R, c.G, c.B) end
+	end
 	for _, e in ipairs(st.rings) do
 		local k = 0.5 + 0.5 * smooth(u)
 		e.a.Radius = JB.r * e.r[2] * k
@@ -154,6 +160,7 @@ function J.setUnlocked(u)
 	if st.shield then st.shield.LocalTransparencyModifier = on and 1 or 0 end
 	if st.glow then st.glow.LocalTransparencyModifier = on and 1 or 0 end
 	if st.label then st.label.Enabled = not on end
+	PFX.setLocked(st.m, not on)
 	setGate(st, on and "normal" or "locked")
 end
 
@@ -304,6 +311,7 @@ function J.play(opts)
 				screenFlash(hex("FFE8C0"), 0.9, 0.7)
 				FX.shake(camPos(), 0.8, 0.5)
 				if st.label then st.label.Enabled = false end
+				PFX.setLocked(st.m, false) -- 护盾碎裂时六边形纹 / 锁一起消失，四层特效全开
 				setGate(st, "normal")
 			end
 		end
