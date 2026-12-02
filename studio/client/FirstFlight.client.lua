@@ -16,6 +16,7 @@ local B=require(sh.BuildLib)
 local color=B.homeColor(index)
 local frame=B.homeFrame(index)
 local Style=require(sh.UIStyle)
+local T=require(sh.logic:WaitForChild("Text"))
 local Sound=require(sh.SoundBank)
 local crash=require(sh.CrashShow)
 local gui=Instance.new("ScreenGui")
@@ -40,18 +41,31 @@ local function widget(class,name,pos,size)
 	limit.MaxTextSize=22
 	return v
 end
-local info=widget("TextLabel","Status",UDim2.fromScale(.5,.22),UDim2.fromScale(.88,.065))
-info.Text="正在载入首飞…"
-local balance=widget("TextLabel","Coins",UDim2.fromScale(.13,.045),UDim2.fromScale(.23,.06))
+-- Status line (12-01: Roblox-style white text with a thick outline, no panel)
+local info=Instance.new("TextLabel")
+info.Name="Status" info.AnchorPoint=Vector2.new(.5,.5) info.Position=UDim2.fromScale(.5,.22) info.Size=UDim2.fromScale(.88,.05)
+info.TextScaled=true info.TextWrapped=true info.Parent=gui
+Style.R.text(info,24)
+Instance.new("UITextSizeConstraint",info).MaxTextSize=26
+info.Text="LOADING..."
+-- U13 coin counter (top right) with the green + that opens the shop
+local balance=Instance.new("Frame")
+balance.Name="Coins" balance.AnchorPoint=Vector2.new(1,0) balance.Position=UDim2.new(1,-14,0,12) balance.Size=UDim2.fromOffset(250,54) balance.Parent=gui
+local counter=Style.R.counter(balance)
 local button=widget("TextButton","Action",UDim2.fromScale(.5,.86),UDim2.fromScale(.46,.09))
 local act=Style.button(button,"ember") -- gradient pill with glow, sweep, ripple and pulse ring
 button.Visible=false
 local cancel=widget("TextButton","ReturnToHome",UDim2.fromScale(.5,.95),UDim2.fromScale(.26,.055))
-cancel.Text="返回家园"
+cancel.Text="BACK"
 cancel.Visible=false
 local gauge=require(script.Parent.IgnitionGauge).new(gui)
-local receipt=widget("TextLabel","Receipt",UDim2.fromScale(.5,.48),UDim2.fromScale(.82,.40))
-receipt.Visible=false
+-- U16 receipt: a Roblox-style panel, headline in the title, the rows below (revealed one by one)
+local receipt=Instance.new("Frame")
+receipt.Name="Receipt" receipt.AnchorPoint=Vector2.new(.5,.5) receipt.Position=UDim2.fromScale(.5,.47) receipt.Size=UDim2.fromScale(.6,.5)
+receipt.Visible=false receipt.Parent=gui
+local receiptPanel=Style.R.panel(receipt,"",{close=false})
+receiptPanel.title.TextXAlignment=Enum.TextXAlignment.Center
+receiptPanel.title.Size=UDim2.new(1,-44,0,40)
 local world=workspace:WaitForChild("OrbitWorld")
 local home=world:WaitForChild("Homes"):WaitForChild("Home_"..index)
 local area=home:WaitForChild("LaunchArea")
@@ -88,23 +102,23 @@ local gradeUntil=0
 local presentedStamp
 local chargeAudio
 local receiptId=0
+local claimReceipt -- set once down() exists: the receipt's own CLAIM / OK button claims like the action button
 local function prompt(part,title)
 	local p=Instance.new("ProximityPrompt")
 	p.ActionText=title
-	p.ObjectText="轨道工坊"
+	p.ObjectText="ORBIT WORKSHOP"
 	p.MaxActivationDistance=22
 	p.RequiresLineOfSight=false
 	p.Parent=part
 	return p
 end
-local assemblePrompt=prompt(bay:WaitForChild("Turntable"),"组装基础火箭")
-local padPrompt=prompt(pad,"准备点火")
+local assemblePrompt=prompt(bay:WaitForChild("Turntable"),"BUILD ROCKET")
+local padPrompt=prompt(pad,"GET READY")
 padPrompt.Enabled=false
 local coins=player:WaitForChild("leaderstats"):WaitForChild("Coins")
-balance.TextColor3=Style.TONES.gold[1]
 local balanceScale=Instance.new("UIScale",balance)
 local function refresh()
-	balance.Text="金币  "..coins.Value
+	counter:set(coins.Value)
 	balanceScale.Scale=1.18
 	game:GetService("TweenService"):Create(balanceScale,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
 end
@@ -116,7 +130,7 @@ local function action(label,tone,opts)
 	button.Visible=label~=nil
 end
 local function tell(text) info.Text=text end
-tell("前往右侧组装舱，按 E 检查四件基础部件")
+tell("Go to the WORKSHOP on the right · press E to check the 4 basic parts")
 local work=require(script.Parent:WaitForChild("WorkshopView")).new({
 	gui=gui,home=home,bay=bay,area=area,pad=pad,color=color,frame=frame,coins=coins,
 	flights=player.leaderstats.Flights,assemblePrompt=assemblePrompt,padPrompt=padPrompt,
@@ -128,7 +142,7 @@ local work=require(script.Parent:WaitForChild("WorkshopView")).new({
 assemblePrompt.Triggered:Connect(function()
 	if not work.data then return end
 	if work.data.guide=="assembly" then
-		phase="confirm" tell("基础火箭  ·  Δv 285  ·  月球一圈") action("组装")
+		phase="confirm" tell("BASIC ROCKET · Δv 285 · 1 LAP AROUND THE MOON") action("ASSEMBLE")
 	else work:open("bay") end
 end)
 padPrompt.Triggered:Connect(function()
@@ -136,17 +150,17 @@ padPrompt.Triggered:Connect(function()
 		phase="ready"
 		work:controls()
 		cancel.Visible=true
-		action("按住点火")
+		action("HOLD TO LAUNCH")
 		gauge:update(0,0,act,false)
 		local different=false
 		for slot,tier in work.data.staged do
 			if work.data.pad[slot]~=tier then different=true end
 		end
-		local tip="绿区 +25%  /  继续按住可冲超级发射"
+		local tip="Let go in GREEN for +25% · keep holding for a SUPER LAUNCH"
 		if player.leaderstats.Flights.Value>0 and not work.data.superSeen then
-			tip="NEW · 超级发射！越过绿区继续按住，在第三段彩虹标记松手，绕行 +60%"
+			tip="NEW · SUPER LAUNCH! Hold past green, let go at the 3rd rainbow mark for +60%"
 		end
-		tell(different and "组装舱里有新组合 · 可先组装，或直接点火" or tip)
+		tell(different and "New parts in the WORKSHOP · ASSEMBLE first, or launch now" or tip)
 	end
 end)
 cancel.Activated:Connect(function()
@@ -164,14 +178,14 @@ local shards={}
 local now=function() return workspace:GetServerTimeNow() end
 local function fire(kind,i,j) net:FireServer(kind,now(),id,i,j) end
 -- T11 star-whale cruise: banner, whale stand-in and orbs on the planet being circled
-local kun=require(script.Parent:WaitForChild("KunShow")).new(gui,{callout=callout,flight=function()
+local kun=require(script.Parent:WaitForChild("KunHud")).new(gui,{callout=callout,flight=function()
 	if phase~="flight" or not plan or not lapIndex then return nil end
 	local lap=plan.laps[lapIndex]
 	return {body=lap.body,kind=lap.kind}
 end})
 -- T12 placeholder: a glowing ring at the edge of the solar system (art F10: wormhole and the teaser camera)
 local function teaser()
-	callout("海王星之外 · 新的星域即将开启",Color3.fromRGB(180,150,255))
+	callout("NEW GALAXY COMING SOON",Color3.fromRGB(180,150,255))
 	local O=require(sh.Orbits)
 	local ring=Instance.new("Part")
 	ring.Name="_Level2Wormhole"
@@ -197,7 +211,7 @@ local function finish()
 	if not visualDone then return end
 	if not received then
 		-- No answer from the server in time: finish the landing anyway so the player is not stuck
-		tell("结算未完成 · 金币以服务器存档为准，稍后会自动同步")
+		tell("SETTLING... your coins follow your saved progress")
 		action(nil)
 		phase="pad"
 		padPrompt.Enabled=true
@@ -206,56 +220,60 @@ local function finish()
 	end
 	local r0=received
 	local result,total,saved=r0.result,r0.total,r0.saved~=false
-	local labels={perfect="完美接住",great="良好接住",early="提前接住",crash="残骸回收"}
+	-- U16 (A-F1-4): title (planet ✓ / first time / best flight), one row per kind of coins, BOOSTS chips, the gold TOTAL box.
+	-- Crash (11-30): wrench + CRASHED and only the SAFETY COINS box (floor coins × the permanent multipliers).
+	local labels={perfect="PERFECT CATCH",great="GREAT CATCH",early="EARLY CATCH",crash="WRECK"}
 	local first=r0.firsts and r0.firsts[#r0.firsts]
-	local lines={not saved and "保存失败 · 本趟收益未入账，即将断开重连" or first and ("首次飞到%s！"):format(Route.name(first)) or r0.record and "新的最佳飞行！" or "飞行回收"}
-	-- Crash (11-30): the receipt only lists the floor coins (the preview's base coins) and the permanent multipliers
-	if r0.floor then
-		lines={not saved and lines[1] or "坠毁 · 保底金币"}
-		if saved and first then table.insert(lines,("首次飞到%s！"):format(Route.name(first))) end
-		table.insert(lines,("保底金币 +%d  ·  点火、过门、星尘和回收奖金不计"):format(r0.subtotal))
-	end
-	local flybys={}
-	for i,r in (if r0.floor then {} else r0.rows) do
-		if r.kind=="flyby" then
-			table.insert(flybys,("%s %s +%d%s"):format(Route.name(r.body),r.grade,r.coins,r.fever and " ×2" or ""))
-		else
-			table.insert(lines,("%s 第 %d 圈  ·  %s  +%d\n连圈 ×%g   点火 ×%g   门 ×%g   星尘 ×%g%s"):format(
-				Route.name(r.body),r.lap or i,r.grade,r.coins,r.chain,r.ignition,r.gate,r.shards,r.fever and "   狂热 ×2" or ""))
-		end
-	end
-	if #flybys>0 then table.insert(lines,2,"掠过门  ·  "..table.concat(flybys,"   ")) end
 	local haul=r0.kun
+	local model={rows={},boosts={},total=total+(haul and haul.coins or 0),totalLabel="TOTAL",crash=r0.floor==true}
+	model.title=not saved and "SAVE FAILED" or first and ("FIRST TIME AT %s!"):format(Route.name(first)) or r0.record and "NEW BEST FLIGHT!" or ("%s ✓"):format(Route.name(r0.dest))
+	if r0.floor then
+		model.title="CRASHED"
+		model.totalLabel="SAFETY COINS"
+		model.note="Ignition, gates, stardust, fever and the catch bonus don't count"
+	else
+		local flyby,laps,nf,nl=0,0,0,0
+		for _,r in r0.rows do
+			if r.kind=="flyby" then flyby+=r.coins nf+=1 else laps+=r.coins nl+=1 end
+		end
+		if nf>0 then table.insert(model.rows,{("FLYBY x%d"):format(nf),"+"..T.n(flyby)}) end
+		if nl>0 then table.insert(model.rows,{("%d %s AROUND %s"):format(nl,nl==1 and "LAP" or "LAPS",Route.name(r0.dest)),"+"..T.n(laps)}) end
+		if r0.dust>0 then table.insert(model.rows,{"STARDUST","+"..T.n(r0.dust)}) end
+		table.insert(model.rows,{labels[result],"+"..T.n(r0.bonus)})
+	end
 	if haul then
 		local extra={}
-		if haul.potions>0 then table.insert(extra,("幸运药水 ×%d"):format(haul.potions)) end
-		if haul.scales>0 then table.insert(extra,("鲲鳞 +%d%s"):format(haul.scales,haul.scalesNow and ("（%d/%d）"):format(haul.scalesNow,10) or "")) end
-		if haul.robots>0 then table.insert(extra,"集齐鲲鳞 · 获得鲲宝！") end
-		table.insert(lines,("星鲲光球 ×%d  +%d%s"):format(haul.orbs,haul.coins,#extra>0 and ("   "..table.concat(extra,"   ")) or ""))
+		if haul.potions>0 then table.insert(extra,("POTION x%d"):format(haul.potions)) end
+		if haul.scales>0 then table.insert(extra,("SCALE +%d"):format(haul.scales)) end
+		if haul.robots>0 then table.insert(extra,"BABY KUN!") end
+		table.insert(model.rows,{("STAR ORBS x%d%s"):format(haul.orbs,#extra>0 and ("  "..table.concat(extra,"  ")) or ""),"+"..T.n(haul.coins)})
 	end
-	if not r0.floor then table.insert(lines,("星尘 +%d    %s +%d"):format(r0.dust,labels[result],r0.bonus)) end
-	if r0.coinMult~=1 or r0.money~=1 then
-		table.insert(lines,("加成  ·  机器人 +%d%%   图鉴 +%d%%   Robux ×%g"):format(math.round(100*r0.robot),math.round(100*r0.index),r0.money))
+	if r0.robot>0 then table.insert(model.boosts,("ROBOTS +%d%%"):format(math.round(100*r0.robot))) end
+	if r0.index>0 then table.insert(model.boosts,("INDEX +%d%%"):format(math.round(100*r0.index))) end
+	if r0.money~=1 then table.insert(model.boosts,("MONEY x%g"):format(r0.money)) end
+	if not r0.floor then
+		if result=="perfect" and streak>=1 then model.note=("PERFECT STREAK %d · CATCH x%g"):format(streak+1,1+.25*math.min(streak,4))
+		elseif streak>0 then model.note=("STREAK ENDED · LAST %d"):format(streak) end
 	end
-	table.insert(lines,("合计  +%d 金币"):format(total+(haul and haul.coins or 0)))
-	if result=="perfect" and streak>=1 then
-		table.insert(lines,("连续完美 %d 次 · 连击奖励 ×%g"):format(streak+1,1+.25*math.min(streak,4)))
-	elseif streak>0 then
-		table.insert(lines,("连续完美中断 · 上次 %d 次"):format(streak))
-	end
+	if not saved then model.note="Lost the save connection · this flight was not saved" end
 	receiptId+=1 local ticket=receiptId
-	receipt.Text=lines[1]
+	receiptPanel.title.Text=if r0.floor and saved then "" else model.title
+	receiptPanel.title.TextColor3=if not saved then Color3.fromHex("FF5A6E") else Style.R.GREEN
+	model.button=if r0.floor then {"OK","blue"} else {"CLAIM","gold"}
+	model.onButton=function() if claimReceipt then claimReceipt() end end
+	local reveal=work.pages.receipt(receipt,model)
 	task.spawn(function()
-		for i=2,#lines do
-			if not Style.reduced() then task.wait(.10) end
+		for i,row in reveal do
+			if not Style.reduced() then task.wait(.12) end
 			if ticket~=receiptId then return end
-			receipt.Text=table.concat(lines,"\n",1,i)
+			row.Visible=true
 			Sound.play("row",nil,1+.05*i)
 		end
 	end)
 	receipt.Visible=true
-	tell(not saved and "存档连接中断 · 本趟收益未保存，即将断开，请重新加入" or ("奖励已到账 · %s"):format(work:hint()))
-	action("领取","gold",{pulse=true}) act:burst()
+	tell(not saved and "Lost the save connection · this flight was not saved, please rejoin" or ("COINS ADDED · %s"):format(work:hint()))
+	-- The receipt has its own CLAIM / OK button (A-F1-4); Space / tap still claim through down()
+	action(nil)
 	phase="receipt"
 end
 -- The gate of a gate entry in plan.laps (a planet without geometry yet has none; its laps use the stand-in's gate)
@@ -275,11 +293,11 @@ local function startLap(i)
 	local lap=plan.laps[i]
 	action("BOOST","boost")
 	if lap.kind=="flyby" then
-		tell(("掠过%s · 第 %d/%d 道掠过门 · 门圈重合时 BOOST"):format(Route.name(lap.body),i,plan.flybys))
+		tell(("FLY PAST %s · GATE %d/%d · BOOST when the rings line up"):format(Route.name(lap.body),i,plan.flybys))
 	else
 		local body=Route.geometry(lap.body,lap.kind)
 		for j,pos in O.shardPoints(body) do shards[j]=SD.build(CFrame.new(pos),O.shardSize(body),workspace) end
-		tell(("%s · 第 %d/%d 圈 · 门圈重合时 BOOST，沿途点击星尘"):format(Route.name(lap.body),lap.lap,plan.lapCount))
+		tell(("%s · LAP %d/%d · BOOST when the rings line up, tap the stardust"):format(Route.name(lap.body),lap.lap,plan.lapCount))
 	end
 	local gate=lapGate(i)
 	if gate then G.setState(gate,flight.fever and "fever" or "normal") end
@@ -290,7 +308,7 @@ local function down(input,pos)
 	elseif phase=="ready" then
 		cancel.Visible=false
 		if (player.Character:GetPivot().Position-pad.Position).Magnitude>25 then
-			phase="pad" gauge:hide(act) action(nil) work:controls() tell("请回到发射台旁") return
+			phase="pad" gauge:hide(act) action(nil) work:controls() tell("Go back to the LAUNCH PAD") return
 		end
 		phase="charge"
 		holding=input
@@ -335,8 +353,12 @@ local function down(input,pos)
 		padPrompt.Enabled=true
 		tell(work:hint())
 		work:controls()
+		-- U19: a planet reached for the first time (the farthest one of this flight)
+		local firsts=received and received.firsts
+		if firsts and #firsts>0 and received.saved~=false then work:unlock(firsts[#firsts]) end
 	end
 end
+claimReceipt=function() if phase=="receipt" then down() end end
 local function pointer(i) return i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch end
 button.InputBegan:Connect(function(i) if pointer(i) then down(i) end end)
 Input.InputBegan:Connect(function(i,processed)
@@ -367,18 +389,18 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 			phase="pad"
 			padPrompt.Enabled=true
 			action(nil)
-			tell("请回到发射台旁，按 E 准备点火")
+			tell("Go back to the LAUNCH PAD and press E")
 			work:controls()
 		elseif a=="assemble" and phase=="confirm" then
 			phase="bay"
 			action(nil)
-			tell("请靠近组装舱，按 E 组装")
+			tell("Go to the WORKSHOP and press E to assemble")
 		end
 	elseif kind=="assemble" then
 		phase="assembly"
 		action(nil)
 		assemblePrompt.Enabled=false
-		tell("组装中 · 等待火箭运上发射台")
+		tell("ASSEMBLING · your rocket is on its way to the pad")
 		work:controls()
 		Sound.play("assemble",bay.Turntable)
 		for _,delay in {1.3,2.5,4.1} do task.delay(delay,Sound.play,"weld",bay.Turntable) end
@@ -386,7 +408,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		phase="pad"
 		padPrompt.Enabled=true
 		work:controls()
-		tell("火箭已就位 · 前往发射台，按 E 准备点火")
+		tell("ROCKET READY · go to the LAUNCH PAD and press E")
 	elseif kind=="launch" then
 		id,plan,clock,streak=a,c,d,e
 		holding=nil
@@ -399,7 +421,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		launch=launch or LS.prepare(area)
 		camera.CameraType=Enum.CameraType.Scriptable
 		launch:startLaunch(b)
-		tell("点火  "..string.upper(b))
+		tell("IGNITION  "..string.upper(b))
 		action(nil)
 	elseif kind=="gate" then
 		clock=e
@@ -435,7 +457,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 			flight.catchShow.streak=streak+1
 		end
 		action(nil)
-		tell("回收支架已启动")
+		tell("CATCHER ON")
 	elseif kind=="shard" then
 		Sound.play("shard",nil,1+.1*b)
 		if a==lapIndex and shards[b] then SD.collect(shards[b]) local g=lapGate(a) if g then G.setState(g,"boost") end end
@@ -447,6 +469,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		teaser()
 	end
 end)
+counter.plus.Activated:Connect(function() work:open("robux") end)
 task.spawn(function()
 	repeat
 		net:FireServer("sync",workspace:GetServerTimeNow())
@@ -505,7 +528,7 @@ Run.RenderStepped:Connect(function(dt)
 					G.setActive(g,aligned)
 				end
 				if not beats["hit"..i] and os.clock()>=gradeUntil then
-					act:set(aligned and "现在 BOOST！" or ("BOOST  ·  %d%%"):format(math.floor(100*math.clamp((t-lap.start)/(lap.gate-lap.start),0,1))),aligned and "hot" or "boost",{pulse=aligned})
+					act:set(aligned and "BOOST NOW!" or ("BOOST  ·  %d%%"):format(math.floor(100*math.clamp((t-lap.start)/(lap.gate-lap.start),0,1))),aligned and "hot" or "boost",{pulse=aligned})
 				end
 				for j,obj in shards do if t>lap.shards[j]+.9 then obj:Destroy() shards[j]=nil end end
 				break
@@ -516,12 +539,12 @@ Run.RenderStepped:Connect(function(dt)
 			if g then G.setShrink(g,nil) G.setActive(g,false) G.setState(g,"normal") end
 			local transfer=plan.laps[lapIndex].kind=="flyby"
 			clearShards() lapIndex=nil action(nil)
-			if transfer then tell(("飞向%s！"):format(Route.name(plan.dest))) end
+			if transfer then tell(("TO %s!"):format(Route.name(plan.dest))) end
 		end
 		if t>=plan.landStart and not landing then
 			local left=plan.duration-t
-			tell(left<=plan.catchWindow and "绿区 · 现在接住！" or left<=plan.catchWindow+.4 and "黄区 · 即将着陆" or "返航 · 等火箭进入绿区")
-			action(left<=plan.catchWindow and "现在 CATCH！" or "CATCH",left<=plan.catchWindow and "emerald" or "catch",{pulse=left<=plan.catchWindow})
+			tell(left<=plan.catchWindow and "GREEN · CATCH NOW!" or left<=plan.catchWindow+.4 and "YELLOW · LANDING SOON" or "COMING HOME · wait for the green zone")
+			action(left<=plan.catchWindow and "CATCH NOW!" or "CATCH",left<=plan.catchWindow and "emerald" or "catch",{pulse=left<=plan.catchWindow})
 		end
 		if t>=plan.duration then
 			phase="landing"
@@ -537,7 +560,7 @@ Run.RenderStepped:Connect(function(dt)
 				if result=="crash" then
 					local robot=received and received.repair
 					Sound.play("crash",pad)
-					callout(robot and "华丽坠毁 · 机器人来修" or "华丽坠毁 · 回组装舱重组",Color3.fromRGB(255,160,90))
+					callout(robot and "CRASHED · ROBOT TO THE RESCUE" or "CRASHED · BACK TO THE WORKSHOP",Color3.fromRGB(255,160,90))
 					crash.play(area,flight.rocket,{robot=robot,rebuild=robot==nil})
 				else task.wait(.3) end
 				flight:cleanup()

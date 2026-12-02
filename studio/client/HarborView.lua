@@ -38,6 +38,12 @@ local function frontOffers(data)
 	return front
 end
 local function showPads(v,roll,data)
+	-- Art S1: a neighbour's raised rows = its pads per part (the length of its last roll)
+	if Parts.setRows then
+		local pads=1
+		for _,slot in Parts.SLOTS do pads=math.max(pads,data.offers and data.offers[slot] and #data.offers[slot] or 1) end
+		Parts.setRows(roll,pads)
+	end
 	for i,slot in Parts.SLOTS do
 		for k=1,4 do
 			local pad=roll:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
@@ -159,7 +165,7 @@ function Harbor.start(folder,own,gui)
 	local roster=Instance.new("TextButton",gui)
 	roster.Name="HarborRoster"
 	roster.Position=UDim2.new(1,-112,0,4) roster.Size=UDim2.fromOffset(108,28)
-	roster.Text="同服家园 ▾"
+	roster.Text="NEIGHBORS ▾"
 	style.apply(roster)
 	local panel=Instance.new("TextLabel",gui)
 	panel.Position=UDim2.new(1,-190,0,36) panel.Size=UDim2.fromOffset(186,150)
@@ -175,7 +181,7 @@ function Harbor.start(folder,own,gui)
 			v.data=json and Http:JSONDecode(json)
 			local lines={}
 			for k=0,5 do local seat=seats[k] local d=seat and seat.data
-				if d then table.insert(lines,("%s%s   %d 金币"):format(k==own and "★ " or "",d.name,d.coins)) end
+				if d then table.insert(lines,("%s%s   %d COINS"):format(k==own and "★ " or "",d.name,d.coins)) end
 			end
 			panel.Text=table.concat(lines,"\n")
 		end

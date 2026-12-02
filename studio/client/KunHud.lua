@@ -1,8 +1,8 @@
 --[[
-	KunShow · 星鲲巡游客户端（StarterPlayerScripts.KunShow，T11，逻辑会话的占位版）
+	KunHud · 星鲲巡游客户端（StarterPlayerScripts.KunHud，T11，逻辑会话的占位版；12-01 由 KunShow 改名，KunShow 这个名字留给美术的演出模块）
 	FirstFlight 把 kunWarn / kunStart / kunTaken / kunEnd / kunReward 转给 :event，把飞行中的点击转给 :click。
 	占位表现（美术 F：巨鲲模型 / 游动动画、光球、预告 UI 之后替换）：
-	  横幅倒计时；一串发光球体沿贝塞尔路线从月球上空游到木星上空；光球 = 霓虹球，只在玩家正在绕的那颗星的轨道上显示。
+	  U17 横幅（英文 + 金色倒计时胶囊，UIStyle.R）；一串发光球体沿贝塞尔路线从月球上空游到木星上空；光球 = 霓虹球，只在玩家正在绕的那颗星的轨道上显示。
 	ctx.flight() 返回 {body = 当前门所在星 key, kind = "lap" / "flyby"} 或 nil（不在飞行）。
 ]]
 local Run = game:GetService("RunService")
@@ -46,16 +46,39 @@ end
 
 function Show.new(gui, ctx)
 	local self = setmetatable({ ctx = ctx, events = {} }, Show)
-	local banner = Instance.new("TextLabel")
+	-- U17 banner: night panel, white outlined text, gold countdown pill on the right
+	local banner = Instance.new("Frame")
 	banner.Name = "KunBanner"
 	banner.AnchorPoint = Vector2.new(0.5, 0)
-	banner.Position = UDim2.fromScale(0.5, 0.115)
-	banner.Size = UDim2.fromScale(0.6, 0.05)
-	banner.TextScaled = true
+	banner.Position = UDim2.new(0.5, 0, 0, 12)
+	banner.Size = UDim2.fromOffset(620, 58)
 	banner.Visible = false
 	banner.Parent = gui
-	Style.apply(banner, "boost")
-	self.banner = banner
+	Style.R.panel(banner, nil, { close = false })
+	local text = Instance.new("TextLabel")
+	text.Name = "Text"
+	text.Position = UDim2.fromOffset(18, 8)
+	text.Size = UDim2.new(1, -150, 1, -16)
+	text.TextScaled = true
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	text.Parent = banner
+	Style.R.text(text, 24)
+	local pill = Instance.new("Frame")
+	pill.Name = "Timer"
+	pill.AnchorPoint = Vector2.new(1, 0.5)
+	pill.Position = UDim2.new(1, -10, 0.5, 0)
+	pill.Size = UDim2.fromOffset(112, 40)
+	pill.BackgroundColor3 = Style.R.GOLD
+	pill.Parent = banner
+	Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+	local stroke = Instance.new("UIStroke", pill)
+	stroke.Thickness, stroke.Color, stroke.ApplyStrokeMode = 3, Style.R.OUT, Enum.ApplyStrokeMode.Border
+	local timer = Instance.new("TextLabel")
+	timer.Size = UDim2.fromScale(1, 1)
+	timer.TextScaled = true
+	timer.Parent = pill
+	Style.R.text(timer, 24)
+	self.banner, self.bannerText, self.timer = banner, text, timer
 	self.folder = Instance.new("Folder")
 	self.folder.Name = "_KunShow"
 	self.folder.Parent = workspace
@@ -64,7 +87,8 @@ function Show.new(gui, ctx)
 end
 
 function Show:say(text, seconds)
-	self.banner.Text = text
+	self.bannerText.Text = text
+	self.timer.Parent.Visible = false
 	self.banner.Visible = true
 	self.sayUntil = if seconds then os.clock() + seconds else nil
 end
@@ -111,12 +135,12 @@ function Show:event(kind, a, b, c)
 		local ev = self.events[a]
 		if ev then self:clear(ev) end
 		self.events[a] = nil
-		if b and c > 0 then self:say(("星鲲游走了 · %s 抢到最多：%d 颗光球"):format(b, c), 5) else self:say("星鲲游走了", 3) end
+		if b and c > 0 then self:say(("KUN IS GONE · TOP: %s, %d ORBS"):format(b, c), 5) else self:say("KUN IS GONE", 3) end
 	elseif kind == "kunReward" then
 		local extra = {}
-		if a.potion then table.insert(extra, "幸运药水 ×1.5 · 5 分钟") end
-		if a.scale then table.insert(extra, ("鲲鳞 +1（本趟 %d 片）"):format(b.scales)) end
-		self.ctx.callout(("星鲲光球  +%d%s"):format(a.coins, #extra > 0 and ("  ·  " .. table.concat(extra, "  ·  ")) or ""), ORB_COLOR)
+		if a.potion then table.insert(extra, "LUCK POTION x1.5 · 5 MIN") end
+		if a.scale then table.insert(extra, ("KUN SCALE +1 (%d this flight)"):format(b.scales)) end
+		self.ctx.callout(("STAR ORB  +%d%s"):format(a.coins, #extra > 0 and ("  ·  " .. table.concat(extra, "  ·  ")) or ""), ORB_COLOR)
 		Sound.play("shard", nil, 1.3)
 	end
 end
@@ -130,13 +154,16 @@ end
 function Show:step()
 	local now = workspace:GetServerTimeNow()
 	local flight = self.ctx.flight()
-	local text
+	local text, clock
 	for _, ev in self.events do
 		if now < ev.startAt then
-			text = (if ev.personal then "一头星鲲朝你游来！%d 秒后到 · 飞行中点击光球" else "星鲲将在 %d 秒后游过木星轨道！快发射！"):format(math.ceil(ev.startAt - now))
+			local left = math.ceil(ev.startAt - now)
+			text = if ev.personal then "A KUN IS COMING FOR YOU! TAP THE ORBS IN FLIGHT" else "KUN passes JUPITER orbit soon! LAUNCH!"
+			clock = ("00:%02d"):format(left)
 		elseif ev.orbs then
 			local s = now - ev.startAt
-			text = if flight then "星鲲巡游中 · 点击轨道上的金色光球！" else "星鲲巡游中 · 发射火箭才能抢光球"
+			text = if flight then "KUN IS HERE! TAP THE GOLDEN ORBS!" else "KUN IS HERE! LAUNCH TO GRAB ORBS"
+			clock = ("00:%02d"):format(math.max(0, math.ceil(K.duration - s)))
 			-- Whale stand-in: the segments trail along the path
 			if ev.whale then
 				for i, seg in ev.whale do
@@ -169,7 +196,9 @@ function Show:step()
 		end
 	end
 	if text then
-		self.banner.Text = text
+		self.bannerText.Text = text
+		self.timer.Text = clock or ""
+		self.timer.Parent.Visible = clock ~= nil
 		self.banner.Visible = true
 	elseif not (self.sayUntil and os.clock() < self.sayUntil) then
 		self.banner.Visible = false

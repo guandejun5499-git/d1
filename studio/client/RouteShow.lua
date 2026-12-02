@@ -10,6 +10,7 @@
 local RS = game:GetService("ReplicatedStorage"):WaitForChild("OrbitShared")
 local O = require(RS:WaitForChild("Orbits"))
 local E = require(RS:WaitForChild("logic"):WaitForChild("Economy"))
+local T = require(RS.logic:WaitForChild("Text"))
 local M = {}
 
 local STAND_IN = "jupiter"
@@ -28,8 +29,7 @@ function M.geometry(key, kind)
 	return k and O.bodies[k]
 end
 function M.name(key)
-	local i = E.PLANET_INDEX[key]
-	return i and E.PLANETS[i].name or key
+	return T.planet(key)
 end
 -- FlightShow 的轨道线 / 门狂热态（setFever）目前只认识月球和木星的模型，其他星先交给木星（美术 F2 之后去掉）
 function M.feverBody(key)
