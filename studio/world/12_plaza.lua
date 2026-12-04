@@ -80,8 +80,8 @@ for i, deg in ipairs({ 30, 150, 270 }) do
 	-- 招牌「即将开放」
 	local sign = B.box(V(6.4, 1.2, 0.25), S * CFrame.new(0, 6.95, -3.7), { Name = "Sign", Color = C.graphite3 }, s)
 	B.surfaceText(sign, Enum.NormalId.Front, {
-		{ text = "即将开放", h = 0.62, color = acc },
-		{ text = "公共商店", h = 0.3, color = hex("E6ECF5"), font = Enum.Font.GothamBold },
+		{ text = "COMING SOON", h = 0.62, color = acc },
+		{ text = "PUBLIC SHOP", h = 0.3, color = hex("E6ECF5"), font = Enum.Font.GothamBold },
 	}, { pps = 50 })
 	s:SetAttribute("ShopIndex", i)
 	s:SetAttribute("Angle", deg)

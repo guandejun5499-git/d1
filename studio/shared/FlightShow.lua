@@ -16,6 +16,17 @@
 	  opts.landing = "perfect" | "great" | "early" | "crash"、opts.streak：降落和落地交给 CatchShow（第 16 项）；
 	  "crash" 落地后再调 CrashShow.play（第 17 项）
 	show:runTo(t) 逐帧 / show:play() 跑完；show.duration 总时长；FS.cleanup(show) 拆掉拖尾和光球、恢复轨道线和门
+	M2 F2（12-02，美术）：opts.plan = 逻辑的航线（Rules.performance 的 plan，约定 5），opts.t0 = 服务器时刻里 FS 的 0 点
+	  （点火松手后的升空引子，默认 1 / speed）。传了 plan 就不看 legs / timeline / ascentDuration，按 plan.laps 的时刻排：
+	    爬升 → 每颗途经星一段「掠过」（整个掠过窗口；门首尾相连时只用 FLY_SHARE）→ 星间「转场」（门之间的空档，多长都行）
+	    → 目的地绕圈 → 返航 → 降落。各段之间位置、方向、速度都连续（curveSeg：贝塞尔 + Hermite 缓动）。
+	  v2（12-02 实飞反馈「晃、进出绕圈不自然」后重做）：掠过不再沿轨道弧，而是在门点沿「上一站 → 下一站」方向
+	    （投影到门点切平面）直线擦过星球，速度取相邻两段平均速度较小者的一半；自己的飞行里把途经星的门转到正对
+	    穿门方向（cleanup 还原）；返航从最后一圈的速度平滑接到台上空竖直下降。
+	  每道门（掠过门在 gate 时刻、绕圈门在一圈结束）都和服务器时刻对齐，调用方每帧 runTo(t − t0) 即可。
+	  段类型 show.segment.type：ascent / flyby / transfer / orbit / return / land（带 .body；flyby 段另有 G / dir / radial，
+	    最后一圈 orbit 段 final = true）；show.velocity 当前速度向量、show.warp 跃迁 0–1、show.boostKick 助推 0–1。
+	  show:boost(i)：掠过门 PERFECT 时逻辑调（纯表现，不改门时刻），见 FS.boost；show:boostEntry()：入轨门 PERFECT，只播特效。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -25,6 +36,7 @@ local G = require(script.Parent.OrbitGate)
 local FX = require(script.Parent.ShowFX)
 local CA = require(script.Parent.CatchArms)
 local CatchShow = require(script.Parent.CatchShow)
+local Sound = require(script.Parent.SoundBank)
 local CS = game:GetService("CollectionService")
 
 local V = Vector3.new
@@ -34,6 +46,8 @@ local FS = {}
 
 local RAINBOW = { B.hex("FF5E7A"), B.hex("FFB33D"), B.hex("FFE14D"), B.hex("3BD85C"), B.hex("3EA0FF"), B.hex("A46BFF") }
 local GOLD = B.hex("FFC93C")
+local BOOST = B.hex("7FE3FF") -- 助推冲击环 / 破风锥：亮青
+local FLYBY = B.hex("8FE6FF") -- 掠过门闪光：冰蓝
 
 local function clamp01(x) return math.clamp(x, 0, 1) end
 local function smooth(x)
@@ -49,7 +63,13 @@ local function planetsFolder()
 	local w = workspace:FindFirstChild("OrbitWorld")
 	return w and w:FindFirstChild("Planets")
 end
-local MODEL_OF = { moon = "Moon", jupiter = "Jupiter" }
+-- 场景里星球模型名：OrbitWorld.Planets.<Key 首字母大写>（Moon / Mars / Jupiter / Saturn / Uranus / Neptune）
+local function modelOf(key) return key:sub(1, 1):upper() .. key:sub(2) end
+
+local FLY_SHARE = 0.6 -- 掠过门之间没有转场时间时，掠过窗口里贴着星球擦过的部分，其余给星间跃迁（有转场时整个窗口都是擦过）
+local WARP_SPEED = 240 -- 转场速度超过这个（studs/s）开始出跃迁光线，WARP_FULL 时最满
+local WARP_FULL = 700
+local TURN_MAX = 220 -- 火箭转向最快（度 / 秒）
 
 ------------------------------------------------------------------ 拖尾 / 光球
 local function trail(parent, a0, a1, color, life, emission, transp)
@@ -132,6 +152,38 @@ function FS.attach(rocket)
 	pe.Size = NumberSequence.new({ NSK(0, 0.9), NSK(1, 0) })
 	pe.Parent = au
 	H.aura = pe
+	-- 跃迁光线（F2）：火箭前方一块看不见的薄板往后喷细长光线，粒子锁在板上跟着火箭走；FS.at 按速度调 Rate
+	local wd = Instance.new("Part")
+	wd.Name = "WarpDisc"
+	wd.Anchored, wd.CanCollide, wd.CanQuery, wd.CanTouch, wd.CastShadow = true, false, false, false, false
+	wd.Transparency = 1
+	wd.Size = V(30, 0.2, 30) * s
+	wd.CFrame = anchor.CFrame
+	wd.Parent = folder
+	local wp = Instance.new("ParticleEmitter")
+	wp.Name = "Warp"
+	wp.Texture = "rbxasset://textures/ui/InGameMenu/BackgroundGlow.png"
+	wp.Color = ColorSequence.new(Color3.new(1, 1, 1), B.hex("9FD8FF"))
+	wp.LightEmission, wp.LightInfluence = 1, 0
+	wp.Shape = Enum.ParticleEmitterShape.Box
+	wp.EmissionDirection = Enum.NormalId.Bottom
+	wp.Orientation = Enum.ParticleOrientation.VelocityParallel
+	wp.LockedToPart = true
+	wp.Rate = 0
+	wp.Lifetime = NumberRange.new(0.2, 0.28)
+	wp.Speed = NumberRange.new(260, 320)
+	wp.Size = NumberSequence.new({ NSK(0, 1.4), NSK(1, 0.9) })
+	wp.Squash = NumberSequence.new(3)
+	wp.Transparency = NumberSequence.new({ NSK(0, 1), NSK(0.15, 0.35), NSK(0.8, 0.5), NSK(1, 1) })
+	wp.Parent = wd
+	H.warp, H.warpDisc = wp, wd
+	-- 助推破风锥（F2）：罩在机头外的 ForceField 圆锥，尖朝前；FS.at 按助推衰减淡出
+	local sh = B.cone(9 * s, 12 * s, anchor.CFrame, { Name = "BoostShock", Material = Enum.Material.ForceField, Color = BOOST,
+		Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }, folder)
+	H.shock = sh
+	-- 破风锥内壳：Neon 半透明，ForceField 外壳在高透明度下太淡
+	H.shockCore = B.cone(6.5 * s, 10 * s, anchor.CFrame, { Name = "BoostShockCore", Material = Enum.Material.Neon, Color = BOOST,
+		Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }, folder)
 	H.col, H.tier, H.anchor = col, tier, anchor
 	return H
 end
@@ -139,7 +191,7 @@ end
 ------------------------------------------------------------------ 轨道线 / 门的狂热态（本地）
 local function orbitParts(body)
 	local pf = planetsFolder()
-	local m = pf and pf:FindFirstChild(MODEL_OF[body])
+	local m = pf and body and pf:FindFirstChild(modelOf(body))
 	if not m then return {}, nil end
 	local dashes = {}
 	for _, p in ipairs(m:GetChildren()) do
@@ -149,6 +201,7 @@ local function orbitParts(body)
 end
 
 local function setOrbitFever(S, body, on)
+	if not O.bodies[body] then return end
 	local dashes, gate = orbitParts(body)
 	S.saved = S.saved or {}
 	local c = O.bodies[body].c
@@ -177,6 +230,138 @@ local function setOrbitFever(S, body, on)
 	end
 end
 
+------------------------------------------------------------------ 航线（M2：按逻辑门序列排）
+-- 段内某处的速度向量（studs/s，数值差分）
+local function segVel(sg, u)
+	local e = 1e-3
+	local a, b = math.clamp(u - e, 0, 1), math.clamp(u + e, 0, 1)
+	return (sg.pos(b) - sg.pos(a)) / ((b - a) * sg.dur)
+end
+
+-- 三次 Hermite 缓动：u(0) = 0、u(1) = 1，两端斜率 m0 / m1（≤ 3 时单调）
+local function hermite(x, m0, m1)
+	local x2, x3 = x * x, x * x * x
+	return (x3 - 2 * x2 + x) * m0 + (-2 * x3 + 3 * x2) + (x3 - x2) * m1
+end
+
+-- 一段平滑曲线：p0 / v0（起点位置、速度）→ p3 / v3（终点位置、速度）。贝塞尔控制点沿两端飞行方向、长 bend × 距离，
+-- 弯摊在整段上；Hermite 缓动让两端速度对上（中间快、两头慢）
+local function curveSeg(kind, body, p0, v0, p3, v3, t0, t1, bend)
+	local dur = math.max(t1 - t0, 1e-3)
+	local dist = (p3 - p0).Magnitude
+	local L = math.max(dist * (bend or 0.4), 4)
+	local straight = dist > 1e-3 and (p3 - p0).Unit or Vector3.zAxis
+	local d0 = v0.Magnitude > 1e-3 and v0.Unit or straight
+	local d3 = v3.Magnitude > 1e-3 and v3.Unit or straight
+	local p1, p2 = p0 + d0 * L, p3 - d3 * L
+	local m0 = math.clamp(v0.Magnitude * dur / (3 * L), 0.02, 2.5)
+	local m1 = math.clamp(v3.Magnitude * dur / (3 * L), 0.02, 2.5)
+	return { type = kind, body = body, t0 = t0, dur = dur, dist = dist,
+		pos = function(u) return bez3(p0, p1, p2, p3, hermite(u, m0, m1)) end }
+end
+
+-- 两段之间的转场（星间 / 到目的地）
+local function hopSeg(from, to, t0, t1, body)
+	return curveSeg("transfer", body, from.pos(1), segVel(from, 1), to.pos(0), segVel(to, 0), t0, t1)
+end
+
+-- 掠过段（F2 v2，12-02 实飞后重做）：在门点沿「上一站 → 下一站」的方向直线穿门，方向投影到门点的切平面
+-- （贴着星球外侧擦过、不会扎进星球）；门在 gate 时刻。FS.boost 之后，门后半段按 τ + k·τ² 加速冲出去。
+local function flybySeg(b, G, D, radial, t0, dur, gateT, v, gateIndex)
+	local sg = { type = "flyby", body = b.key, t0 = t0, dur = dur, gate = gateT, gateIndex = gateIndex,
+		G = G, dir = D, radial = radial, v = v, ub = (gateT - t0) / dur }
+	sg.pos = function(u)
+		local s
+		local bu = sg.boostU
+		if bu and u > bu then
+			local tau = (u - bu) / (1 - bu)
+			s = sg.v * dur * ((bu - sg.ub) + (1 - bu) * (tau + sg.k * tau * tau))
+		else
+			s = sg.v * dur * (u - sg.ub)
+		end
+		return G + D * s
+	end
+	return sg
+end
+
+local function planRoute(S, plan, t0, padTop, fromPad)
+	local flys, laps = {}, {}
+	for i, g in ipairs(plan.laps) do
+		if g.kind == "flyby" then table.insert(flys, { g = g, index = i }) else table.insert(laps, g) end
+	end
+	-- 逻辑在掠过门之间给了转场时间：整个掠过窗口都是掠过段；没给（门首尾相连）：窗口拆一部分出来做星间跃迁
+	local share = 1
+	for i = 2, #flys do
+		if flys[i].g.start - flys[i - 1].g.finish < 0.3 then share = FLY_SHARE end
+	end
+	local dest = laps[1] and O.bodies[laps[1].body]
+	local destIn = dest and O.pt(dest, dest.a0)
+	-- 门点和门时刻（掠过门 + 目的地入轨点），用来算每道掠过门的穿门方向和速度
+	local pts, times = { padTop }, { 0 }
+	for _, f in ipairs(flys) do
+		local b = O.bodies[f.g.body]
+		table.insert(pts, O.pt(b, b.a0))
+		table.insert(times, f.g.gate - t0)
+	end
+	if destIn then
+		table.insert(pts, destIn)
+		table.insert(times, laps[1].start - t0)
+	end
+	local anchors = {}
+	for i, f in ipairs(flys) do
+		local g = f.g
+		local b = O.bodies[g.body]
+		local G = pts[i + 1]
+		local radial = (G - b.c).Unit
+		-- 穿门方向 = 来路和去路的平均方向；指向星心的分量只压到「直线最低点仍高出星面 15%」为止，尽量少拐弯
+		local raw = (pts[i + 2] or G + O.tan(b, b.a0)) - pts[i]
+		raw = raw.Magnitude > 1e-3 and raw.Unit or O.tan(b, b.a0)
+		local maxIn = math.sqrt(math.max(0, 1 - math.min(1, b.r * 1.15 / b.orbit) ^ 2))
+		local along = raw:Dot(radial)
+		local flat = raw - radial * along
+		flat = flat.Magnitude > 1e-3 and flat.Unit or O.tan(b, b.a0)
+		local inward = math.clamp(along, -maxIn, maxIn)
+		local D = (flat * math.sqrt(1 - inward * inward) + radial * inward).Unit
+		-- 掠过速度：相邻两段平均速度里较小那个的一半（进出星球时明显慢下来，转场中段再加速）
+		local vin = (G - pts[i]).Magnitude / math.max(times[i + 1] - times[i], 0.1)
+		local vout = pts[i + 2] and (pts[i + 2] - G).Magnitude / math.max(times[i + 2] - times[i + 1], 0.1) or vin
+		local v = math.clamp(0.5 * math.min(vin, vout), 40, 420)
+		local w = (g.finish - g.start) * share
+		local frac = (g.gate - g.start) / math.max(g.finish - g.start, 1e-3) -- 门在掠过窗口里的位置（Economy.FLYBY_GATE_AT）
+		local a0 = g.gate - t0 - w * frac
+		table.insert(anchors, flybySeg(b, G, D, radial, a0, w, g.gate - t0, v, f.index))
+	end
+	for k, g in ipairs(laps) do
+		local b = O.bodies[g.body]
+		table.insert(anchors, { type = "orbit", body = g.body, lap = k, final = k == #laps, fever = false, t0 = g.start - t0, dur = g.gate - g.start,
+			pos = function(u) return O.pt(b, b.a0 + math.pi * 2 * u) end })
+	end
+	local segs = S.segs
+	-- 爬升：接着 LaunchShow 的位置（或台面）爬到第一站，末端速度和第一站对上
+	local first = anchors[1]
+	local s0 = fromPad and padTop or S.rocket:GetPivot().Position
+	table.insert(segs, curveSeg("ascent", nil, s0, V(0, (fromPad and 8 or 60) * S13, 0), first.pos(0), segVel(first, 0), 0, math.max(first.t0, 0.1), 0.45))
+	for i, a in ipairs(anchors) do
+		local prev = anchors[i - 1]
+		if prev and a.t0 - (prev.t0 + prev.dur) > 1e-3 then
+			table.insert(segs, hopSeg(prev, a, prev.t0 + prev.dur, a.t0, a.body))
+		end
+		table.insert(segs, a)
+	end
+	-- 返航：从最后一圈的速度平滑接到台上空、竖直往下（降落段的速度）；降落（时刻同服务器：landStart、duration）
+	local last = anchors[#anchors]
+	local lastEnd = last.t0 + last.dur
+	local hover = padTop + V(0, 45 * S13, 0)
+	local landDur = math.max(plan.duration - plan.landStart, 0.1)
+	local landV = (hover - padTop).Magnitude / landDur * (S.opts.live and 1 or 2.2)
+	table.insert(segs, curveSeg("return", nil, last.pos(1), segVel(last, 1), hover, V(0, -landV, 0), lastEnd, math.max(plan.landStart - t0, lastEnd + 0.1), 0.4))
+	local land = { type = "land", t0 = plan.landStart - t0, dur = landDur }
+	land.pos = function(u) return hover:Lerp(padTop, S.opts.live and u or 1 - (1 - u) ^ 2.2) end
+	table.insert(segs, land)
+	S.duration = land.t0 + land.dur
+	S.hover = hover
+end
+
 ------------------------------------------------------------------ 航线
 function FS.prepare(rocket, padCF, legs, opts)
 	opts = opts or {}
@@ -186,43 +371,61 @@ function FS.prepare(rocket, padCF, legs, opts)
 	-- 原尺寸：调用方传入（接着 LaunchShow 时火箭已放大，要传它记下的起飞前比例）；从台面起飞时就是当前比例
 	S.scale0 = opts.scale0 or (opts.fromPad and rocket:GetScale()) or 1
 	S.flightScale = RK.FLIGHT_SCALE
-	local t = 0
-	local function add(sg)
-		sg.t0 = t
-		table.insert(S.segs, sg)
-		t += sg.dur
-	end
-	local b0 = O.bodies[legs[1].body]
-	local e0, tan0 = O.pt(b0, b0.a0), O.tan(b0, b0.a0)
-	-- 爬升：接着当前位置（LaunchShow 已升空）或从台面起飞
-	local s0 = opts.fromPad and padTop or rocket:GetPivot().Position
-	local s1 = s0 + V(0, (opts.fromPad and 90 or 45) * S13, 0)
-	local s2 = e0 - tan0 * (45 * S13)
-	add({ type = "ascent", dur = opts.ascentDuration or (opts.fromPad and 3.6 or 2.6) / speed, pos = function(u) return bez3(s0, s1, s2, e0, 0.35 * u + 0.65 * u * u) end })
-	local last, lastTan = e0, tan0
-	local lapIndex = 0
-	for li, leg in ipairs(legs) do
-		local b = O.bodies[leg.body]
-		if li > 1 then
-			local e, tn = O.pt(b, b.a0), O.tan(b, b.a0)
-			local p0, p1, p2 = last, last + lastTan * (80 * S13), e - tn * (200 * S13)
-			add({ type = "transfer", body = leg.body, dur = 4.8 / speed, pos = function(u) return bez3(p0, p1, p2, e, u) end })
+	if opts.plan then
+		local plan = opts.plan
+		planRoute(S, plan, opts.t0 or 1 / (plan.speed or speed), padTop, opts.fromPad)
+		-- 掠过门（M10）：自己的飞行里把途经星的门转到正对穿门方向（只在本地，cleanup 还原）；邻居（worldFever = false）不动
+		if opts.worldFever ~= false then
+			S.gatePivots = {}
+			local pf = planetsFolder()
+			for _, sg in ipairs(S.segs) do
+				local m = sg.type == "flyby" and pf and pf:FindFirstChild(modelOf(sg.body))
+				local gate = m and m:FindFirstChild("OrbitGate")
+				if gate and not S.gatePivots[gate] then
+					S.gatePivots[gate] = gate:GetPivot()
+					gate:PivotTo(CFrame.lookAt(sg.G, sg.G + sg.dir, sg.radial))
+				end
+			end
 		end
-		for k = 1, leg.orbits do
-			lapIndex += 1
-			local timing = opts.timeline and opts.timeline.laps[lapIndex]
-			local seconds = timing and (timing.gate - timing.start) or b.orbitDur / speed
-			add({ type = "orbit", body = leg.body, lap = k, fever = leg.fever and leg.fever[k] or false, dur = seconds,
-				pos = function(u) return O.pt(b, b.a0 + math.pi * 2 * u) end })
+	else
+		local t = 0
+		local function add(sg)
+			sg.t0 = t
+			table.insert(S.segs, sg)
+			t += sg.dur
 		end
-		last, lastTan = O.pt(b, b.a0), O.tan(b, b.a0)
+		local b0 = O.bodies[legs[1].body]
+		local e0, tan0 = O.pt(b0, b0.a0), O.tan(b0, b0.a0)
+		-- 爬升：接着当前位置（LaunchShow 已升空）或从台面起飞
+		local s0 = opts.fromPad and padTop or rocket:GetPivot().Position
+		local s1 = s0 + V(0, (opts.fromPad and 90 or 45) * S13, 0)
+		local s2 = e0 - tan0 * (45 * S13)
+		add({ type = "ascent", dur = opts.ascentDuration or (opts.fromPad and 3.6 or 2.6) / speed, pos = function(u) return bez3(s0, s1, s2, e0, 0.35 * u + 0.65 * u * u) end })
+		local last, lastTan = e0, tan0
+		local lapIndex = 0
+		for li, leg in ipairs(legs) do
+			local b = O.bodies[leg.body]
+			if li > 1 then
+				local e, tn = O.pt(b, b.a0), O.tan(b, b.a0)
+				local p0, p1, p2 = last, last + lastTan * (80 * S13), e - tn * (200 * S13)
+				add({ type = "transfer", body = leg.body, dur = 4.8 / speed, pos = function(u) return bez3(p0, p1, p2, e, u) end })
+			end
+			for k = 1, leg.orbits do
+				lapIndex += 1
+				local timing = opts.timeline and opts.timeline.laps[lapIndex]
+				local seconds = timing and (timing.gate - timing.start) or b.orbitDur / speed
+				add({ type = "orbit", body = leg.body, lap = k, fever = leg.fever and leg.fever[k] or false, dur = seconds,
+					pos = function(u) return O.pt(b, b.a0 + math.pi * 2 * u) end })
+			end
+			last, lastTan = O.pt(b, b.a0), O.tan(b, b.a0)
+		end
+		local hover = padTop + V(0, 45 * S13, 0)
+		local r0, r1, r2 = last, last + lastTan * (70 * S13), hover + V(0, 60 * S13, 0)
+		add({ type = "return", dur = ((#legs > 1) and 5.8 or 4.2) / speed, pos = function(u) return bez3(r0, r1, r2, hover, u) end })
+		add({ type = "land", dur = 2.6, pos = function(u) return hover:Lerp(padTop, opts.live and u or 1 - (1 - u) ^ 2.2) end })
+		S.duration = t
+		S.hover = hover
 	end
-	local hover = padTop + V(0, 45 * S13, 0)
-	local r0, r1, r2 = last, last + lastTan * (70 * S13), hover + V(0, 60 * S13, 0)
-	add({ type = "return", dur = ((#legs > 1) and 5.8 or 4.2) / speed, pos = function(u) return bez3(r0, r1, r2, hover, u) end })
-	add({ type = "land", dur = 2.6, pos = function(u) return hover:Lerp(padTop, opts.live and u or 1 - (1 - u) ^ 2.2) end })
-	S.duration = t
-	S.hover = hover
 
 	-- 事件：过门闪光、狂热开始 / 结束、尾焰模式
 	local function ev(tt, fn) table.insert(S.events, { tt, fn }) end
@@ -242,6 +445,19 @@ function FS.prepare(rocket, padCF, legs, opts)
 				end
 			end)
 			planned = sg.fever
+		elseif sg.type == "flyby" then
+			-- 掠过门（F2 / M10）：门比绕圈门小一号的闪光环 + 冰蓝火花；进弧时一声呼啸
+			local b = O.bodies[sg.body]
+			ev(sg.t0, function() Sound.play("flyby", nil, 0.9 + 0.08 * (i % 4)) end)
+			ev(sg.gate, function()
+				-- 门已转到正对穿门方向：环的轴 = 飞行方向
+				local side = sg.dir:Cross(sg.radial).Unit
+				local gcf = CFrame.fromMatrix(sg.G, side, sg.dir)
+				local c = S.fever and Color3.new(1, 1, 1) or FLYBY
+				FX.ring(gcf, b.gateR * 0.9, b.gateR * 1.8, c, 0.45, { width = 0.6, height = 0.25 })
+				FX.sparks(sg.G, 18, 1, { Color3.new(1, 1, 1), S.fever and RAINBOW[(i % #RAINBOW) + 1] or FLYBY })
+				FX.flash(sg.G, FLYBY, 50, 3, 0.35)
+			end)
 		elseif sg.type ~= "ascent" and planned then
 			local body = S.segs[i - 1].body
 			ev(sg.t0, function()
@@ -312,6 +528,54 @@ function FS.setFever(S, on, body)
 	end
 end
 
+-- F2 助推（纯表现，用户 12-02 选 A）：掠过门 PERFECT 时由逻辑调 show:boost(i)（i = 这道门在 plan.laps 里的序号）。
+-- 不改任何门的时刻：门后半段按 τ + k·τ² 加速冲出、下一段转场重排（起步更快、到下一站前减速）；
+-- 同时尾焰爆亮、机头破风锥、两道冲击环、白闪、速度线加密，镜头由 FlightCamera 读 show.boostKick 推一下视野
+local BOOST_K = 0.8 -- 门后半段末速度 = 掠过速度 × (1 + 2k)
+local BOOST_TIME = 0.9 -- 特效衰减时长（s）
+-- 助推特效：双环 + 闪光 + 音效 + 破风锥（FS.at 按 S.boostT 衰减，镜头读 show.boostKick）
+local function boostFX(S, t)
+	S.boostT = t
+	local H = S.H
+	local p = S.position or S.rocket:GetPivot().Position
+	local d = (S.velocity and S.velocity.Magnitude > 1e-3) and S.velocity.Unit or Vector3.yAxis
+	local side = d:Cross(math.abs(d.Y) < 0.95 and Vector3.yAxis or Vector3.xAxis).Unit
+	local sc = S.rocket:GetScale()
+	local c1, c2 = Color3.new(1, 1, 1), S.fever and B.hex("FF9AF5") or BOOST
+	FX.ring(CFrame.fromMatrix(p, side, d), 2 * sc, 16 * sc, c1, 0.5, { width = 0.7 * sc, height = 0.2 })
+	FX.ring(CFrame.fromMatrix(p - d * 6 * sc, side, d), 3 * sc, 26 * sc, c2, 0.75, { width = 1 * sc, height = 0.2 })
+	FX.flash(p, c2, 60, 5, 0.4)
+	Sound.play("super", nil, 1.25)
+	if H then H.shock.Transparency = 0.2 end
+end
+
+function FS.boost(S, i)
+	local t = S.lastT or 0
+	local idx, sg
+	for k, s in ipairs(S.segs) do
+		if s.type == "flyby" and ((i and s.gateIndex == i) or (not i and s == S.segment)) then idx, sg = k, s break end
+	end
+	-- 只对掠过门生效，每个门只触发一次（重复调用 / 非掠过门直接忽略）
+	if not sg or sg.boosted then return end
+	sg.boosted = true
+	if t < sg.t0 + sg.dur - 0.05 then
+		sg.boostU = math.clamp((t - sg.t0) / sg.dur, 0, 0.9)
+		sg.k = BOOST_K
+		local nxt, after = S.segs[idx + 1], S.segs[idx + 2]
+		if nxt and nxt.type == "transfer" and after then
+			S.segs[idx + 1] = hopSeg(sg, after, nxt.t0, nxt.t0 + nxt.dur, nxt.body)
+		end
+	end
+	boostFX(S, t)
+end
+
+-- 入轨门 PERFECT（12-02 逻辑新增入轨门）：只播助推特效，不改航线（入轨后各圈时刻固定）；每次飞行一次
+function FS.boostEntry(S)
+	if S.entryBoosted then return end
+	S.entryBoosted = true
+	boostFX(S, S.lastT or 0)
+end
+
 local function segAt(S, t)
 	for i = #S.segs, 1, -1 do
 		if t >= S.segs[i].t0 then return S.segs[i], i end
@@ -330,6 +594,7 @@ function FS.at(S, t)
 	-- 朝向：机头沿速度方向；返航后半段慢慢转回竖直，降落保持竖直
 	local a, b = posAt(S, math.max(0, t - 0.03)), posAt(S, t + 0.03)
 	local dir = b - a
+	S.velocity = dir / 0.06
 	local target = CFrame.identity
 	if dir.Magnitude > 1e-3 and sg.type ~= "land" then
 		local d = dir.Unit
@@ -347,7 +612,11 @@ function FS.at(S, t)
 	local dt = S.lastT and math.clamp(t - S.lastT, 0, 0.25) or 0
 	S.lastT = t
 	local turn = (dt > 0) and (1 - 0.65 ^ (dt * 60)) or 0.35
-	local q = S.lastQ:Lerp(target * base, turn)
+	-- 转向限速（F2 v2）：最快 TURN_MAX 度 / 秒，曲线拐点处不会一帧甩过去
+	local goal = target * base
+	local _, gap = (S.lastQ:Inverse() * goal):ToAxisAngle()
+	if dt > 0 and gap > 1e-4 then turn = math.min(turn, math.rad(TURN_MAX) * dt / gap) end
+	local q = S.lastQ:Lerp(goal, turn)
 	S.lastQ = q
 	-- 尺寸：降落时缩回原尺寸
 	local k = S.flightScale
@@ -381,6 +650,37 @@ function FS.at(S, t)
 		local sc = S.rocket:GetScale()
 		H.glow.Size = V(2.6, 2.6, 2.6) * sc * (S.fever and 1.4 or 1)
 		H.glow.CFrame = H.anchor.CFrame * CFrame.new(0, -0.8 * sc, 0)
+		-- 跃迁光线：只在转场里、速度够快时出，薄板摆在火箭前方、法线朝飞行方向
+		local v = dir.Magnitude / 0.06
+		local w = (sg.type == "transfer" or sg.type == "return") and clamp01((v - WARP_SPEED) / (WARP_FULL - WARP_SPEED)) or 0
+		S.warp = w
+		-- 助推衰减：速度线加密、尾焰爆亮、破风锥罩在机头外（尖在机头前一点）
+		local kick = S.boostT and clamp01(1 - (t - S.boostT) / BOOST_TIME) or 0
+		S.boostKick = kick
+		w = math.max(w, kick)
+		H.warp.Rate = 260 * w
+		if kick > 0 or H.shock.Transparency < 1 then
+			local d = (dir.Magnitude > 1e-3) and dir.Unit or q.UpVector
+			local side = d:Cross(math.abs(d.Y) < 0.95 and Vector3.yAxis or Vector3.xAxis).Unit
+			local nose = p + d * (0.5 * (S.rocket:GetAttribute("Height") or 12) * sc)
+			H.shock.Size = V(9, 12, 9) * sc * (1 + 0.25 * (1 - kick))
+			H.shock.CFrame = CFrame.fromMatrix(nose + d * (H.shock.Size.Y * 0.2), side, d) -- 锥尖伸到机头前方，底边略罩住机头
+			H.shock.Transparency = kick > 0 and 1 - 0.8 * kick or 1
+			H.shockCore.Size = H.shock.Size * V(0.72, 0.8, 0.72)
+			H.shockCore.CFrame = H.shock.CFrame * CFrame.new(0, -H.shock.Size.Y * 0.08, 0)
+			H.shockCore.Transparency = kick > 0 and 1 - 0.45 * kick * kick or 1
+		end
+		if S.flameState and sg.type ~= "land" and sg.type ~= "return" then
+			local want = 1 + 0.9 * kick
+			if math.abs(want - S.flameState[1]) > 0.12 or (kick == 0 and S.flameState[1] ~= 1 and S.boostT) then
+				S:flame(kick == 0 and 1 or want, S.flameState[2], S.flameState[3])
+			end
+		end
+		if w > 0 and dir.Magnitude > 1e-3 then
+			local d = dir.Unit
+			local side = d:Cross(math.abs(d.Y) < 0.95 and Vector3.yAxis or Vector3.xAxis).Unit
+			H.warpDisc.CFrame = CFrame.fromMatrix(p + d * (34 * sc), side, d)
+		end
 	end
 end
 
@@ -411,6 +711,12 @@ function FS.cleanup(S)
 		for _, sg in ipairs(S.segs) do
 			if sg.body then setOrbitFever(S, sg.body, false) end
 		end
+	end
+	if S.gatePivots then
+		for gate, cf in pairs(S.gatePivots) do
+			if gate.Parent then gate:PivotTo(cf) end
+		end
+		S.gatePivots = nil
 	end
 	if S.H then S.H.folder:Destroy() end
 	for _, x in ipairs(S.rocket:GetDescendants()) do

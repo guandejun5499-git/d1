@@ -414,3 +414,463 @@ CFrame.new(Vector3.new(math.sin(a), 0, math.cos(a)) * 122) * CFrame.Angles(0, a,
 - `Workshop.applyTest`：补注释，说明测试配装缺件时是「赠送」，每件最多赠送一次，背包 + 待组装守恒不受影响。
 - 过门窗口 ±0.24 / 0.28 / 0.33 s 已写入设计方案（Web Demo 未同步）。
 
+
+## 18. [美术] M2 UI 控件 `UIStyle.R`（12-01，Studio 未保存）
+
+M2 的面板和 HUD 新元素按 A-F1 定稿改成 Roblox 常见风格。`UIStyle` 末尾新增 `Style.R`（只管外观，不接逻辑）；旧的 `Style.apply` / `Style.button` / `Style.TONES` **没动**，飞行 HUD 的点火 / BOOST / CATCH 继续用霓虹样式（用户 12-01 定）。Studio 与本地 `studio/shared/UIStyle.lua` 逐字节一致（本地 CRLF，换行归一后 30,268 字节）。
+
+| 函数 | 用途 | 说明 |
+|---|---|---|
+| `R.text(label, size?, color?, thick?)` | 白字粗黑描边 | 字体 FredokaOne Bold；中文走系统回退字体（不随字重变粗），靠 2–4.5 px 黑描边撑住 |
+| `R.panel(frame, title?, {close=false})` | 夜空面板 + 粗黑外描边 + 内侧亮边 | 返回 `{frame, title, close}`；`close` 是红圆白叉 TextButton |
+| `R.button(textButton, tone, {icon=, maxText=, thick=})` | 胶囊按钮 | 返回 `ctl`，`ctl:set(text?, tone?)`；色调 `R.BTN`：`ember` 金币购买、`gold` 领取、`emerald` 确认 / 装备、`robux`、`blue` 通用、`danger` 卖出、`slate` 买不起 / MAX / 已拥有（深灰字）、`sun_sky` / `lime_orange` 通行证、`pink`、`off`（未选页签）。带图标的按钮宽度至少约 90 px，否则文字被挤没 |
+| `R.tab(textButton, active)` | 页签 | 选中蓝色，未选深色灰字 |
+| `R.tile(textButton, color, icon, label, dot?)` | 分类方块按钮（U14 入口栏、商店页签） | `color` 见 `R.TILE`（orange / yellow / blue / green / purple / pink） |
+| `R.card(frame, rarity, state?)` | 稀有度卡底 | `rarity` = 普通 / 稀有 / 史诗 / 传说 / 限定 / 活动，或部件档位 1–5；`state` = own / dim / lock；传说加彩虹描边 |
+| `R.icon(parent, name, size?)` | 图标 ImageLabel | 21 个：coin、coins、robux、clover、dice、book、bag、basket、egg、potion、rocket、planet、x2、lock、gift、trophy、crown、star、wrench、gear、bot |
+| `R.reddot(parent, n?)` | 红点角标 | 数字 / nil 小圆点 / false 隐藏 |
+| `R.progress(frame, nodes)` | 节点进度条（U8） | `ctl:set(f, {"done","ready","lock",…})` |
+| `R.counter(frame)` | 金币计数器（U13） | `ctl:set(n)`；`ctl.plus` 是绿色「+」 |
+| `Style.fmt(n)` | 大数字缩写 | 1,234 / 12.4K / 1.2M |
+
+- **图标**：`art/ui/icons/icon_*.png`（512 × 512 透明底，脚本 `art/concept/src/export_icons.py` 从 `ui_kit.py` 导出），12-01 经用户确认以用户账号上传到 Roblox，ID 在 `R.ICONS` 和 `art/ui/icons/asset_ids.json`。
+- **验证**：Edit 里克隆 `UIStyle` 到 `ServerStorage._UIPrevShared` 后 require，在 `StarterGui._UIPreview`（Archivable = false）摆了 U1 Roll 面板、U13 计数器、U14 入口栏、6 种稀有度卡 + 未拥有 / 未解锁 + 部件 5 档、页签 + 红点、进度条、8 种按钮色调和 21 个图标，截图正常。
+- **给逻辑会话**：U1、U4–U10 面板和 U13–U20 HUD 的接线照 A-F1 定稿（`art/concept/A-F1-*.png`）用 `Style.R` 搭；U11 / U12 在 `WorkshopView` / `HarborView` 里改。
+
+### 18.1 [美术] 游戏 UI 用英文（12-01 用户定）
+
+中英两版 `_UIPreview` 对比后，用户定**游戏 UI 文字用英文**（FredokaOne 的圆胖字形 + 粗黑描边，Roblox 味最足；中文只能走系统回退字体）。原画 A-F1 是中文标注，接线时按下表换成英文；表里没有的新文案，沿用同样的写法：短、全大写、能用数字就用数字。
+
+| 中文 | 英文 | 中文 | 英文 |
+|---|---|---|---|
+| 图鉴 | INDEX | 机器人 / 背包 | ROBOTS |
+| 商店 | SHOP | 回收站 | RECYCLE |
+| ROLL 升级 | ROLL UPGRADES | 幸运 | LUCK |
+| 点位 | ROLLS | 概率 | CHANCES |
+| 开蛋 / 木星蛋 | HATCH / JUPITER EGG | 抽 1 个 / 抽 3 个 | HATCH 1 / HATCH 3 |
+| 获得！ | YOU GOT! | 装备 / 已装备 | EQUIP / EQUIPPED |
+| 装备最好的 | EQUIP BEST | 装备位 +1 | +1 SLOT |
+| 卖出 / 一键卖出重复件 | SELL / SELL DUPES | 合计 | TOTAL |
+| 不可卖：待组装 / 基础件 | IN USE / BASIC PART | 金币包 | COIN PACKS |
+| 小包 / 中包 / 大包 | SMALL / MEDIUM / BIG | 最划算 | BEST VALUE |
+| 通行证 | PASSES | 金钱 ×2 / 幸运 ×2 | x2 MONEY / x2 LUCK |
+| 额外点位 | +1 ROLL | 已拥有 | OWNED |
+| 获取金币 / 还差 18,600 | GET COINS / NEED 18,600 | 买不起 | NOT ENOUGH |
+| 常规 / 活动 / 限定 | REGULAR / EVENT / LIMITED | 领取 | CLAIM |
+| 普通 / 稀有 / 史诗 / 传说 | COMMON / RARE / EPIC / LEGEND | 基础 / 高级 / 精英 | BASIC / ADVANCED / ELITE |
+| 限定 / 活动（稀有度） | LIMITED / EVENT | ??? / 飞到海王星解锁 | ??? / REACH NEPTUNE |
+| 组装舱 / 发射！ | WORKSHOP / LAUNCH! | 航线 | ROUTE |
+| 鼻锥 / 燃料舱 / 发动机 / 尾翼 | NOSE / TANK / ENGINE / FINS | 回收支架 | CATCHER |
+| 固定奖金 / 分成 / 完美窗口 | BONUS / SHARE / PERFECT WINDOW | 结算：木星 ✓ | JUPITER LANDED |
+| 掠过门 ×2 / 绕木星 3 圈 / 回收 | FLYBY x2 / 3 LAPS / CATCH | 加成 | BOOSTS |
+| 坠毁 / 保底 | CRASHED / SAFETY COINS | 好的 | OK |
+| 星鲲将在 20 秒后游过木星轨道！ | KUN arrives in 20s near JUPITER! | 木星已解锁！ | JUPITER UNLOCKED! |
+| 新的机器人蛋开放 · 装备位 +1 | NEW EGG · +1 SLOT | 机器人蛋台在这里！ | HATCH ROBOTS HERE! |
+| 幸运药水（倒计时） | LUCK POTION | MAX | MAX |
+
+- 星球名：MOON / MARS / JUPITER / SATURN / URANUS / NEPTUNE；判定字 PERFECT / GREAT / OK 不变。
+- 部件、机器人、蛋的具体名字（扳手豆、木卫指挥官…）英文名待定，先显示中文或由逻辑会话按同样风格起名后交用户确认。
+
+### 18.2 [美术] 英文名（12-01 用户已确认）
+
+原则：同一类用同一个后缀；一看就知道档位高低（Basic → Warp / Star）；部件用全称（见下）。
+
+**部件（4 槽 × 5 档）**：12-01 按用户给的样表改为全称写法（Basic Nose Cone / Aerodynamic Nose Cone / Golden Nose Cone），四个部位统一：鼻锥 Nose Cone、燃料舱 Fuel Tank、发动机 Engine、尾翼 Fins；第 2 档燃料舱沿用 Web Demo 的 Large。名字较长，卡片上用 TextScaled 自动缩字。
+
+| 档位 | 鼻锥 NOSE CONE | 燃料舱 FUEL TANK | 发动机 ENGINE | 尾翼 FINS |
+|---|---|---|---|---|
+| 1 基础 | Basic Nose Cone | Basic Fuel Tank | Basic Engine | Basic Fins |
+| 2 高级 | Aerodynamic Nose Cone | Large Fuel Tank | Turbo Engine | Swept Fins |
+| 3 精英 | Golden Nose Cone | Mega Fuel Tank | Plasma Engine | Grid Fins |
+| 4 史诗 | Meteor Nose Cone | Cryo Fuel Tank | Ion Engine | Blade Fins |
+| 5 传说 | Crown Nose Cone | Antimatter Fuel Tank | Warp Engine | Star Fins |
+
+**维修机器人（16）**
+
+| 蛋 | 普通 COMMON | 稀有 RARE | 史诗 EPIC | 传说 LEGEND |
+|---|---|---|---|---|
+| Moon Egg 月球蛋 | Wrenchy 扳手豆 | Bunny Fixer 月兔修理员 | Crater Scanner 环坑扫描仪 | Moonlight Knight 月辉骑士 |
+| Jupiter Egg 木星蛋 | Stripe Welder 条纹焊工 | Storm Copter 风暴螺旋桨 | Red Spot Pincer 红斑巨钳 | Jovian Commander 木卫指挥官 |
+| Neptune Egg 海王星蛋 | Frosty Hammer 冰晶小锤 | Deep Diver 深海潜修 | Gale Patcher 极风修补者 | Trident King 海王三叉 |
+
+- 限定 LIMITED：Golden Smith 黄金工匠、Neon Kitty 霓虹喵、Pixel Dragon 像素龙。
+- 活动 EVENT：Baby Kun 鲲宝。
+
+**回收支架 L1–L6**：Basic Catcher 基础 / Hydraulic Catcher 液压 / Heavy Catcher 重型 / Starlight Catcher 星辉 / Aurora Catcher 极光 / Halo Catcher 星环。
+
+**火箭型号（图鉴）**：满圈号 Orbiter、富豪号 Tycoon、精工号 Precision；前面带星球名，例如 JUPITER TYCOON（木星 · 富豪号）。
+
+**事件与道具**：星鲲 Star Kun（横幅里简称 KUN）、光球 Star Orb、鲲鳞 Kun Scale、幸运药水 Luck Potion、虫洞之门 Wormhole Gate（12-01 由「星系之门」改名）、关卡 2 预告字幕「NEW GALAXY COMING SOON」。
+
+- **12-01 用户确认 18.2 节全部英文名；档位叫法用现行五档**：基础 BASIC / 高级 ADVANCED / 精英 ELITE / 史诗 EPIC / 传说 LEGEND（不用样表里的「初级 / 中级 / 高级」）。
+- **切换英文的时机（12-01 用户定）**：等逻辑会话把界面改英文时两边一起改，避免中英混排。届时分工：
+  - 美术：`PartPad.NAMES` / `SLOT_NAMES` / 档位标签 / 基础件卡片文字，`CatchArms.LEVELS[].name` 和升级牌文字，`AssemblyBay` 卡片，建造脚本里的场景文字（`06_home_roll` 概率牌等，需在 Studio 重跑建造脚本）。验收台不动。
+  - 逻辑：`WorkshopView`、`HarborView`、`FirstFlight.client`、`Workshop.lua` 等拼接的中文提示，按 18.1 对照表。
+
+### 18.3 [美术] 场景文字已换英文（12-01，Studio 未保存）
+
+逻辑会话改完界面后，美术侧按 18.1 / 18.2 同步切换。Studio 和本地逐字节一致（换行统一为 LF 后：PartPad 12,905、CatchArms 17,339、AssemblyBay 8,318、B03 9,166、B05 16,285、B06 5,174、B07 3,796、B12 4,984）。
+
+| 位置 | 中文 → 英文 |
+|---|---|
+| `PartPad.SLOT_NAMES` | 鼻锥 / 燃料舱 / 发动机 / 尾翼 → NOSE / TANK / ENGINE / FINS |
+| `PartPad.NAMES` | 18.2 全称（Basic Nose Cone … Antimatter Fuel Tank … Star Fins） |
+| `PartPad.RARITY[].label` | BASIC / ADVANCED / ELITE / EPIC / LEGEND（去掉中文后缀） |
+| 基础件卡片 | 背包不限量 · 不出售 → FREE · UNLIMITED |
+| `CatchArms.LEVELS[].name` | Basic / Hydraulic / Heavy / Starlight Catcher（L5 / L6 做 M6 时用 Aurora / Halo Catcher） |
+| 升级牌 | CATCHER；LV1 Basic Catcher · CATCH +10；UPGRADE → LV2 …；MAX · PERFECT WINDOW 0.36s；按钮 E · UPGRADE / MAX |
+| `AssemblyBay` 状态屏 / 停靠卡 | LOAD PARTS · n / 4 · FROM YOUR BAG；READY · PRESS E TO BUILD；BUILDING · PLEASE WAIT；空位 EMPTY |
+| B03 木星锁牌 | 🔒 JUPITER · LOCKED / NEED Δv 900 |
+| B05 组装舱控制台 | WORKSHOP / E · OPEN |
+| B06 概率牌 | EVERY PAD ROLLS · ELITE IN 10 / BASIC 55% · ADVANCED 35% · ELITE 10%（第二行运行时由逻辑客户端改写） |
+| B07 家园店招、B12 广场商店 | COMING SOON / PUBLIC SHOP |
+
+- `ServerStorage.WorldBuild` 之前没有 `B07_home_misc`，这次按本地 `07_home_misc.lua` 新建。
+- 场景里已建好的 40 处文字是按对照表直接替换的，**没有重跑整份建造脚本**，免得冲掉别的会话在 Studio 里后加的东西；以后重跑建造脚本，生成的也是英文。验收台（`_PartsReview`、`_P0Review`、`_PaidBrackets`、`_DroneReview`）保持中文不动。
+- `StarterGui._UIPreview` 里还是上个会话留的中文预览（Archivable = false，不随存档保存，Play 时也不会克隆到玩家界面）。
+- `UIStyle.R.card` 的稀有度键名仍是中文（普通 / 稀有 / 史诗 / 传说 / 限定 / 活动）或档位数字 1–5，只作内部键名用，不显示到界面上。
+
+## 19. [美术] S4 六星 / M1 部件按原画重做（12-01 验收通过，Studio 已保存 v164）
+
+**贴图**：`art/textures/*.png`（脚本 `src/make_textures.py`，SVG → 无头 Chrome），ID 见 `art/textures/asset_ids.json`。星球贴图是 2:1 等距柱状图。
+
+**星球贴图球**：SpecialMesh 一设 TextureId 就自动变成 FileMesh，内置 Sphere 贴不了图。用 `MeshId = rbxassetid://14255874510`（Creator Store「Earth UV Sphere MESH」，网格尺寸 200），`Scale = size / 200`，靠 `VertexColor` 压暗 / 着色。
+
+**PlanetFX**（`OrbitShared.PlanetFX`）：
+- 星球模型里特性特效件挂属性 `FXLayer` 1–4，最外层另加 `FXOuter = true`。
+- `setLocked(model, locked)`：锁定只显示最外层并淡 35%，粒子发射率 ×0.65，同时显示锁定件 `ShieldHex`、`LockIcon`、`GlowAnchor.LockGlow`。原值存在属性 `FX_*`。
+- 隐藏的 PulseFX 件打 `FXHidden`，RocketFX 跳过；`FXMaxDist` 放宽脉冲距离（星球用 6000）。
+
+**BillboardGui 尺寸上限**：在屏幕上超过约 400 px 时整个不画（不是透明度问题）。星球的 `LockGlow` 和部件的日冕光轮贴得很近时都会消失，所以部件日冕控制在 7–8 格。
+
+**实线光环**（PartsT45 `ring`）：
+- 透明挂点上两个 Attachment，位置 (±r, 0, 0)，Axis 分别是 ±Z；两条 Beam 互为首尾，`CurveSize0 = CurveSize1 = 4/3·r`，拼成整圆。
+- `FaceCamera = true`，任何角度都是实线；外面再叠一层宽 3–5 倍、透明 0.72 的淡光。
+- `Model:ScaleTo` 会连 Beam 宽度、弯度、Billboard 尺寸、粒子一起缩放，飞行和组装舱的缩放不用另外处理。
+
+**MeshPart 贴图 alpha**：`Transparency = 0` 时贴图透明处画成黑色，设 0.02 才按 alpha 透出底下的零件（流星鼻锥斜纹套锥）。
+
+**BuildLib.holo**：Beam / Trail 染成全息色（透明 0.75），Decal / Texture 染色（0.75），BillboardGui / 粒子关闭，MeshPart 去掉 TextureID。
+
+**第 4–5 档燃料舱不挂家园色带**（原画没有）；舷窗 / 竖窗朝部件本地 +Z，和 1–3 档一致。`_M1Review` 是从背面看过去的。
+
+
+## 20. [美术] F4 史诗 / 传说揭晓（12-01，待验收，Studio 未保存）
+
+- `RollReveal`：`RR.PILLAR_H` / `PILLAR_W` / `HOLD` 都是 5 档；传说台在排序里前面多一段 `RR.LEGEND_PAUSE`（0.45 s）蓄力，`p.chargeAt` 事件；蓄力和揭晓后 0.5 s 内每帧 `pad:PivotTo(PC * 抖动)`，`cleanup` 会把台子放回 `PC`。演出中间不要对这座台另调 `PivotTo`。
+- 史诗 / 传说光柱锚点挂 `PillarSparks` 粒子（Disc），传说另有 `_ShowFX.LegendRain`（光柱上方 26 格、14 × 14 盘）。
+- `PartPad`：`elitePillar(cap, ring, PC, top, reveal, tier)`，`P.PILLAR_TIER[3..5]` 定全高 / 常驻高 / 宽；传说 Beam 用 6 色 ColorSequence + Segments 10。
+- 调用方（逻辑）：RollReveal 能收 1–5 档；什么时候放开由 v3.2 档位开放和 Studio 测试开关决定（等用户安排），开出 4–5 档时按 `show.duration` 实时播。
+- 12-01 追加：第二批 7 个图标已上传并写进 `R.ICONS`：`nose` / `tank` / `engine` / `fins`（部位通用图标）、`egg_moon` / `egg_jupiter` / `egg_neptune`（蛋）。F4 已验收。
+
+
+## 21. [美术] F2 掠过镜头与长航线（12-02，白模待验收，Studio 未保存）
+
+**调用（逻辑 FirstFlight.client）**
+
+```lua
+flight = FS.prepare(launch.rocket, launch.home, nil, {
+	plan = plan, t0 = intro,            -- intro = 1 / plan.speed：服务器 t 里 FS 的 0 点
+	launchArea = area, scale0 = launch.scale0, catchClosed = launch.catchPose0,
+	speed = plan.speed, live = true, landing = "crash" })
+flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMap
+```
+
+- 传了 `opts.plan` 就不看 `legs` / `timeline` / `ascentDuration`。`show.duration = plan.duration − t0`。
+- 段：`ascent → (flyby → transfer)… → transfer → orbit… → return → land`；`show.segment.type / .body`、`show.velocity`、`show.warp`。
+- 掠过弧：`O.pt(b, b.a0 + sign · 0.42 · (2u − 1))`，sign 取「从上一站飞向下一站」那一侧（门环前后对称，倒着穿也好看）；门在弧中点 = `gate − t0`。门之间有空档（≥ 0.3 s）时弧 = 整个掠过窗口，否则只用 `FLY_SHARE`（0.6），其余给转场。
+- 转场 `hopSeg`：三次贝塞尔（控制点沿前后两段的飞行方向，长 0.32 × 距离），参数用 Hermite 缓动，两端斜率 = 前后段速度 · dur / 3L，所以和掠过弧 / 轨道速度接得上、中间最快。
+- 过门事件：绕圈门照旧（金环，`live` 时在一圈结束）；掠过门在 gate 时刻冰蓝小环 + 火花 + 点光，进弧时 `Sound.play("flyby")`。
+- 跃迁光线：`FlightFX.WarpDisc`（30 × 0.2 × 30 看不见的板，摆在火箭前方 34 · scale、Y 轴朝飞行方向）+ 粒子 `Warp`（Box 形、往 −Y 喷、VelocityParallel、LockedToPart、Squash 3）。只在 `transfer` 段，`Rate = 260 · warp`，`warp = (v − 240) / (700 − 240)`。
+- `setFever(on, body)` 6 颗星都认；`setOrbitFever` 对没几何的 key 直接返回。
+
+**FlightCamera**（认领到美术）：`View:follow(r, eyeOff, lookOff, dt, rate)` 缓动「相对火箭的偏移」；`aim` 会清掉 follow 状态。掠过 `eye = r + (−d·40 + radial·14 + across·18)·S`、`look = r + (c − r)·0.3 + d·10·S`；转场巡航 `(−d·48 + side·22 + up·12)·S` 看向 `d` 和下一星方向的中间，按 warp 收到 `(−d·40 + up·8)·S`；FOV：掠过 +8、跃迁最多 +24。
+
+**逻辑要改的**：`RouteShow` 去掉木星代演（`Route.body` / `feverBody` 有几何就返回 key；`build` / `map` 不再需要）；`Rules` 在掠过门之间加转场时间（用户 12-02 要求）。
+
+**v2（12-02 实飞反馈「掠过镜头晃、入轨 / 出轨角度不自然」后重做，FlightShow LF 33,190 / FlightCamera 5,781，Studio 逐字节一致）**
+
+- 掠过段 `flybySeg` 改成**穿门直线**：`pos = G + D · s`，G = 门点，D = 来路和去路的平均方向（压到切平面附近，指向星心的分量只到「直线最低点仍高出星面 15%」为止）。速度 `v = clamp(0.5 · min(进, 出), 40, 420)`，门在 `gate − t0`。段上带 `seg.dir` / `seg.radial`（镜头用）、`seg.gateIndex`（= plan.laps 下标）。
+- 掠过门按穿门方向转：`prepare` 时 `gate:PivotTo(CFrame.lookAt(G, G + D, radial))`，原 pivot 存 `S.gatePivots`，`cleanup` 还原（`opts.worldFever == false` 时不动门）。
+- 转场 / 爬升 / 返航统一 `curveSeg`（三次贝塞尔 + Hermite 缓动，两端斜率按前后段速度，夹 0.02–2.5），起止速度都接得上。轨道段带 `final`（最后一圈）。
+- 火箭转向限速 `TURN_MAX = 220` 度 / 秒（`FS.at` 里四元数插值按角度截断），曲线拐点不再一帧甩过去。跃迁光线在返航段也开。
+- **助推（用户选「A 纯表现」）**：`flight:boost(i)`，i = 掠过门在 `plan.laps` 的下标；每门只触发一次，非掠过门 / 重复调用直接返回。效果：门后半段 `s = v·dur·((bu−ub) + (1−bu)(τ + 0.8τ²))`（末速约 2.4×），重算下一段转场让速度接上；两道 FX 环 + 闪光 + `super` 音效（1.25 倍音高）+ 机头破风锥 `FlightFX.BoostShock`（ForceField 冰蓝，0.9 s 淡出）+ 跃迁线 / 尾焰加强。`show.boostKick`（1 → 0）给镜头。不改服务器时间轴和判定。
+- **FlightCamera v2**：方向 = 火箭速度按 `DIR_RATE 2.5` 缓动；`View:ideal` 按段给 `mode, eye, look, fovAdd`：ascent / flyby（段自己的固定坐标系，从后 46 → 34 贴近，偏外 12、偏侧 16，FOV +8）/ orbit（远景，最后一圈 u > 0.85 交回追尾）/ land / chase（转场看向下一星 40%，返航前半段逐渐转向家园，跃迁收成正后方、FOV 最多 +24）。换模式时按「相对火箭的偏移」淡入：orbit 2.0 s、land 1.6 s、flyby 1.2 s、chase 1.0 s。助推时镜头后推 16 · S、FOV +12（sin 包络）。
+- 离线测量（海王星 T5 speed 2，FLYBY 仍 1.2）：掠过镜头 17–100 度 / 秒（v1 是 300–400），返航起点 111（v1 1757），落地 156（v1 326），火箭转向全程 ≤ 218（v1 转场 500–700）；带助推时掠过速度 81 → 204–239。门测完全部还原。
+
+**逻辑要接的（v2）**：本人飞行掠过门 PERFECT 时调 `flight:boost(i)`；`Economy.FLYBY` 用户要拉长（美术建议 2.0 s），改了之后美术复测镜头。
+
+**v2.1（12-02，逻辑已接 boost、FLYBY = 2.0 之后复测；FlightShow LF 33,764 / FlightCamera 6,249，Studio 逐字节一致）**
+
+- 镜头淡入改成：位置按「相对火箭偏移」线性过渡，朝向每帧从当前朝向往（移动中的）目标朝向转「剩余份额」`(w − w上帧) / (1 − w上帧)`。原来两个偏移直接 Lerp，目标绕星转过 180° 后会翻到另一侧，火星入轨出现 450 度/秒的单帧尖峰；现在是 154。
+- 破风锥加 Neon 内壳 `FlightFX.BoostShockCore`（外壳的 0.72 / 0.8 倍，透明度 1 − 0.45 · kick²），整体前移到锥尖伸出机头（中心 = 机头 + d · 0.2 · 高）。ForceField 外壳单独在高透明度下几乎看不见。
+- 复测（FLYBY 2.0，掠过窗口 speed 2 时 1.0 s）：海王星 T5 掠过镜头 20–93、转场 ≤ 148、入轨 139、返航 111、落地 109；土星 T4 / 火星 T3 / 月球 T1 各段都 ≤ 155。爬升前先走点火蓄力时爬升 39。截图 `art/review/F2_助推_破风锥_侧面.jpg`、`F2_助推_飞行镜头.jpg`（木星门 PERFECT 后 0.13 s；Edit 里粒子不喷、FX 环 / 闪光已淡出）。
+
+**v2.2（12-02 用户实飞反馈「火箭落地，camera 来回晃动 2 下」；FlightShow LF 34,240 / FlightCamera 6,560，Studio 逐字节一致）**
+
+- 原因在 FlightCamera（不是 CatchShow / ShowFX 的震动）：返航转竖直下落时，追尾镜头被带到火箭正上方，水平朝向绕竖直轴扫了约 160°；降落镜头又从俯视 -80° 淡入，俯仰被抬到仰视 +13° 再落回。
+- 改法：轨道镜头一直用到最后一圈结束（去掉 `final` 段最后 15% 交回追尾），返航一开始就一次淡入（`BLEND.land` 1.6 s）到「落地侧拍跟随」，返航和降落全程都用它：`eye = r + off · (1 + 0.5 · clamp(h / 120S))`，`off` = 原落地镜头偏移 `frame(−16, 6.5, 25) · S`，`look = r + Y · (降落 3 → 5，返航 3)`。镜头和火箭平齐、一起下降，最后停在原落地构图上。追尾只剩转场在用。
+- 实测（4 种配装，plan 先过 `RouteShow.showPlan` 去掉入轨门）：返航最快 66 度/秒、降落 ≤ 3，全程各段 ≤ 154；俯仰范围 -21° ~ -5°（原 -80° ~ +13°）。
+- 新接口 `flight:boostEntry()`：入轨门 PERFECT 时逻辑调（本人飞行）。只播助推特效（`boostFX`：双环、闪光、super 音效、破风锥、`boostKick` 镜头后推），不改航线（入轨后各圈时刻固定）；每次飞行只生效一次。`FS.boost` 的特效部分也改走 `boostFX`。
+- 测试注意：`Rules.performance` 现在带 `{kind = "entry"}`，直接传给 FlightShow 会少一段转场；测试要和 FirstFlight 一样先过 `StarterPlayerScripts.RouteShow.showPlan(plan)`。
+
+## 22. [美术] M6 回收支架 L5 极光 / L6 星环 + 待机特效 + F12 升级特效（12-02；M6 已验收，F12 待验收，Studio 未保存）
+
+- **文件**：`studio/shared/CatchArms.lua`（`armL5` / `armL6`、`footBase` 第 5 / 6 级、`A.build` 台面环）；验收台 `studio/world/15_m6_review.lua` ↔ `ServerStorage.WorldBuild.B15_m6_review` → `Workspace.OrbitWorld._M6Review`（世界 z ≈ 280，家园背后；从左到右 L4 对照 / L5 合拢 / L5 张开 / L6 合拢 / L6 张开，前四座夹满配传说火箭）。验收台不删，等用户说。
+- **LEVELS**：L5 `Aurora Catcher`（bonus 3000、share 0.20、win 0.42、cost 300000、`4FE3D0`、h 12.5、foot 0.7）；L6 `Halo Catcher`（9000、0.25、0.48、cost nil、`FF9A2E`、h 13）；L4 cost 改为 20000。数值以 `Economy.BRACKET` 为准（逻辑所有），这里只是镜像。
+- **L5 极光**：浅青半透明水晶柱（`SmoothPlastic` `7FEFE2` T 0.3 —— Glass 在夜空下会折成深蓝，别改回）三段下宽上窄 + 柱芯青 / 紫极光 + 深蓝套环光缝；紫 / 绿螺旋丝带 Beam（SpinFX）；水晶菱形关节；深蓝臂 + 紫色背鳍（靠柱高、向爪斜下）+ 青底光；磁力爪（上下弯爪 + 三道呼吸磁场弧）；柱顶一圈 Beam 光帘（青 → 绿 → 紫、往上渐隐，SpinFX 慢转）+ 绿色光环。
+- **L6 星环**：白柱 + 4 道金肋 + 三道金环（彩虹细带）；三道倾斜星环 Beam（外金内彩虹，相邻反向转）；6 片金碎片绕柱；金环关节 + 红宝石；白臂 + 金脊 + 彩虹带；C 形金爪（内圈彩虹、两端红 / 蓝宝石）；金冠 + 彩虹宝石。台面：L5 青色细环、L6 金环 + 彩虹细环。
+- **待机特效**（用户「极光、星环支架上面添加符合主题的特效」）：粒子 + 点光，全挂在透明 deco 件上，随臂开合一起动。
+  - L5：`AuroraMist`（柱身青 → 绿 → 紫柔光团缓升）、`AuroraRise`（光帘顶飘出的光点）、`MagSpark`（爪口射向火箭的青色磁场火花）、关节 / 光帘点光（0.7 / 0.6）。
+  - L6：`StarDust`（金白星芒沿柱上升闪烁）、`GemAura` + `GemGlint`（宝石金色光晕 + 间歇星芒）、`ClawGlint`（C 爪彩虹闪点）、关节 / 宝石点光（0.6 / 0.7）。
+  - 点光亮度别调高：1.4–1.6 时整支火箭和台面被染黄。
+  - 粒子在 Edit 截图里拍不到，Studio 视口里能看到；SpinFX / RainbowFX / PulseFX 只在 Play 里动。
+- **升级牌数值归逻辑**（12-02 逻辑会话提议，约定 3）：`A.updateBoard(board, level, info)` / `A.boardLines(level, info)` 加可选 `info = { name, bonus, share, win, cost, nextName, nextBonus, nextShare, nextWin }`。
+  - 传了 `info` 就只按它显示：`nextName == nil` 为满级（按钮变灰 MAX）；`cost` 是升到下一级的价格；有 `nextBonus` 时升级行写成「UPGRADE → LV n Name · +bonus」。
+  - 不传就沿用 `A.LEVELS`（兼容）。以后 `A.LEVELS` 只管模型（颜色、臂高、地脚），数值不用再对齐。
+  - 逻辑在 HomeSession / FirstFlight.server 里从 `Economy.BRACKET` 和 `Text.CATCHER` 取值传进来。
+- **F12 升级特效**：新模块 `studio/shared/CatchUpgrade.lua` → `OrbitShared.CatchUpgrade`（客户端）。原来升级只有换模型 + 音效 + 提示，没有画面，所以新做一套、各级换配色。
+  - 调用：`CU.play(area, level)`。`area` = 含 CatchArms 的 LaunchArea；会等到 `area.CatchArms` 的 `Level` 属性等于 level 再播（最多等 3 s，复制延迟兜底），不阻塞。`CU.playOn(arms)` 直接对一个 CatchArms 模型播，测试用。
+  - 约 2 s：
+    1. 台面冲击环 + 闪光（L5 / L6 轻震）；
+    2. 每根支架一道半透明 Beam 光柱，三道能量环从脚扫到顶（开合姿态都跟着支架轴）；
+    3. 顶端爆开：L1–L4 用等级色火花；L5 极光柔光团 + 青色火花；L6 星芒 + 彩虹火花；
+    4. 台面第二道环：L5 青紫；L6 金环 + 彩虹环 + 彩虹纸屑。
+  - 只生成 `_ShowFX` 和 Terrain 下的临时件，播完自动清理，Edit 里也能预览。
+  - 接线（逻辑）：WorkshopView 收到 `op == "upgrade"`（以及测试用 `testLevel`）时，在放 `sound.chord("unlock")` 的地方调 `CU.play(self.area, w.level)`。
+
+## 23. [美术] M2 维修机器人 16 款 + M3 机器人蛋 3 个（12-02，待验收，Studio 未保存）
+
+按原画 A-E3 做，全部运行时生成（零件 + 自带特效），验收台 `Workspace.OrbitWorld._M23Review`（`_M6Review` 后面，z ≈ 300–345；建造脚本 `studio/world/16_m23_review.lua` = `ServerStorage.WorldBuild.B16_m23_review`）。
+
+**`OrbitShared.RobotKit`**（`studio/shared/RobotKit.lua`）
+- `RK.build(id)` → Model `Robot_<id>`：脸朝 −Z，WorldPivot = 身体中心，高约 2.5 格（R15 的一半）。所有零件 Anchored、不碰撞、不查询。
+- 属性：`RobotId`、`Rarity`（1 普通 2 稀有 3 史诗 4 传说；限定和鲲宝按 4）、`Kind`（egg / limited / event）。
+- 挂点（Attachment）：`ToolTip`（修理工具尖端，F6 修理光束从这里出）、`Thruster`（底部喷口）、`TrailTop` / `TrailBottom`（Trail 已挂好：普通无、稀有蓝、史诗紫、传说彩虹）。
+- 自带特效：喷口火焰脉动 + 光点粒子、眼睛 / 灯条 PulseFX、旋转件（螺旋桨、光环、火环）用 SpinFX（SpinFollowParent），传说级有光晕粒子 + 点光；各款专属：moon_3 扫描光束、moon_4 金色月牙翼、jupiter_2 螺旋桨、jupiter_4 双火环 + 小卫星 + 电弧、neptune_4 冰翼 + 三叉戟 + 冰潮 + 雪花、limited_3 像素火焰、kun 半透明身体 + 星点。动起来依赖客户端 RocketFX（Play 里才动）。
+- `RK.IDS`（16 个 ID）、`RK.RARITY_COLOR`。
+- 逻辑侧 RobotFollow 每帧 PivotTo(lookAt)，机器人脸朝前进方向。
+
+**`OrbitShared.EggKit`**（`studio/shared/EggKit.lua`）
+- `EK.build(id)`（moon / jupiter / neptune）→ Model `Egg_<id>`：蛋壳 2.3 × 3，属性 `EggId`；裂纹 `Crack`（Neon 折线，透明 0.45，F5 摇晃时可以调亮）；自带光点粒子和点光。
+- `EK.shards(id, cf)` → Model `EggShards`，子模型 `Shard_i`（月球 5 片、木星 / 海王星 6 片），每片属性 `Dir` = 世界坐标的炸开方向。F5 开蛋：隐藏蛋 → 在同一 CFrame 生成裂片 → 沿 Dir 飞出 + 旋转 + 淡出。
+- `EK.IDS`、`EK.COLOR`（蛋主色，可用于光柱 / 纸屑）。
+
+**12-02 追加：传说 / 限定 / 活动本体加强特效（`ULTRA`，用户「体内冒出红黑色火焰之类，做夸张」）**：`RK.build` 末尾对 7 款再叠一层，接口不变。
+- 体内火焰用 `fire_main.dds` 粒子从身体体积往上冒；「黑焰」= LightEmission 0 的暗色火放在发光火后面（ZOffset −1）。
+- moon_4 白金圣焰 + 背后月光轮（光环 + 12 道光芒慢转）+ 3 颗小月球环绕 + 月尘；jupiter_4 红黑烈焰 + 3 道闪电快闪 + 脚下风暴漩涡快转 + 火星；
+  neptune_4 冰焰 + 两圈冰棱反向环绕 + 三叉戟顶电光 + 气泡；limited_1 熔金火焰 + 背后双齿轮 + 5 枚金币环绕；
+  limited_2 粉紫电焰 + 粉 / 青交叉光环（带电子）+ 8 块故障方块快闪 + 电火花；limited_3 红黑魔焰 + 红眼 + 8 块像素火块环绕 + 黑火吐息；
+  kun 星河双旋臂 + 头顶星冠 + 星云柔光 + 星光上浮。
+- 每款 37–62 个零件、6–10 个发射器。粒子和旋转只在 Play 里可见。
+
+## 24. [美术] F5 开蛋演出 + F6 机器人维修 / 回舱重组（12-02，待验收，Studio 未保存）
+
+**F5 `OrbitShared.EggShow`**（新模块，`studio/shared/EggShow.lua`，客户端）
+- `ES.play({stand, egg, robots, camera, onReveal})` 阻塞：抽 1 约 4.4 s，抽 3 约 5.3 s。`stand` = 家园 `ShopSlots` 里 `ShopKind = "eggs"` 的 Model（演出放在台顶 `Tier2` 上，台上展示蛋 `ShowEgg` / `Crater` 用 LocalTransparencyModifier 暂时隐藏）；也可以直接给 `at`（台面中心，LookVector 朝观众）。
+- 时间轴：蛋从 9 格高处落下（冲击环 + 尘土）→ 0.8–2.0 s 摇晃加速、裂纹亮起，最后 0.4 s 变成稀有度色 → 破壳（EggKit 裂片沿 Dir 炸开淡出、闪光、冲击环）→ 机器人 1.35 倍升起转一圈。稀有以上有光柱，史诗以上有纸屑，传说加全屏白闪、金色放射光芒和彩虹纸屑。抽 3 按稀有度从低到高依次破壳，间隔 0.45 s。
+- 默认切镜头到台前（Scriptable），演完还回 Custom；`camera = false` 不动镜头。`onReveal(i, id)` 在每只破壳时回调（全服公告由逻辑做）。
+- 坑：演出对象 S 上的台面字段叫 `stage`，不能叫 `at`（会盖掉 `S:at(t)` 方法）。机器人要在进 DataModel 前 `ScaleTo`，SpinFX 进场时才记相对位置，之后再缩放会错位。
+
+**F6 `CrashShow`**（改动，接口不变：`X.play(area, rocket, {robot = id, rebuild = bool})`，仍阻塞约 5.4 s）
+- `opts.robot`：找到 `workspace._RobotFollow` 里本玩家（名字含 `_<玩家名>_`）、`RobotId` 相同的跟随模型并隐藏，换成 1.8 倍同款从它的位置飞到发射台靠玩家一侧、火箭半高（半径 6.5）。2.9–4.5 s 绕火箭转 120°，ToolTip 射出稀有度色光束，落点上下扫、冒火花（传说是彩虹火花），部件照旧飞回；4.5 开心转一圈，4.9–5.4 飞回跟随位置，恢复跟随模型。没有跟随模型时从 `opts.robotFrom` 或角色旁出发。
+- `opts.rebuild`（首航没有机器人）：2.2 s 起组装舱射出青色牵引光束，碎片被吸进舱里隐藏；3.0–3.6 s 舱里焊花 + 闪光；3.7 s 起部件从舱里沿高弧线一件件飞回卡位。没有用完整的 AssemblyShow，因为它会替换台上的火箭模型，和 FlightShow 的 cleanup 冲突。
+- 没有 RobotKit 或者生成失败时退回原来的无人机。
+
+## 25. [美术] M7 星鲲模型（12-02，待验收，Studio 未保存）
+
+- 用户「继续做 M7」，按原画 A-E4（星际鲲鹏）做。新模块 `OrbitShared.KunKit`（本地 `studio/shared/KunKit.lua`，Studio 逐字节一致）。
+- **接口**：
+  - `KK.build({lod = "near" | "far", scale})`：返回 Model「StarKun」，朝 −Z。
+  - `KK.wave(base, t, amp)`：返回沿身体的采样函数。
+  - `KK.pose(kun, sample, t)`：按采样摆好每一节，并扇动翅膀、鳍、尾鳍、星系盘。
+  - `KK.LENGTH`：全长，约 284 格。
+  - F7 巡游可以把 `sample(d)` 换成沿路线曲线的采样（d = 离头的距离），每帧调用 `pose`。
+- **结构**：
+  - Head：头、下颌、喉褶、发光蓝眼、9 片金白冠刃、两片胸鳍。
+  - Seg_1..12：每节有 `Offset` 属性，半径 26 → 7；藏青背和珍珠白腹，背上一颗金点。
+  - 鹏翼 Wing_L/R：在 Seg_2，金骨、半透明翼膜、12 片主羽和 10 片次羽。
+  - 星系盘 Galaxy_L/R：在 Seg_3。
+  - Tail：尾柄、小鳍、尾鳍。
+  - 会动的子件带属性 `Rest` / `Flap` / `Side`。
+- **两档细节**：
+  - near（191 零件）：多出每节两道金纹半环（Beam）、体侧星光、6 条星云 Trail 和尾部星尘。
+  - far（124 零件）：没有 Beam，羽毛减到 4 + 3 片，多一层 `FarGlow`。
+- **缩放**：`scale` 用 ScaleTo，再把 `Offset` / `Rest` 一起乘上；建好之后不要再缩放。
+- **验收台**：`Workspace.OrbitWorld._M7Review`，由建造脚本 `studio/world/17_m7_review.lua`（`ServerStorage.WorldBuild.B17_m7_review`）生成。
+  - near 在 (−150, 70, 470)，far 在 z = 600，头都朝 −X。
+  - 客户端脚本 `KunReviewAnim` 在 Play 里让两条一起游。
+- **踩坑**：Attachment 要先设 Parent 再设 WorldPosition，否则会按原点算局部坐标，金纹半环整排跑到身体外面。已修。
+- **12-02 v2 重做**：用户反馈第一版「像虫，不像星鲲，要类似鲸鱼的体型和头部」，按原画重做。
+  - **鲸身**：节距 16 改成 14；每节改为长 50 格的椭球，大幅重叠，连成光滑鲸身。半径 27 → 6.2，前粗后细。
+  - **鲸头**：头背（54×50×130）+ 宽扁长吻 + 白色大下颌（比上吻略突出）+ 吻脊 + 口裂线；喉褶顺着下颌弧度；眼睛改小，放在口裂后上方。
+  - **金纹**：去掉每节一圈的金色半环（像虫子体节），改成从头背铺到第 10 节的金纹网格（5 条经线 + 每节一道横缝，`GoldSeam`）。
+  - **鹏翼**：往上后方掠起，飞羽加宽。
+  - **胸鳍**：又长又窄的座头鲸式。
+  - **星系**：挪到 Seg_4，贴在体侧，只有中间鼓出，改成轻微晃动、不再整体旋转。
+  - **尾巴**：细尾柄 + 每边 3 根扇形羽尾，每根羽尖拖一条尾迹。
+  - 零件数：near 282 件、121 条 Beam；far 143 件。`KK.LENGTH` = TAIL_D + 90 = 288。接口不变。
+- **12-02 v3 优化**（用户 4 条：龙角、发光有威慑的眼、翅膀按原画加材质、尾部拖尾）：
+  - **龙角**：去掉冠刃，换成一对鹿形龙角 `Horn`。主干 5 节圆柱，粗 7.5 → 1.8；下段金属金、上段亮金；带 3 根分叉 `HornTine`；角尖 `HornTip` 发光并冒星火。角根后面加一小束金白鬃 `Mane`。
+  - **眼**：改成杏仁形发光眼 `Eye`（15×6.6），配深色竖瞳 `Pupil`、高光、深色眼眶 `EyeSocket`、前低后高的怒眉 `Brow` + `BrowGold`。光晕粒子 `EyeHalo`、星火 `EyeSparks`、PointLight 亮度 3；外眼角往后拖一道眼光 `EyeGleam`（Beam），游动时还有 `EyeTrail`。
+  - **翅膀**：
+    - 前缘改成 3 段弧形金骨。
+    - 16 片覆羽，加上三列飞羽：初级 11、次级 9、三级 6 片；每片是羽面 + 金缘 `FeatherRim` + 白羽轴 `FeatherShaft`。
+    - 翼膜：发光底层上叠一层 ForceField 材质 `MembraneFlow`，会自带流动光纹。
+    - 3 条贴图光带 `WingFlow`（引擎内置 `sparkles_main.dds`，往翼尖滚动），前缘有星尘 `EdgeStars`。
+  - **尾部**：
+    - 7 根尾羽（中间 1 根 + 每边 3 根），用同一套羽片做法，加粉色尾宝石 `FlukeGem`。
+    - 每根羽尖一条常驻星云流带：`NebulaGlow` 发光带 + `NebulaStars` 闪光贴图反向流动，带 CurveSize 弯曲，长 70–106 格，不动也看得见。
+    - 另有带贴图的 Trail、尾柄星光 `StalkStars`，`TailDust` 加强。
+  - 新工具函数 `cyl`（圆柱段）、`beamX`（带贴图 / 弯曲的 Beam）、`feather`（羽片），常量 `SPARK`。全部用引擎内置贴图，没有上传资源。
+  - 零件数：near 496 件、143 条 Beam；far 191 件。接口不变。
+
+## 26. [美术] M7 星际鲲鹏新版 KunPeng（12-02，待验收，和旧版 KunKit 对比）
+
+用户给了新原画（`art/concept/A-E4b_星际鲲鹏_参考.webp`），要求「高度还原原画的特性、材质和纹理」，旧模型保留做对比。
+
+- **新模块** `OrbitShared.KunPeng`（`studio/shared/KunPeng.lua`）：接口和 `KunKit` 完全一样（`build({lod})` / `pose(kun, sample, t)` / `wave(base, t)` / `LENGTH`，子件 `Head`），根上多一个属性 `Kit = "KunPeng"`。逻辑侧要换只需把 require 从 KunKit 改成 KunPeng，**等用户对比后决定**。
+- **自绘贴图**（脚本 `art/textures/src/make_kunpeng.py`，PIL + numpy；id 记在 `art/textures/asset_ids.json`）：
+  - `kp_body` 78670858029550：藏青底 + 金缝 Voronoi 甲片（抖动网格、U 向无缝）、少量青色甲片、星点；腹部白底竖褶，金线分界。
+  - `kp_body_galaxy` 132555539486213：同上，体侧加粉紫旋臂星系（只用在 Seg_4）。
+  - `kp_feather` 82267626406702：羽片（左根右尖，金上缘、淡紫下缘、白羽轴、羽枝、星点，透明底）。
+  - `kp_membrane` 80310764351548：半透明能量翼膜（脉络 + 星座）。
+  - `kp_strand` 79243371700113：无缝波纹光丝，用于翼光带和尾部星云流带。
+- **贴图椭球** `texEll`：SpecialMesh FileMesh 14255874510（UV 球，尺寸 200），零件 CFrame 要乘 `AXES = fromMatrix(0, (0,-1,0), (0,0,1))`，Size 按（高, 长, 宽）摆，这样贴图 u=0.5 落在背脊。羽片 / 翼膜 / 背鳍是透明薄板两面贴 Decal（`decalBoard`，贴图横向 = 板的本地 X）。
+- **造型**：
+  - 鲸头：贴图头背 + 长吻，白色大下颌 + 喉褶，金吻脊，口裂线；发光蓝眼（金眼眶、竖瞳、高光、两片金眉甲、光晕 / 星火 / 眼光 Beam / Trail）。
+  - 金头冠：头顶两侧 7 排金鳞甲贴着头皮往后掠（`CrestPlate` + 发光 `CrestEdge`），最后一对长刃 `CrestBlade` + 发光尖。
+  - 身体：12 节贴图椭球，半径 26.5 → 6；Seg_4 用星系贴图并加 `GalaxyGlow` 光 + 粒子；Seg 3–10 背上小刃鳍（贴图板）；`BodyStars`。
+  - 翅膀（Seg_2）：4 段金骨，翼膜贴图板，18 片覆羽 + 三列飞羽（羽片贴图 + 金缘），`WingFlow` 光带（strand 贴图）、翼尖星光、前缘星尘。
+  - 胸鳍（4 片羽刃）、腹鳍（Seg_6）。
+  - 尾：细长尾柄，7 根羽尾，10 条常驻星云流带（`StreamGlow` + `StreamStrand`，长 90–156，带弯曲），Trail、`TailDust`、`StalkStars`。
+- **规模**：near 407 件、28 条 Beam、258 个 Decal；far 126 件、82 个 Decal。
+- **验收台** `Workspace.OrbitWorld._M7ReviewB`（建造脚本 `studio/world/18_m7b_review.lua` = `ServerStorage.WorldBuild.B18_m7b_review`）：近景 z = 800、远景 z = 960，高 70，头朝 −X；在旧台 `_M7Review`（z ≈ 470 / 600）南边。Play 里客户端脚本 `KunPengReviewAnim` 让它们原地游动。
+- **踩坑**：新上传的贴图刚上传时 `PreloadAsync` 会报 Failure（审核中），过一会儿就 Success，不用重传。
+- **12-03 体侧星云放大**（用户「体内星云放大一些，现在看很小」）：
+  - 原来星系画在 Seg_4 的鲸身贴图上，但鲸身各节大幅重叠，Seg_4 只露出约 14 格，所以星系显得小。
+  - 改成 Seg_4 外面罩一层透明星云壳 `GalaxyShell`（UV 球，宽 56.5、高 53.7、长 118，中心比本节靠前 10 格，绕竖轴转 180°），尺寸按鲸身外轮廓拟合，星系范围内离鲸身 0.4–4.6 格。贴新图 `kp_galaxy` 77267625152176（透明底，两侧粉紫旋臂 + 星云雾 + 星点，`make_kunpeng.py` 的 `galaxy_overlay()`）。星系直径约 55 格，竖向差不多占满体侧。
+  - Seg_4 鲸身改回普通 `kp_body`（`kp_body_galaxy` 留在 TEX 里不再使用）。星系辉光粒子 34 → 46、灯光范围 50。
+  - **踩坑**：SpecialMesh 贴图的透明底，只有零件 Transparency 非 0（这里设 0.02）才生效，为 0 时透明处渲染成黑色。另外 UV 球贴图的 v 方向和身体前后相反。
+  - 中间试传过一版 89673898744628（已弃用）。
+- **12-03 体内星云 v2**（用户：和原画差距大，贴图像剪下的长方形贴上去，边缘没过渡）：
+  - 直边的原因：星云雾延伸到了星云壳和相邻鲸身 / 头背的交线外，被切出直边。
+  - `galaxy_overlay()` 重画，按原画「体内星云」细节图：倾斜椭圆旋涡（沿身体半轴 27 格、绕身体半轴 16.5 格、前端上翘 12°），暖白核心 → 粉 → 紫 → 蓝的两条主臂加细丝，臂上撒星点，星系盘底色更深。整个星系在沿身体 ±27 格内柔和淡出到 0，完全落在壳高出鲸身的范围里，不再有直边。贴图坐标按身体实际尺寸换算（周长 177、长 118），所以在身体上不会被拉伸。
+  - 新 id `kp_galaxy` 85224569198585（77267625152176 已弃用）。星系灯光降到 1.1 / 40，免得把白腹染粉。
+- **12-03 体内星云 v3：会转**（用户：星云参考翅膀做流转动效、星云可以转；星云后面不要黑底）：
+  - 去掉 `GalaxyShell` 椭球壳（TEX 里的 `galaxy` 也删了；`kp_galaxy` 的 `galaxy_overlay()` 改成盘底全透明，但已不再使用）。
+  - 两侧各一个半径 30 的透明星云球：mover `GalaxySpin_L` / `GalaxySpin_R`（Seg_4 下，`Flap = "spin"`），里面是 `GalaxyCap`（UV 球，60³）。星系画在球的赤道点（u = v = 0.5，对应 texEll cf 的 +Y）周围；cf +Y 对准体侧法线 (±0.983, 0.138, 0.122)，球心在本节本地 (∓2.231, −0.314, −0.199)。`KP.pose` 里 `kind == "spin"` 绕本地 Y 转 `−side·t·0.35`（约 18 秒一圈）；球绕自身轴转几何不变，所以看上去就是星系在体侧旋转。near / far 都有。
+  - 新贴图 `kp_galaxy_cap` 123823818409141（`make_kunpeng.py` 的 `galaxy_cap()`）：先在正方形盘面图里画正面圆形旋涡（半径 20 格；暖白核心 → 粉 → 浅紫 → 浅蓝两条主臂 + 细丝 + 星点，底透明），再按球面角距离重采样成等距柱状。外圈要用浅紫 / 浅蓝，深蓝紫叠在蓝色鲸身上看不见。
+  - **踩坑**：星系不要画在 UV 球极点，极点处网格三角形挤成一圈，核心会糊、星点看不见（中间试的极点版 95419030132138 / 119123832104730 / 103757725788675 已弃用）。
+  - 星云球位置按鲸身外轮廓拟合：星系中心离身体约 3.8 格，外圈贴近身体。
+- **12-03 [美术] M7 验收通过**：用户验收新版 `KunPeng`（含会转的体内星云）。F7 巡游和逻辑的 KunHud 都改用 `OrbitShared.KunPeng`；旧 `KunKit` 和 `_M7Review` / `_M7ReviewB` 验收台先留着，等用户说删再删。
+
+## 27. [美术] M8 拾取物 PickupKit（12-03，待验收，Studio 未保存）
+
+- 模块 `ReplicatedStorage.OrbitShared.PickupKit`（本地 `studio/shared/PickupKit.lua`），按原画 A-E4「拾取物」栏做 3 种：光球 `orb`、幸运药水 `potion`、鲲鳞 `scale`。
+- 接口：
+  - `PK.IDS`、`PK.COLOR`（主色，UI 用）。
+  - `PK.build(id, { scale = k, fx = bool })` → Model `Pickup_<id>`。光球直径 6 格，正面朝 −Z，属性 `K` / `PickupId`，透明点击球 `Hit`（CanQuery，约 1.5 倍外形）。`fx = false` 时不加灯、柔光、粒子（图标、远处用）。
+  - `PK.animate(m, cf, t)`：每帧调用，上下浮动 + 自转（光球只转里面的金币子 Model `Coin`）。
+  - `PK.setTaken(m)`：被别人抢走时变灰，熄灯、柔光、描边，停粒子，贴图压灰，设属性 `Taken`。
+  - `PK.viewport(id, px)` → ViewportFrame 图标。
+- **v2「高度还原原画」**（用户：包含模型、贴图、纹理）：
+  - 自画 4 张贴图（`art/textures/src/make_pickups.py`，id 也记在 `art/textures/asset_ids.json`）：
+    - `pk_coin` 121128587412676：奶白外圈、渐变金面、深色内圈线。
+    - `pk_clover` 111098248929834：四叶草。
+    - `pk_scale` 117176598458442：上圆下尖鳞片，白边，浅蓝 → 淡紫 → 粉渐变，竖脉 + 弧线 + 右上四角星。
+    - `pk_scale_rim` 74698643487167：同形白色剪影。
+  - 光球：金色币边圆柱 + 正反两面币面贴图板，外面一团金色柔光 + 星火，去掉了球壳。
+  - 药水：灰青半透明圆底烧瓶 + 下半瓶绿色发光药水 + 棕色软木塞，正面四叶草贴图板，左上竖条高光，`Highlight` 白描边（原画的白轮廓），绿色柔光 + 气泡。
+  - 鲲鳞：7 层贴图板叠成 0.6 格厚（最前 / 最后是 `pk_scale`，中间 5 层 `pk_scale_rim`），斜着看是一圈白色厚边，紫色柔光 + 星火。
+  - 柔光 = BillboardGui 上 24 层圆角 Frame 同心叠出的径向柔光（直径 10–10.5 格 × K）。
+- **踩坑**：
+  - 引擎的 `BackgroundGlow.png` 放进 BillboardGui 几乎看不见。
+  - Decal 贴在零件中心的 PointLight 附近会被照到发白，所以灯亮度降到 0.6–0.8。
+  - Decal 正面看过去的「左」是局部 +X（相机朝 +Z 看时 RightVector 是 −X），手摆的高光要放 +X。
+  - `Highlight` 同屏上限 31 个，只给药水用（稀有掉落），F7 若同屏药水很多要注意。
+  - ViewportFrame 里 BillboardGui 和 Highlight 都不渲染，图标只有本体。
+- 验收台 `Workspace.OrbitWorld._M8Review`（`studio/world/19_m8_review.lua` = `ServerStorage.WorldBuild.B19_m8_review`），z = 1080、高 70，正面朝 −Z：
+  - 3 倍：光球 x = −150、药水 −125、鲲鳞 −100。
+  - 1 倍：−70 / −60 / −50，被抢走的灰光球 −40。
+  - Play 里客户端脚本 `PickupReviewAnim` 让它们转动。
+- **12-03 [美术] M8 验收通过**：用户验收 `PickupKit` 贴图版。已通知逻辑会话把 KunHud 的霓虹球占位换成 `PK.build("orb")` + `PK.animate` / `PK.setTaken`。`_M8Review` 先留着，等用户说删再删。
+- **12-03 [美术] 旧星鲲已删除**（用户要求）：
+  - Studio 删了 `ReplicatedStorage.OrbitShared.KunKit`、验收台 `Workspace.OrbitWorld._M7Review`、`ServerStorage.WorldBuild.B17_m7_review`。
+  - 本地删了 `studio/shared/KunKit.lua`、`studio/world/17_m7_review.lua`（两个文件都没进过 git）。
+  - 删之前确认过：KunHud 优先 require KunPeng，不受影响；已请逻辑会话去掉退回 KunKit 的分支。
+  - `KunPeng.lua`、`18_m7b_review.lua` 里提到 KunKit 的注释已改，Studio 同步，字节一致。
+  - 新版验收台 `_M7ReviewB` 保留。
+  - 第 25 节记的是旧版，只作历史参考。
+
+## 28. [美术] 星系拉开 · A 白模（12-03，等用户过目，Studio 未保存）
+
+- 方案：`docs/M2_星系尺度与F7星鲲巡游_方案.md` A 节（总控 12-03 审过）。
+- `OrbitShared.Orbits`：`bodies` 里仍写拉开前的数值，文件末尾按 `O.LAYOUT = { key = { K, RK } }` 统一换算。
+  - 中心沿「家园 `O.HOME` (0, 5, 122) → 星」往外推 K 倍；`r / orbit / gateR / shard` 放大 RK 倍。
+  - 每个 body 新增 `c0 / r0`（拉开前的中心 / 半径）和 `k / rk`。
+  - 虫洞 `O.wormhole` 同样换算（K 3.0、RK 1.6），也有 `c0 / r0`。
+  - K / RK：月球 1.6 / 1.5、火星 1.9 / 1.6、木星 2.2 / 1.7、土星 2.5 / 1.8、天王星 2.7 / 2.4、海王星 3.0 / 2.6。天王星和海王星的 RK 比方案表里大，是为了保证视角约 6° / 5°。
+- 实际位置（包围盒中心，距家园）：
+
+  | 星球 | 位置 | 距家园 |
+  |---|---|---|
+  | 月球 | (−104, 392, −191) | 509 |
+  | 火星 | (−338, 771, −208) | 900 |
+  | 木星 | (473, 1138, −776) | 1521 |
+  | 土星 | (1365, 2258, −667) | 2750 |
+  | 天王星 | (−225, 3558, −1171) | 3787 |
+  | 海王星 | (910, 4998, −1230) | 5252 |
+  | 虫洞 | (−3089, 5781, −706) | 6602 |
+
+- `03_planets`（= `B03_planets`）：月球、木星的老式建造写死了旧坐标，建好、整体 ×1.3 之后，再以 `c0` 为轴心 `ScaleTo(1.3 × rk)`，然后 `PivotTo(c)`。其余 4 颗星、轨道门、锁定标签、虫洞直接读新的 `O.bodies`。
+- 实看结论：
+  - Lighting 里没有 Atmosphere，5000 格外的海王星和 6600 格外的虫洞都正常渲染，不用调雾。
+  - 家园仰望看到的绿光带是家园信标 / 广场光柱的 Beam，原本就有。
+- 客户端（FlightShow、PlanetReveal、JupiterReveal、FirstFlight）都从 Orbits 取位置，没有写死坐标。航行段（逻辑）和美化（空气透视、星尘带、跃迁表现）等用户看过白模再做。
+- **12-03 [美术] 星系拉开 v2**（用户：还是太密；远星在家园看不到，到木星才发现）：
+  - `Orbits.LAYOUT` 改成 `{ 方位角, 仰角, 距家园, 半径, far }` 直接摆，`rk = 新半径 ÷ 旧半径`，轨道 / 门 / 碎片同比放大。各星数值见方案 E 节。
+  - 实际包围盒中心：月球 (−220, 473, −343)、火星 (−691, 1083, −95)、木星 (894, 1640, −1038)、土星 (1872, 3397, −873)、天王星 (−302, 5383, −2066)、海王星 (−2573, 6836, −2046)、虫洞 (−4581, 8320, 523)。
+  - `03_planets` 末尾给 far 的星和虫洞打属性 `Far = true`（月球 / 火星 / 木星为 false）。客户端的隐藏和「发现」表现还没写，等逻辑给出「到过木星」的字段。
+  - 这次 `screen_capture` 一直返回白屏（Studio 窗口可能被最小化），布局是用数值核对的：家园可见的 3 颗星相隔 ≥ 25°。
+- **12-03 [美术] 星系 v2.1**（用户：家园看上去月球离木星很远、木星离第三颗星很近）：
+  - `O.LAYOUT` 方位角 / 仰角重排：7 颗任意两颗相隔 ≥ 25°，月球 / 火星 / 木星两两相隔 34–36°。
+  - 距离按「相邻段长度 = 方案 C 定稿的 812 / 1935 / 2014 / 3163 / 2678」反推（误差 ≤ 3 格），HOPS 和经济不变。
+  - 距家园：月球 700、火星 1295、木星 2095、土星 3380、天王星 5325、海王星 6345、虫洞 7900。
+  - 海王星 `orbitDur` 按方案 C 改成 9（只作显示）。
+- **12-03 [美术] 远星隐藏 `FarSky`**（`studio/client/FarSky.client.lua` → `StarterPlayerScripts.FarSky`，LocalScript）：
+  - `Planets` 里属性 `Far = true` 的模型在本地隐藏：零件 / 贴花 `LocalTransparencyModifier = 1`，粒子、Beam、Trail、灯、Billboard / SurfaceGui、Highlight 关掉。
+  - 玩家属性 `MaxDest ≥ 3`（逻辑写），或飞行中相机离木星中心不到「木星轨道 × 4」时，2.5 s 淡入「发现」，再恢复关掉的东西。
+  - **踩坑**：远星是 Persistent 模型，进服后才串流到客户端，脚本启动时 `Planets` 里可能还没有它们，所以要接 `Planets.ChildAdded`。
+  - Play 验证：新存档 4 个远星全部藏住；客户端设 `MaxDest = 3` 后 1.2 s 淡到一半，2.5 s 全部出现、特效恢复；无新报错。
+  - 发现瞬间还没有专门演出（提示文字、音效），留到美化。
+- **12-03 [美术] 逐颗发现**（用户：火星没藏住；隐藏的星球连同图标和 UI 都要藏）。规则：月球一直显示；`MaxDest ≥ 1` 显示火星；`MaxDest ≥ 2` 显示木星、土星、天王星、海王星、虫洞，之后一直显示。
+  - `Orbits`：新增 `O.REVEAL`、`b.revealAt`、`O.visible(key, maxDest)`；`O.LAYOUT` 去掉第 5 项 far；`b.far` 保留做兼容（= `revealAt > 0`）。
+  - `03_planets`：各星、`WormholeGate`、`TransferRoute`（月球 → 木星旧航线虚线）打属性 `RevealAt`，清掉旧属性 `Far`。
+  - `FarSky` 重写成按档隐藏：`RevealAt = n` 的模型在 `MaxDest < n` 时本地隐藏；`MaxDest` 变化时淡入。飞行中相机离 `O.order[n]` 那颗星不到「轨道 × 4」也当场发现。
+  - **踩坑 1**：JupiterReveal / PlanetReveal / PlanetFX 在锁定状态下会主动把护盾、锁图标、锁定牌设回显示。FarSky 对每个藏起来的实例监听 `LocalTransparencyModifier` / `Enabled`，把别人设的值记下来、立刻压回隐藏，发现时按记下的值恢复，所以锁定 / 解锁外观仍由它们决定。
+  - **踩坑 2**：信号是延迟触发的（Deferred），「正在自己写」的标志在回调里已经复位，不能用。改成记下自己最后写的值（`mine[d]`），回调里当前值等于它就忽略。
+  - Play 验证：`MaxDest = 0` 只有月球，其余 7 个模型的零件和 Gui 全藏；设 1 后火星 1.2 s 淡到一半、3 s 全显，锁定牌恢复；设 2 后其余全显，木星护盾和锁定牌恢复成锁定外观；无新报错。
+  - HUD 航线、星球图标和「已解锁本星系所有星球」公告已交给逻辑会话（用 `O.visible`）。
+- **12-03 [美术] 锁定牌去掉锁**（用户）：`03_planets` 的 `lockLabel` 标题从「🔒 X · LOCKED」改成「X · LOCKED」，锁只留星球上的 `LockIcon`；Studio 里现有 6 块牌已就地改好。
+- **12-03 [美术] Z-fighting 防闪**（用户截图：部件区边上的步道、出售店底座闪烁）：
+  - `08_parts_review` 验收台步道 `Walkway.Deck`、`02_islands` 连桥 `Bridge_k.Deck`：桥面原来两头压进地板下 1–1.5 格、顶面只低 0.05，远看会闪。改成只铺两块地板之间的空档（步道 5 格、连桥 L）。
+  - `07_home_misc` 商店 `BaseTrim`：顶面原来和 `Base` 同高（0.4），改成低 0.02。
+  - `05_home_bay` 传送带 `Roller`：顶面原来和黄色箭头同高（0.63），改成 0.62。
+  - Studio 里 6 座连桥、步道、18 个商店压边、24 根滚轮已就地改好（没整场重建）；B05 / B07 已同步，字节一致。Studio 里没有 B02 / B08 模块，只改了本地文件。
+- **12-03 [美术] 组装舱外观调整**（用户）：
+  - 去掉舱外 −Z 侧的 WORKSHOP 控制台（`Console`，没有逻辑引用；工坊交互提示挂在 `Turntable` 上，不受影响）。
+  - 「LOAD PARTS 0 / 4」信息屏（`ScreenFrame` / `InfoScreen` / `ScreenPost`）从屋顶边梁 y 23 挪到原控制台位置：舱本地 (−4.5, 0, −11.8)，屏心 y 4.6，两根立柱落地，仍朝 −X。`AssemblyBay.setStatus` 按名字找 `InfoScreen`，不用改。
+  - B05 已同步并重建 6 个家园组装舱，字节一致。
+  - 传送带抬高到组装舱 / 发射台高度的改动做了又按用户要求还原，现状和之前一样。
+  - **再改（用户：挂到门上方，形状 / 表现重做）**：信息屏改成门上方的悬挂招牌，盖住门楣和顶梁正面（舱本地 x −8.95，屏心 y 20，底 18.4 在门框顶之上，不挡出舱火箭）；屏面朝下倾 12°；框 7.4 × 3.4，屏 6.9 × 3.0；两个 `SignBracket` 挂件接顶梁。上下两条霓虹灯条 `SignGlow` 放在 `StatusLights` 里，跟状态灯一起变色、组装时一起脉冲。邻居 LITE 版删掉这些件。立柱 `ScreenPost` 不再生成。
+- **12-03 [美术] 用户反馈四项**：
+  - **Z-fighting（部件区）**：`PartPad.buildDoor` 暗门深 7.2 → 6.4（排距 6.5，前后排的门原来在同一高度重叠 0.7）、整体抬到 0.06–0.12（`riseFrame` 里 0.07 / 0.005 同步改成 0.09 / 0.02）；`06_home_roll` 部件区地面 `Zone` 0.04 → 0.06 厚，`ZoneEdge` 顶 0.10。
+  - **商店过亮**：原因是三块大面积霓虹圆盘（蛋台 `HoloRing`、礼包台 `PlinthRim`、回收站 `Rim`）顶面整片发光，加上 Bloom（I 0.6 / Size 32 / Threshold 1.35）和曝光 +0.25，离近了占满屏就曝白；`PulseFX` 呼吸到透明度 0 时最亮，所以「有时候」曝。改法：`HoloCap` / `PlinthCap` 盖住圆盘中间只留一圈边；霓虹色换暗一档（`NEON_GREEN / NEON_GOLD / NEON_CYAN / ARCH_GLOW`），基础透明度 0.2、呼吸 0.2–0.45；拱门霓虹透明 0.25；店铺 PointLight 12 / 1 → 8 / 0.5。没动全局 Bloom。
+  - **LOAD PARTS 招牌**：去掉上下霓虹灯条 `SignGlow`。
+  - **点击升级**：`RollBoard` 价格胶囊前加透明命中件 `LuckButton` / `RollsButton`（ClickDetector，距离 40）；牌面去掉全息扫描线（用户）。`CatchArms.updateBoard` 重做成和 Roll 牌同一套：青色霓虹边框呼吸、深蓝面板、标题 CATCHER、一行（等级徽章 / 名字 / CATCH +x → +y / 等级圆点）、右侧绿色价格胶囊（满级灰 MAX）；`UpgradeButton` 变成盖在胶囊上的透明命中件 + ClickDetector（满级距离 0）；`boardLines` 去掉价格行。服务器接 MouseClick、去掉 F / E Prompt 交给逻辑会话。
+  - B05 / B06 / B07 已重建；PartPad / RollBoard / CatchArms / B05 / B06 / B07 字节一致。
+- **12-03 [美术] 三块展示牌统一**（用户：面板、按钮、交互保持一致，简洁明了）：
+  - 统一规格：深蓝面板 `0E2A4A`、青色霓虹边框 `4FD8FF`（透明 0.3，`PulseFX` 呼吸 0.25 / 0.45 / 2）、居中浅青标题（`9FF3FF`，FredokaOne + 深色描边）、圆角行底 `14385E` / 描边 `2C6FA0`、PixelsPerStud 70、无扫描线。能买的牌只有一种按钮：绿色价格胶囊（满级灰 MAX），胶囊前一块透明命中件 + ClickDetector（距离 40），鼠标点价格就买，没有 E / F 提示。
+  - `OddsBoard`（CHANCES）改成同款：标题 CHANCES；一块圆角行底里五档（色点 + 档名 + 进度条 + 百分比，LEGEND 彩虹）；底行三叶草图标 + `LUCK 1.25x`（原来是标题旁的「TOTAL LUCK」）。纯公示牌，没有按钮。节点名 Root / Luck / Row1–5 / Bar.Fill / Pct 不变，五行挪进 `Root.List`，`OB.set` 改成递归查找；WorkshopView 只调 `OB.set`，不受影响。
+  - Studio 重启后存的是中间版：已把 CatchArms 牌面块、RollBoard 去扫描线重新同步，B06 重建、Home_0 的 FrameBoard 用新版 `updateBoard` 刷过。CatchArms / RollBoard / OddsBoard 字节一致。

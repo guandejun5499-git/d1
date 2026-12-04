@@ -24,6 +24,8 @@ K.FLAME = {
 	{ outer = hex("FF8A1F"), inner = hex("FFE36B") },
 	{ outer = hex("2F9BFF"), inner = hex("D9F3FF") },
 	{ outer = hex("B14DFF"), inner = hex("FFD7FF") },
+	{ outer = hex("E05CFF"), inner = hex("FFE0FF") },
+	{ outer = hex("FFB347"), inner = hex("FFF4C2") },
 }
 K.RAINBOW = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, hex("FF5E7A")),

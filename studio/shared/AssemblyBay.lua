@@ -20,9 +20,9 @@ local CS = game:GetService("CollectionService")
 local AB = {}
 AB.SLOTS = { "nose", "tank", "engine", "fins" }
 AB.STATUS = {
-	staging = { color = hex("4FE3F0"), lines = function(n) return { "待组装", n .. " / 4", "从背包放入部件" } end },
-	ready = { color = hex("3BD85C"), lines = function() return { "可组装", "4 / 4", "按 E 开始组装" } end },
-	assembling = { color = hex("FFB33D"), lines = function() return { "组装中", "· · ·", "请稍候" } end },
+	staging = { color = hex("4FE3F0"), lines = function(n) return { "LOAD PARTS", n .. " / 4", "FROM YOUR BAG" } end },
+	ready = { color = hex("3BD85C"), lines = function() return { "READY", "4 / 4", "PRESS E TO BUILD" } end },
+	assembling = { color = hex("FFB33D"), lines = function() return { "BUILDING", "· · ·", "PLEASE WAIT" } end },
 }
 AB.DOCK_FIT = 2.3 -- 部件在坞里的最大尺寸
 
@@ -148,7 +148,7 @@ function AB.drawLabel(dk, slot, tier)
 		stroke.Color = B.C.cyan
 		stroke.Transparency = 0.15
 		cardText(f, PP.SLOT_NAMES[slot], 0.06, 0.1, 0.88, 0.52, Color3.new(1, 1, 1), 2)
-		cardText(f, "空位 · 待放入", 0.06, 0.64, 0.88, 0.26, hex("8FE9F2"), 1.5)
+		cardText(f, "EMPTY", 0.06, 0.64, 0.88, 0.26, hex("8FE9F2"), 1.5)
 	end
 	return sg
 end

@@ -166,7 +166,8 @@ end
 local walk = B.model("Walkway", m)
 local wz0, wz1 = HOME_BACK - 1.5, HOME_BACK + 5 + 1.5
 local wcf = CFrame.new(0, 0, (wz0 + wz1) / 2)
-B.box(V(10, 1.2, wz1 - wz0), wcf * CFrame.new(0, -0.65, 0), { Name = "Deck", Color = hex("6F79C2") }, walk)
+-- 12-03 防闪：桥面只铺两块地板之间的 5 格空档，不再压到地板下面（顶面只差 0.05，远看 Z-fighting）
+B.box(V(10, 1.2, 5), wcf * CFrame.new(0, -0.65, 0), { Name = "Deck", Color = hex("6F79C2") }, walk)
 for _, z in ipairs({ -1.5, 0, 1.5 }) do
 	B.deco(B.box(V(8.4, 0.08, 0.5), wcf * CFrame.new(0, -0.01, z), { Name = "Stripe", Color = hex("5D67AF") }, walk))
 end

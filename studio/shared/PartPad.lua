@@ -9,6 +9,16 @@
 	  { mode = "sold" }                    已售出：环灯熄灭、SOLD 卡
 	  opts.homeColor（燃料舱家园色带）、opts.lite（邻居简化版：不挂卡片、光柱、点光源）
 	悬浮部件带 SpinFX 标签（客户端自转）。
+
+M2 S1 阶梯部件区（原画 A-C5）：P.buildPad(PC, slot, parent, name, { row = k }) 按排建台，
+台面 / 悬浮区 / 价格卡高度取 P.ROWS[k]，记在属性 Row / Top / CardBottom / Compact / Style 上；第 2–4 排用紧凑卡。
+不传 opts（P0 验收台）时仍是旧台：台高 2.15、悬浮 2.6、卡底 6.7。
+st.need（还差的金币，买得起或基础件为 nil）：价格变红，卡片下方挂一条「NEED 18,600 · GET COINS」（A-F1-1 U2）。
+P.setRows(rollArea, n, animate)：第 n 排以后的台沉到地板下、暗门合上（属性 Shown = false）；animate = true 时新升起的排播 F3 演出
+	（约 2 秒：暗门向两侧滑开 → 台子带蒸汽升起、环灯青色扫过 → 暗门淡出）。演出由调用端（客户端）跑，服务器只设终态。
+	P.riseFrame(rollArea, k, a)：把第 k 排摆到演出进度 a（0–1），演出和截图共用。
+12-01 成品：第 3 排升级台（石墨底座 + 白台身 + 4 根镀铬支撑臂）、第 4 排 Robux 豪华台（紫晶台身 + 金包边 + 金顶 + 底座 8 个喷口冒金色光点 + 金色光幕 + R$ 铭牌）；
+	紧凑卡按排放大（P.ROWS[k].scale）；默认价格读 logic.Economy.PRICE（读不到才用 P.PRICES），数字格式同 UIStyle.fmt（1,500 / 21K / 1.2M）。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -17,30 +27,55 @@ local C = B.C
 local V = Vector3.new
 local NEON = Enum.Material.Neon
 local CS = game:GetService("CollectionService")
+local RS = game:GetService("RunService")
 
 local P = {}
 P.SLOTS = { "nose", "tank", "engine", "fins" }
-P.SLOT_NAMES = { nose = "鼻锥", tank = "燃料舱", engine = "发动机", fins = "尾翼" }
+P.SLOT_NAMES = { nose = "NOSE", tank = "TANK", engine = "ENGINE", fins = "FINS" }
 P.NAMES = {
-	nose = { "基础鼻锥", "气动鼻锥", "黄金鼻锥" },
-	tank = { "基础燃料舱", "大燃料舱", "巨型燃料舱" },
-	engine = { "基础发动机", "涡轮发动机", "等离子发动机" },
-	fins = { "基础尾翼", "后掠尾翼", "栅格尾翼" },
+	nose = { "Basic Nose Cone", "Aerodynamic Nose Cone", "Golden Nose Cone", "Meteor Nose Cone", "Crown Nose Cone" },
+	tank = { "Basic Fuel Tank", "Large Fuel Tank", "Mega Fuel Tank", "Cryo Fuel Tank", "Antimatter Fuel Tank" },
+	engine = { "Basic Engine", "Turbo Engine", "Plasma Engine", "Ion Engine", "Warp Engine" },
+	fins = { "Basic Fins", "Swept Fins", "Grid Fins", "Blade Fins", "Star Fins" },
 }
-P.PRICES = { nose = { 0, 40, 150 }, tank = { 0, 50, 180 }, engine = { 0, 60, 220 }, fins = { 0, 30, 100 } }
+P.PRICES = { nose = { 0, 40, 150, 4000, 15000 }, tank = { 0, 50, 180, 5000, 18000 }, engine = { 0, 60, 220, 5600, 21000 }, fins = { 0, 30, 100, 3200, 10500 } }
+do -- 数值以 Economy 为准（接口约定 3）；读不到（例如 P0 验收台单独克隆）才用上面的旧值
+	local logic = script.Parent:FindFirstChild("logic")
+	local eco = logic and logic:FindFirstChild("Economy")
+	local ok, E = pcall(function() return eco and require(eco) end)
+	if ok and E and E.PRICE then P.PRICES = E.PRICE end
+end
+-- 大数字格式，和 UIStyle.fmt 一致：1,234 / 12.4K / 1.2M
+function P.fmt(n)
+	n = math.floor(n + 0.5)
+	if n >= 1e6 then return (string.format("%.1fM", n / 1e6):gsub("%.0M", "M")) end
+	if n >= 1e4 then return (string.format("%.1fK", n / 1e3):gsub("%.0K", "K")) end
+	local str = tostring(n)
+	return (str:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+end
 P.RING = {
 	idle = { Color = hex("4A5578"), Material = Enum.Material.SmoothPlastic, Transparency = 0 },
 	rolling = { Color = C.cyan, Material = NEON, Transparency = 0.2 },
 	sold = { Color = hex("2A2E44"), Material = Enum.Material.SmoothPlastic, Transparency = 0 },
 }
-P.FLOAT_Y = 2.6 -- 悬浮区底部（离地）
+P.FLOAT_Y = 2.6 -- 悬浮区底部（离地，旧台）
 P.FLOAT_H = 3.2 -- 悬浮区高度上限
+-- 阶梯部件区四排（A-C5 定稿）：台面高、价格卡底边、是否紧凑卡、台座样式
+P.ROWS = {
+	{ top = 1.4, card = 6.0, compact = false, style = "plain", scale = 1 },
+	{ top = 2.4, card = 8.8, compact = true, style = "plain", scale = 1 }, -- 卡底按默认相机（高 13、z −1）视线错开，相邻两排至少隔约 1°
+	{ top = 3.4, card = 11.3, compact = true, style = "upgraded", scale = 1.15 },
+	{ top = 4.4, card = 14.8, compact = true, style = "premium", scale = 1.3 },
+}
+P.HIDE_DEPTH = 0.6 -- 隐藏时台顶低于地面的深度
 
 ------------------------------------------------------------------ 价格卡（BillboardGui）
 local RAR = {
-	{ label = "BASIC · 基础", top = hex("8E9AB0"), bot = hex("3B4258"), stroke = hex("D7DEEA"), rc = hex("E6ECF5") },
-	{ label = "ADVANCED · 高级", top = hex("2F8CFF"), bot = hex("102C6E"), stroke = hex("6DB5FF"), rc = hex("9ED0FF") },
-	{ label = "ELITE · 精英", top = hex("FFC53D"), bot = hex("3A2508"), stroke = hex("FFE08A"), rc = hex("FFE7A3") },
+	{ label = "BASIC", top = hex("8E9AB0"), bot = hex("3B4258"), stroke = hex("D7DEEA"), rc = hex("E6ECF5") },
+	{ label = "ADVANCED", top = hex("2F8CFF"), bot = hex("102C6E"), stroke = hex("6DB5FF"), rc = hex("9ED0FF") },
+	{ label = "ELITE", top = hex("FFC53D"), bot = hex("3A2508"), stroke = hex("FFE08A"), rc = hex("FFE7A3") },
+	{ label = "EPIC", top = hex("A45CFF"), bot = hex("2A0F5E"), stroke = hex("D2A8FF"), rc = hex("E3C8FF") },
+	{ label = "LEGEND", top = hex("FF9A2E"), bot = hex("4A1A06"), stroke = hex("FFD27A"), rc = hex("FFE3B0") },
 }
 P.RARITY = RAR -- 组装舱部件坞铭牌（AssemblyBay）用同一套稀有度配色
 
@@ -64,8 +99,9 @@ local function label(parent, text, y, h, color, font, strokeT)
 	return t
 end
 
-local function darkCard(bb, text, stroke, color)
-	bb.Size = UDim2.fromScale(4.4, 1.9)
+local function darkCard(bb, text, stroke, color, compact, k)
+	k = k or 1
+	bb.Size = compact and UDim2.fromScale(3.6 * k, 1.5 * k) or UDim2.fromScale(4.4, 1.9)
 	local f = Instance.new("Frame")
 	f.Size = UDim2.fromScale(1, 1)
 	f.BackgroundColor3 = hex("16182E")
@@ -77,17 +113,134 @@ local function darkCard(bb, text, stroke, color)
 	label(f, text, 0.12, 0.76, color)
 end
 
-function P.card(att, st)
+local RED = hex("FF5E5E")
+local function commas(n)
+	local s = tostring(math.floor(n))
+	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
+
+-- 买不起：卡片下方的「NEED x · GET COINS」条（单独一个 BillboardGui，挂在同一个锚点上，往下偏移）
+local function needTag(att, need, cardH, compact, k)
+	k = k or 1
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "NeedTag"
+	bb.LightInfluence = 0
+	bb.MaxDistance = 90
+	local w, h = (compact and 4.8 or 6.4) * k, (compact and 0.62 or 0.78) * k
+	bb.Size = UDim2.fromScale(w, h)
+	bb.StudsOffset = Vector3.new(0, -(cardH / 2 + h / 2 + 0.05), 0)
+	bb.Parent = att
+	local f = Instance.new("Frame")
+	f.Size = UDim2.fromScale(1, 1)
+	f.BackgroundColor3 = hex("2A0E0E")
+	f.Parent = bb
+	Instance.new("UICorner", f).CornerRadius = UDim.new(0.5, 0)
+	local s = Instance.new("UIStroke", f)
+	s.Color = RED
+	s.Thickness = 2
+	local t = label(f, "NEED " .. P.fmt(need), 0.12, 0.76, hex("FFB3B3"), Enum.Font.FredokaOne, 1.5)
+	t.Position = UDim2.fromScale(0.05, 0.12)
+	t.Size = UDim2.fromScale(0.5, 0.76)
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	local chip = Instance.new("Frame")
+	chip.AnchorPoint = Vector2.new(1, 0.5)
+	chip.Position = UDim2.fromScale(0.97, 0.5)
+	chip.Size = UDim2.fromScale(0.4, 0.78)
+	chip.BackgroundColor3 = hex("3BD85C")
+	chip.ZIndex = 3
+	chip.Parent = f
+	Instance.new("UICorner", chip).CornerRadius = UDim.new(0.5, 0)
+	local ct = label(chip, "GET COINS", 0.1, 0.8, hex("0E2A12"), Enum.Font.FredokaOne)
+	ct.Position = UDim2.fromScale(0.06, 0.1)
+	ct.Size = UDim2.fromScale(0.88, 0.8)
+	return bb
+end
+
+-- 紧凑卡（第 2–4 排）：只有名字 + 价格，4.8 × 2.2
+local function compactCard(bb, st, k)
+	k = k or 1
+	bb.Size = UDim2.fromScale(4.8 * k, 2.2 * k)
+	local r = RAR[st.tier]
+	local f = Instance.new("Frame")
+	f.Size = UDim2.fromScale(1, 0.84)
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	f.ZIndex = 2
+	f.Parent = bb
+	Instance.new("UICorner", f).CornerRadius = UDim.new(0.22, 0)
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new(r.top, r.bot)
+	grad.Parent = f
+	local stroke = Instance.new("UIStroke", f)
+	stroke.Color = r.stroke
+	stroke.Thickness = st.tier >= 3 and 4 or 3
+	local ptr = Instance.new("Frame")
+	ptr.AnchorPoint = Vector2.new(0.5, 0.5)
+	ptr.Position = UDim2.fromScale(0.5, 0.84)
+	ptr.Size = UDim2.fromScale(0.08, 0.17)
+	ptr.Rotation = 45
+	ptr.BackgroundColor3 = r.bot
+	ptr.BorderSizePixel = 0
+	ptr.ZIndex = 1
+	ptr.Parent = bb
+	Instance.new("UIAspectRatioConstraint", ptr).AspectRatio = 1
+	label(f, st.name, 0.06, 0.46, Color3.new(1, 1, 1), Enum.Font.FredokaOne, 2)
+	if st.tier == 1 then
+		label(f, "FREE", 0.56, 0.36, hex("E6ECF5"), Enum.Font.FredokaOne, 2)
+	else -- 实心金币 + 价格（和大卡同一种金币）
+		local row = Instance.new("Frame")
+		row.BackgroundTransparency = 1
+		row.Position = UDim2.fromScale(0.04, 0.56)
+		row.Size = UDim2.fromScale(0.92, 0.36)
+		row.ZIndex = 3
+		row.Parent = f
+		local list = Instance.new("UIListLayout")
+		list.FillDirection = Enum.FillDirection.Horizontal
+		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		list.VerticalAlignment = Enum.VerticalAlignment.Center
+		list.Padding = UDim.new(0.03, 0)
+		list.Parent = row
+		local coin = Instance.new("Frame")
+		coin.Size = UDim2.fromScale(0.16, 0.8)
+		coin.BackgroundColor3 = hex("FFC53D")
+		coin.ZIndex = 4
+		coin.Parent = row
+		Instance.new("UIAspectRatioConstraint", coin).AspectRatio = 1
+		Instance.new("UICorner", coin).CornerRadius = UDim.new(1, 0)
+		local cs = Instance.new("UIStroke", coin)
+		cs.Color = hex("A26A00")
+		cs.Thickness = 2
+		local price = Instance.new("TextLabel")
+		price.BackgroundTransparency = 1
+		price.Size = UDim2.fromScale(0.5, 1)
+		price.Text = P.fmt(st.price)
+		price.Font = Enum.Font.FredokaOne
+		price.TextColor3 = st.need and RED or hex("FFD84A")
+		price.TextScaled = true
+		price.ZIndex = 4
+		price.Parent = row
+		local ps = Instance.new("UIStroke", price)
+		ps.Color = hex("101326")
+		ps.Thickness = 2
+	end
+end
+
+function P.card(att, st, compact, k)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "PriceCard"
 	bb.LightInfluence = 0
 	bb.MaxDistance = 90
 	bb.Parent = att
 	if st.mode == "sold" then
-		darkCard(bb, "SOLD", hex("4E5380"), hex("A9B0FF"))
+		darkCard(bb, "SOLD", hex("4E5380"), hex("A9B0FF"), compact, k)
 		return bb
 	elseif st.mode == "rolling" then
-		darkCard(bb, "? ? ?", C.cyan, hex("BFF6FF"))
+		darkCard(bb, "? ? ?", C.cyan, hex("BFF6FF"), compact, k)
+		return bb
+	end
+	if compact then
+		compactCard(bb, st, k)
 		return bb
 	end
 	bb.Size = UDim2.fromScale(6.4, 3.3)
@@ -134,7 +287,7 @@ function P.card(att, st)
 	label(f, r.label, 0.05, 0.24, r.rc, Enum.Font.FredokaOne, 1.5)
 	label(f, st.name, 0.29, 0.36, Color3.new(1, 1, 1), Enum.Font.FredokaOne, 2)
 	if st.tier == 1 then
-		label(f, "背包不限量 · 不出售", 0.68, 0.22, hex("E6ECF5"), Enum.Font.GothamBold)
+		label(f, "FREE · UNLIMITED", 0.68, 0.22, hex("E6ECF5"), Enum.Font.GothamBold)
 	else
 		local row = Instance.new("Frame")
 		row.BackgroundTransparency = 1
@@ -161,9 +314,9 @@ function P.card(att, st)
 		local price = Instance.new("TextLabel")
 		price.BackgroundTransparency = 1
 		price.Size = UDim2.fromScale(0.36, 1)
-		price.Text = tostring(st.price)
+		price.Text = P.fmt(st.price)
 		price.Font = Enum.Font.FredokaOne
-		price.TextColor3 = hex("FFD84A")
+		price.TextColor3 = st.need and RED or hex("FFD84A")
 		price.TextScaled = true
 		price.ZIndex = 4
 		price.Parent = row
@@ -176,7 +329,8 @@ end
 
 ------------------------------------------------------------------ 悬浮部件
 -- 部件正面（舷窗）朝出生点一侧：FACE = 台心转 180°
-function P.display(slot, tier, PC, homeColor, parent)
+function P.display(slot, tier, PC, homeColor, parent, floatY)
+	floatY = floatY or P.FLOAT_Y
 	local FACE = PC * CFrame.Angles(0, math.pi, 0)
 	local d
 	if slot == "nose" then
@@ -195,7 +349,7 @@ function P.display(slot, tier, PC, homeColor, parent)
 	scale = math.min(scale, P.FLOAT_H / size0.Y)
 	d:ScaleTo(scale)
 	local bcf, bsize = d:GetBoundingBox()
-	local target = PC * CFrame.new(0, P.FLOAT_Y + bsize.Y / 2, 0)
+	local target = PC * CFrame.new(0, floatY + bsize.Y / 2, 0)
 	d:PivotTo(d:GetPivot() + (target.Position - bcf.Position))
 	B.decoAll(d)
 	-- 自转轴心 = 台心竖线；去掉部件内部的旋转标签，避免嵌套自转
@@ -211,7 +365,155 @@ end
 
 ------------------------------------------------------------------ 台体（06_home_roll 和 P0 验收台共用）
 -- PC = 台底中心：原石墨底座（黄虚线环）→ 白色圆筒 → 状态环灯 → 顶板（嵌全息盘），总高约 2.15；名牌朝 −Z
-function P.buildPad(PC, slot, parent, name)
+-- 阶梯部件区的台（S1 成品）：第 1–2 排朴素圆台；第 3 排升级台；第 4 排 Robux 豪华台
+local GOLD, GOLD_D, VIOLET = hex("FFD84A"), hex("E0A92A"), hex("6A3BD6")
+local function goldEmitter(att)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = "GoldMotes"
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(hex("FFE9A0"), GOLD)
+	pe.LightEmission = 1
+	pe.LightInfluence = 0
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(1.2, 1.8)
+	pe.Speed = NumberRange.new(2.5, 3.5)
+	pe.SpreadAngle = Vector2.new(8, 8)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Rate = 4
+	pe.Parent = att
+	return pe
+end
+
+local function buildRowPad(PC, slot, parent, name, row, lite)
+	local R = P.ROWS[row]
+	local top = R.top
+	local pm = B.model(name)
+	pm:SetAttribute("Slot", slot)
+	pm:SetAttribute("Row", row)
+	pm:SetAttribute("Top", top)
+	pm:SetAttribute("CardBottom", R.card)
+	pm:SetAttribute("Compact", R.compact)
+	pm:SetAttribute("CardScale", R.scale or 1)
+	pm:SetAttribute("Style", R.style)
+	pm:SetAttribute("Shown", true)
+	local plateZ = 3.13
+	if R.style == "plain" then -- 朴素圆台：圆柱台身 + 圆台面板，台面下沿一圈稀有度色细线（不发光）
+		B.cylAt(4.4, 0, top - 0.47, PC, { Name = "Column", Color = hex("B9B3D6") }, pm)
+		B.cylAt(5.25, top - 0.47, 0.07, PC, { Name = "RingLight", Color = P.RING.idle.Color }, pm)
+		B.cylAt(5.2, top - 0.4, 0.4, PC, { Name = "Cap", Color = hex("E2DEF0") }, pm)
+		B.cylAt(3.0, top, 0.03, PC, { Name = "HoloDisc", Color = hex("6C6496"), Transparency = 0.6 }, pm)
+		plateZ = 2.25
+	elseif R.style == "upgraded" then -- 升级台：石墨底座 + 白台身 + 4 根镀铬支撑臂 + 稀有度环灯 + 石墨顶板
+		B.cylAt(6.2, 0, 0.5, PC, { Name = "Base", Color = C.graphite }, pm)
+		B.cylAt(5.0, 0.5, top - 0.82, PC, { Name = "Column", Color = C.white }, pm)
+		for k = 0, 3 do
+			local a = math.rad(45 + 90 * k)
+			local p0 = (PC * CFrame.new(math.cos(a) * 2.95, 0.5, math.sin(a) * 2.95)).Position
+			local p1 = (PC * CFrame.new(math.cos(a) * 2.6, top - 0.45, math.sin(a) * 2.6)).Position
+			B.beamBetween(p0, p1, 0.24, 0.24, { Name = "Strut", Color = hex("D5DAE3"), Material = Enum.Material.Metal, Reflectance = 0.1 }, pm)
+		end
+		B.cylAt(5.2, top - 0.32, 0.15, PC, { Name = "RingLight", Color = P.RING.idle.Color }, pm)
+		B.cylAt(5.0, top - 0.17, 0.17, PC, { Name = "Cap", Color = C.graphite }, pm)
+		B.cylAt(3.0, top, 0.05, PC, { Name = "HoloDisc", Color = C.teal, Material = NEON, Transparency = 0.6 }, pm)
+	else -- Robux 豪华台
+		B.cylAt(7.0, 0, 0.6, PC, { Name = "Base", Color = C.graphite }, pm)
+		B.cylAt(7.1, 0.52, 0.08, PC, { Name = "BaseTrim", Color = GOLD, Material = Enum.Material.Metal, Reflectance = 0.15 }, pm)
+		B.cylAt(7.1, -0.02, 0.06, PC, { Name = "UnderGlow", Color = GOLD, Material = NEON, Transparency = 0.35 }, pm)
+		for k = 0, 7 do
+			local a = math.rad(22.5 + 45 * k)
+			local N = PC * CFrame.new(math.cos(a) * 3.05, 0, math.sin(a) * 3.05)
+			B.cylAt(0.55, 0.6, 0.3, N, { Name = "Nozzle", Color = C.graphite3 }, pm)
+			local tip = B.cylAt(0.42, 0.9, 0.05, N, { Name = "NozzleTip", Color = GOLD, Material = NEON }, pm)
+			if not lite then
+				local att = Instance.new("Attachment")
+				att.Name = "Motes"
+				att.Parent = tip
+				goldEmitter(att)
+			end
+		end
+		B.cylAt(4.8, 0.6, top - 0.92, PC, { Name = "Column", Color = VIOLET, Material = Enum.Material.Glass, Transparency = 0.05 }, pm)
+		for _, yb in ipairs({ 1.1, top - 0.77 }) do
+			B.cylAt(4.9, yb, 0.14, PC, { Name = "GoldBand", Color = GOLD, Material = Enum.Material.Metal, Reflectance = 0.15 }, pm)
+		end
+		B.cylAt(5.2, top - 0.32, 0.15, PC, { Name = "RingLight", Color = P.RING.idle.Color }, pm)
+		B.cylAt(5.0, top - 0.17, 0.17, PC, { Name = "Cap", Color = GOLD_D, Material = Enum.Material.Metal, Reflectance = 0.12 }, pm)
+		B.cylAt(3.0, top, 0.05, PC, { Name = "HoloDisc", Color = C.teal, Material = NEON, Transparency = 0.6 }, pm)
+		local tag = B.box(V(0.9, 0.5, 0.1), PC * CFrame.new(0, 1.75, -2.43), { Name = "RobuxTag", Color = GOLD }, pm)
+		B.surfaceText(tag, Enum.NormalId.Front, { { text = "R$", color = hex("3A2508") } }, { pps = 60 })
+		-- 金色光幕：底座边缘向上渐隐（Beam，两组交叉朝向）
+		local base = pm:FindFirstChild("Base")
+		for k = 0, 1 do
+			local a0 = Instance.new("Attachment")
+			a0.Name = "AuraB" .. k
+			a0.Parent = base
+			a0.WorldPosition = (PC * CFrame.new(0, 0.3, 0)).Position
+			local a1 = Instance.new("Attachment")
+			a1.Name = "AuraT" .. k
+			a1.Parent = base
+			a1.WorldPosition = (PC * CFrame.new(0, 3.75, 0)).Position -- 12-01 Loop1：高度减半、更透明，只做氛围
+			local bm = Instance.new("Beam")
+			bm.Name = "GoldAura"
+			bm.Attachment0, bm.Attachment1 = a0, a1
+			bm.FaceCamera = true
+			bm.Width0, bm.Width1 = 7.2, 6.4
+			bm.Color = ColorSequence.new(GOLD)
+			bm.LightEmission = 0.6
+			bm.LightInfluence = 0
+			bm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(0.6, 0.92), NumberSequenceKeypoint.new(1, 1) })
+			bm.Parent = base
+			if k == 1 then bm.Enabled = false end -- 只留一层；第二组预留给每 4 秒的脉冲
+		end
+	end
+	local plate = B.box(V(2.4, 0.45, 0.12), PC * CFrame.new(0, 0.4, -plateZ), { Name = "SlotPlate", Color = C.graphite3 }, pm)
+	B.surfaceText(plate, Enum.NormalId.Front, { { text = P.SLOT_NAMES[slot], color = hex("E6ECF5") } }, { pps = 50 })
+	for _, x in ipairs(pm:GetDescendants()) do
+		if x:IsA("BasePart") and (x.Name == "HoloDisc" or x.Name == "SlotPlate" or x.Name == "Strut" or x.Name == "Nozzle" or x.Name == "NozzleTip"
+			or x.Name == "BaseTrim" or x.Name == "UnderGlow" or x.Name == "GoldBand" or x.Name == "RobuxTag") then B.deco(x) end
+	end
+	local att = Instance.new("Attachment")
+	att.Name = "CardAnchor"
+	att.Parent = pm:FindFirstChild("Cap")
+	pm.WorldPivot = PC
+	pm:SetAttribute("HomePivot", PC)
+	pm.Parent = parent
+	return pm
+end
+
+-- 暗门（第 2–4 排每座台一扇）：两块地板沿中缝向 ±X 滑开；PC = 台底中心
+function P.buildDoor(PC, parent, name)
+	local m = B.model(name)
+	for _, sgn in ipairs({ -1, 1 }) do
+		-- 12-03 防闪：门深 7.2 → 6.4（排距 6.5，前后排的门不再重叠在同一高度）；整体抬高到 0.06–0.12（部件区地面顶 0.06）
+		local plate = B.box(V(3.6, 0.06, 6.4), PC * CFrame.new(sgn * 1.8, 0.09, 0), { Name = sgn < 0 and "DoorL" or "DoorR", Color = hex("D6D1EC") }, m)
+		plate:SetAttribute("Side", sgn)
+		B.box(V(0.16, 0.07, 6.4), PC * CFrame.new(sgn * 0.08, 0.11, 0), { Name = "Seam", Color = C.yellow }, plate)
+	end
+	-- 蒸汽：从门缝下冒出（演出时才开）
+	local steam = B.box(V(0.2, 0.2, 0.2), PC * CFrame.new(0, 0.05, 0), { Name = "SteamAnchor", Transparency = 1 }, m)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = "Steam"
+	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Color = ColorSequence.new(hex("F2F0FF"))
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 4.5) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(1.0, 1.6)
+	pe.Speed = NumberRange.new(3, 5)
+	pe.SpreadAngle = Vector2.new(35, 35)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Rate = 0
+	pe.Parent = steam
+	for _, x in ipairs(m:GetDescendants()) do
+		if x:IsA("BasePart") then B.deco(x) end
+	end
+	m.WorldPivot = PC
+	m:SetAttribute("HomePivot", PC)
+	m.Parent = parent
+	return m
+end
+
+function P.buildPad(PC, slot, parent, name, opts)
+	if opts and opts.row then return buildRowPad(PC, slot, parent, name or "PartPad", opts.row, opts.lite) end
 	local pm = B.model(name or "PartPad")
 	pm:SetAttribute("Slot", slot)
 	B.cylAt(6.2, 0, 0.75, PC, { Name = "Base", Color = C.graphite }, pm)
@@ -256,38 +558,89 @@ local function clear(pad)
 	end
 end
 
-local function elitePillar(cap, ring, PC)
+-- 精英光柱（12-01 Loop1）：新揭晓时高 48 全亮约 6 秒，之后收成高约 14、透明 0.7 的常驻档位标记（所有排一致）
+P.PILLAR_FULL, P.PILLAR_MARK, P.PILLAR_SHOW = 48, 14, 6
+local function pillarShape(cap, PC, top, h, t0, w)
+	local a1, bm = cap:FindFirstChild("PillarTop"), cap:FindFirstChild("ElitePillar")
+	if not (a1 and bm) then return end
+	a1.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, top + h, 0)).Position)
+	bm.Width0, bm.Width1 = 4.6 * w, 3.6 * w
+	bm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, t0), NumberSequenceKeypoint.new(0.5, t0 + (1 - t0) * 0.55), NumberSequenceKeypoint.new(1, 1) })
+end
+
+-- F4（12-01）：史诗 / 传说同一套两段式，更高更宽；传说光柱是彩虹色带
+P.PILLAR_TIER = {
+	[3] = { full = 48, mark = 14, w = 1 },
+	[4] = { full = 64, mark = 17, w = 1.2 },
+	[5] = { full = 84, mark = 20, w = 1.4 },
+}
+local function pillarColor(tier)
+	if tier >= 5 then
+		local hs = { "FF4D6D", "FF9A2E", "FFE14D", "4DE07A", "3EC5FF", "C46BFF" }
+		local kp = {}
+		for i, h in ipairs(hs) do kp[i] = ColorSequenceKeypoint.new((i - 1) / (#hs - 1), hex(h)) end
+		return ColorSequence.new(kp), hex("FFB347")
+	end
+	local c = B.TIER_COLOR[tier] or C.elite
+	return ColorSequence.new(c), c
+end
+
+local function elitePillar(cap, ring, PC, top, reveal, tier)
+	top = top or 2.15
+	tier = tier or 3
+	local spec = P.PILLAR_TIER[tier] or P.PILLAR_TIER[3]
+	local cs, lc = pillarColor(tier)
 	local a0 = Instance.new("Attachment")
 	a0.Name = "PillarBottom"
 	a0.Parent = cap
-	a0.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, 2.15, 0)).Position)
+	a0.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, top, 0)).Position)
 	local a1 = Instance.new("Attachment")
 	a1.Name = "PillarTop"
 	a1.Parent = cap
-	a1.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, 48, 0)).Position)
 	local bm = Instance.new("Beam")
 	bm.Name = "ElitePillar"
 	bm.Attachment0, bm.Attachment1 = a0, a1
 	bm.FaceCamera = true
-	bm.Width0, bm.Width1 = 4.6, 3.6
-	bm.Color = ColorSequence.new(C.elite)
+	bm.Color = cs
+	if tier >= 5 then bm.Segments = 10 end
 	bm.LightEmission = 0.5
 	bm.LightInfluence = 0
 	bm.Brightness = 1
-	bm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(0.5, 0.8), NumberSequenceKeypoint.new(1, 1) })
 	bm.Parent = cap
 	local pl = Instance.new("PointLight")
-	pl.Color = C.elite
+	pl.Color = lc
 	pl.Range = 10
 	pl.Brightness = 0.8
 	pl.Parent = ring
+	local fullH = spec.full - top
+	local sw = spec.w
+	if reveal and RS:IsRunning() then
+		pillarShape(cap, PC, top, fullH, 0.55, sw)
+		task.delay(P.PILLAR_SHOW, function()
+			local t0 = os.clock()
+			while bm.Parent do
+				local a = math.min((os.clock() - t0) / 0.6, 1)
+				pillarShape(cap, PC, top, fullH + (spec.mark - fullH) * a, 0.55 + 0.15 * a, sw * (1 - 0.3 * a))
+				pl.Brightness = 0.8 - 0.4 * a
+				if a >= 1 then break end
+				task.wait()
+			end
+		end)
+	else -- 刷新重画（价格、金币变化）或编辑模式：直接是常驻标记
+		pillarShape(cap, PC, top, spec.mark, 0.7, 0.7 * sw)
+		pl.Brightness = 0.4
+	end
 end
 
 function P.setState(pad, st, opts)
 	opts = opts or {}
 	local slot = pad:GetAttribute("Slot")
 	local PC = pad:GetPivot()
+	local top = pad:GetAttribute("Top") or 2.15
+	local plain = pad:GetAttribute("Style") == "plain"
+	local compact = pad:GetAttribute("Compact") == true
 	local ring, cap, disc = pad:FindFirstChild("RingLight"), pad:FindFirstChild("Cap"), pad:FindFirstChild("HoloDisc")
+	local prevState = pad:GetAttribute("State")
 	clear(pad)
 	local mode = st.mode
 	if mode == "offer" then
@@ -299,8 +652,8 @@ function P.setState(pad, st, opts)
 	-- 环灯
 	if mode == "offer" then
 		ring.Color = B.TIER_COLOR[st.tier]
-		ring.Material = NEON
-		ring.Transparency = 0.25
+		ring.Material = plain and Enum.Material.SmoothPlastic or NEON -- 朴素台：稀有度色细线，不发光
+		ring.Transparency = plain and 0 or 0.25
 	else
 		local r = P.RING[mode] or P.RING.idle
 		ring.Color, ring.Material, ring.Transparency = r.Color, r.Material, r.Transparency
@@ -316,7 +669,7 @@ function P.setState(pad, st, opts)
 
 	-- 悬浮部件
 	if mode == "offer" then
-		P.display(slot, st.tier, PC, opts.homeColor, pad)
+		P.display(slot, st.tier, PC, opts.homeColor, pad, top + 0.45)
 	end
 
 	-- 价格卡 / 光柱（简化版不挂）
@@ -327,12 +680,97 @@ function P.setState(pad, st, opts)
 			att.Name = "CardAnchor"
 			att.Parent = cap
 		end
-		local big = (mode == "offer")
-		att.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, big and 8.35 or 7.65, 0)).Position)
-		P.card(att, st)
-		if mode == "offer" and st.tier == 3 then elitePillar(cap, ring, PC) end
+		local bottom = pad:GetAttribute("CardBottom") or 6.7
+		local k = pad:GetAttribute("CardScale") or 1
+		local h = ((mode == "offer") and (compact and 2.2 or 3.3) or (compact and 1.5 or 1.9)) * (compact and k or 1)
+		att.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, bottom + h / 2, 0)).Position)
+		P.card(att, st, compact, k)
+		if mode == "offer" and st.need and st.tier > 1 then needTag(att, st.need, h, compact, compact and k or 1) end
+		if mode == "offer" and st.tier >= 3 then elitePillar(cap, ring, PC, top, prevState ~= ("Tier" .. st.tier), st.tier) end
 	end
 	pad:SetAttribute("State", mode == "offer" and ("Tier" .. st.tier) or (mode:sub(1, 1):upper() .. mode:sub(2)))
 end
 
+------------------------------------------------------------------ 排的显隐 + F3 升起演出（S1）
+local function rowItems(rollArea, k)
+	local items = {}
+	for i = 1, #P.SLOTS do
+		local pad = rollArea:FindFirstChild("PartPad_" .. i .. "_" .. k)
+		local door = rollArea:FindFirstChild("Trapdoor_" .. i .. "_" .. k)
+		if pad then table.insert(items, { pad = pad, door = door }) end
+	end
+	return items
+end
+
+local function ease(t) return 1 - (1 - t) ^ 3 end
+
+-- 第 k 排摆到演出进度 a：0 = 沉在地下、门关；0–0.2 门滑开；0.2–0.8 台子升起 + 蒸汽 + 环灯青色；0.8–1 门淡出；1 = 终态
+function P.riseFrame(rollArea, k, a)
+	for _, it in ipairs(rowItems(rollArea, k)) do
+		local pad, door = it.pad, it.door
+		local home = pad:GetAttribute("HomePivot")
+		local depth = (pad:GetAttribute("Top") or 2.15) + P.HIDE_DEPTH
+		local up = ease(math.clamp((a - 0.2) / 0.6, 0, 1))
+		if home then pad:PivotTo(home * CFrame.new(0, -depth * (1 - up), 0)) end
+		for _, g in ipairs(pad:GetDescendants()) do -- 价格卡只在台子完全升起后显示
+			if g:IsA("BillboardGui") then g.Enabled = up > 0.98 end
+		end
+		local ring = pad:FindFirstChild("RingLight")
+		if ring then
+			if a > 0.2 and a < 0.95 then
+				if ring:GetAttribute("RiseSaved") == nil then
+					ring:SetAttribute("RiseSaved", true)
+					ring:SetAttribute("RiseColor", ring.Color)
+					ring:SetAttribute("RiseMat", ring.Material.Name)
+				end
+				ring.Color, ring.Material = C.cyan, NEON
+			elseif ring:GetAttribute("RiseSaved") then
+				ring.Color = ring:GetAttribute("RiseColor")
+				ring.Material = Enum.Material[ring:GetAttribute("RiseMat")]
+				ring:SetAttribute("RiseSaved", nil)
+			end
+		end
+		if door then
+			local dh = door:GetAttribute("HomePivot")
+			local open = ease(math.clamp(a / 0.2, 0, 1))
+			local fade = math.clamp((a - 0.8) / 0.2, 0, 1)
+			for _, plate in ipairs(door:GetChildren()) do
+				if plate:IsA("BasePart") and plate:GetAttribute("Side") then
+					local sgn = plate:GetAttribute("Side")
+					plate.CFrame = dh * CFrame.new(sgn * (1.8 + 3.4 * open), 0.09, 0)
+					local seam = plate:FindFirstChild("Seam")
+					if seam then seam.CFrame = plate.CFrame * CFrame.new(-sgn * 1.72, 0.02, 0) end
+					plate.Transparency = fade
+					if seam then seam.Transparency = fade end
+				end
+			end
+			local anchor = door:FindFirstChild("SteamAnchor")
+			local pe = anchor and anchor:FindFirstChild("Steam")
+			if pe then pe.Rate = (a > 0.15 and a < 0.75) and 30 or 0 end
+		end
+	end
+end
+
+-- 第 n 排以后沉下、门合上；animate = true 时新升起的排播约 2 秒演出（客户端调用）
+function P.setRows(rollArea, n, animate)
+	for k = 2, #P.ROWS do
+		local items = rowItems(rollArea, k)
+		local shown = k <= n
+		local was = items[1] and items[1].pad:GetAttribute("Shown")
+		for _, it in ipairs(items) do it.pad:SetAttribute("Shown", shown) end
+		if shown and animate and was == false then
+			task.spawn(function()
+				local t0 = os.clock()
+				while true do
+					local a = math.min((os.clock() - t0) / 2.0, 1)
+					P.riseFrame(rollArea, k, a)
+					if a >= 1 then break end
+					task.wait()
+				end
+			end)
+		else
+			P.riseFrame(rollArea, k, shown and 1 or 0)
+		end
+	end
+end
 return P
