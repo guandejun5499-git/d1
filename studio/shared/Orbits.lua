@@ -12,6 +12,14 @@
 	  （月球 −18° / 49° / 320、木星 28° / 48° / 690 不动。）虫洞之门 O.wormhole：−75° / 62° / 2200 → (−998, 1948, −145)，半径 90。
 	  仰角越高方位差越被压扁，所以外圈几颗星往左右拉开；相邻两星视角间隔 ≥ 14°，轨道互不相交。
 	  S4 成品：天王星 / 海王星半径和轨道 ×1.4（家园视角下天王星直径约 6.7°，月球 13°），保证长线目标看得见。
+	12-03 星系拉开 v2（docs/M2_星系尺度与F7星鲲巡游_方案.md A 节；用户：星球之间还是太密，最后几颗星在家园看不到，
+	  到了木星才发现后面还有星）：下面 bodies 里写的是拉开前的数值，文件末尾按 O.LAYOUT 重新摆：
+	  每颗星给出「从家园 O.HOME 仰望」的方位角 / 仰角 / 距离和新半径 r；轨道 / 门 / 碎片跟半径同比放大（rk = 新 r ÷ 旧 r）。
+	  7 颗在家园天空里两两相隔 ≥ 25°（v2.1）；月球 / 火星 / 木星视角 8° / 4.5° / 8.4°，土星以外从木星看过去 4–11°。
+	  逐颗发现（用户 12-03）：O.REVEAL[key] = 玩家属性 MaxDest 至少多少才显示（b.revealAt）。
+	    一开始只看得到月球；到过月球（MaxDest ≥ 1）火星浮现；到过火星（≥ 2）木星和其余所有星、虫洞一起浮现并一直显示。
+	    客户端 FarSky 负责星球本身和锁定牌；HUD 航线 / 星球图标用 O.visible(key, maxDest) 判断。
+	  c0 / r0 留着拉开前的中心和半径（03 建造脚本搬月球、木星用）。
 ]]
 
 local O = {}
@@ -55,15 +63,55 @@ O.bodies = {
 		key = "neptune", name = "海王星",
 		c = V(238, 1284, -247) * S, r = 67 * S, orbit = 115 * S,
 		u = Vector3.xAxis, v = V(0, -0.22, 1).Unit,
-		a0 = math.pi, gateR = 10 * S, base = 3200, orbitDur = 10, shard = 2.2,
+		a0 = math.pi, gateR = 10 * S, base = 3200, orbitDur = 9, shard = 2.2, -- 12-03 方案 C：一圈 10 → 9 s
 	},
 }
 
 -- 虫洞之门（太阳系边缘，关卡 2 预告；M9 / F10）：门心 c、外环半径 r（世界坐标）
 O.wormhole = { c = V(-768, 1498, -112) * S, r = 135 } -- S4 成品验收：放大 1.5 倍，家园看得出旋涡
 
+-- 12-03 星系拉开 v2：{ 方位角°, 仰角°, 距家园, 新半径 }（方位角从 −Z 往 +X 量，仰角从水平往上量）
+O.HOME = V(0, 5, 122)
+O.LAYOUT = {
+	-- v2.1（用户：家园看上去月球离木星很远、木星离第三颗星很近）：7 颗在天空里任意两颗相隔 ≥ 25°，
+	-- 月球 / 火星 / 木星两两相隔 34–36°；距离按「相邻段长度 = 方案 C 定稿的 812 / 1935 / 2014 / 3163 / 2678」反推，时长和经济不变
+	moon = { -20, 34, 700, 49 },
+	mars = { -62, 40, 1295, 51 },
+	jupiter = { 25, 38, 2095, 154 },
+	saturn = { 70, 46, 3380, 200 },
+	uranus = { 25, 74, 5325, 230 },
+	neptune = { -55, 68, 6345, 260 },
+	wormhole = { -105, 50, 7900, 300 },
+}
+-- 逐颗发现：MaxDest 至少多少才显示（1 = 到过月球，2 = 到过火星）
+O.REVEAL = { moon = 0, mars = 1, jupiter = 2, saturn = 2, uranus = 2, neptune = 2, wormhole = 2 }
+local function place(L)
+	local az, el = math.rad(L[1]), math.rad(L[2])
+	return O.HOME + V(math.sin(az) * math.cos(el), math.sin(el), -math.cos(az) * math.cos(el)) * L[3]
+end
+for key, b in pairs(O.bodies) do
+	local L = O.LAYOUT[key]
+	local rk = L[4] / b.r
+	b.c0, b.r0, b.rk = b.c, b.r, rk
+	b.revealAt = O.REVEAL[key]
+	b.far = b.revealAt > 0 -- 兼容旧字段：一开始藏着的星
+	b.c = place(L)
+	b.r, b.orbit, b.gateR = L[4], b.orbit * rk, b.gateR * rk
+	b.shard = (b.shard or (key == "jupiter" and 2.4 or 1.3)) * rk
+end
+do
+	local w, L = O.wormhole, O.LAYOUT.wormhole
+	w.c0, w.r0, w.revealAt, w.far = w.c, w.r, O.REVEAL.wormhole, true
+	w.c, w.r = place(L), L[4]
+end
+
 -- 由近到远的顺序（航线、图鉴、解锁都按这个顺序）
 O.order = { "moon", "mars", "jupiter", "saturn", "uranus", "neptune" }
+
+-- 玩家（MaxDest = maxDest）是否已经发现了这颗星（key 可以是 "wormhole"）；HUD 航线、星球图标用
+function O.visible(key, maxDest)
+	return (maxDest or 0) >= (O.REVEAL[key] or 0)
+end
 
 function O.pt(b, a)
 	return b.c + b.u * (b.orbit * math.cos(a)) + b.v * (b.orbit * math.sin(a))

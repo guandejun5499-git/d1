@@ -54,6 +54,8 @@ local function build(K, LITE)
 	local shops = B.replace(folder, "ShopSlots")
 	local SCALE = 1.6
 	local GREEN, GOLD, VIOLET, CYAN = hex("3BD85C"), hex("FFC53D"), hex("A879FF"), hex("4FD8FF")
+	-- 12-03 霓虹件专用的暗一档颜色（Neon 材质亮度随颜色走，原色 + Bloom 离近了会曝白）
+	local NEON_GREEN, NEON_GOLD, NEON_CYAN, ARCH_GLOW = hex("2FB04A"), hex("D9A22E"), hex("3FB2D6"), hex("B49BFF")
 	local NEON = Enum.Material.Neon
 	local CS = game:GetService("CollectionService")
 	local DECO = {}
@@ -75,8 +77,8 @@ local function build(K, LITE)
 		if LITE then return end
 		local pl = Instance.new("PointLight")
 		pl.Color = color
-		pl.Range = 12
-		pl.Brightness = 1
+		pl.Range = 8 -- 12-03 防过曝：12 / 1 → 8 / 0.5（白色店体被照得发白）
+		pl.Brightness = 0.5
 		pl.Parent = part
 	end
 	local function fmt(n)
@@ -170,9 +172,11 @@ local function build(K, LITE)
 	local function eggStand(P, s)
 		B.cylAt(6.6, 0.4, 0.5, P, { Name = "Tier1", Color = C.white }, s)
 		B.cylAt(5.0, 0.9, 0.4, P, { Name = "Tier2", Color = hex("E6ECF5") }, s)
-		local ring = d(B.cylAt(4.6, 1.3, 0.1, P, { Name = "HoloRing", Color = CYAN, Material = NEON }, s))
+		-- 12-03 防过曝：霓虹圆盘顶面整片发光、离近了占满屏 → Bloom 曝白。盖一块不发光的盖板，只留 0.2 宽的一圈边，颜色调暗，呼吸不到全亮
+		local ring = d(B.cylAt(4.6, 1.3, 0.1, P, { Name = "HoloRing", Color = NEON_CYAN, Material = NEON, Transparency = 0.2 }, s))
+		d(B.cylAt(4.2, 1.4, 0.04, P, { Name = "HoloCap", Color = hex("E6ECF5") }, s))
 		light(ring, CYAN)
-		pulse(ring, 0, 0.35, 2.4)
+		pulse(ring, 0.2, 0.25, 2.4)
 		local cone = d(B.cylAt(3.2, 1.4, 0.6, P * CFrame.new(0.5, 0, 0), { Name = "LightCone", Color = CYAN, Material = NEON, Transparency = 0.82 }, s)) -- 只到蛋底，蛋保持实色
 		pulse(cone, 0.78, 0.12, 1.6)
 		-- 展示蛋（当前最好的蛋，默认月球蛋：珍珠白 + 浅灰陨坑）
@@ -208,23 +212,24 @@ local function build(K, LITE)
 		local AR, AY, AZ = 3.3, 4.0, 1.2
 		for _, x in ipairs({ -AR, AR }) do
 			B.box(V(0.6, AY - 0.4, 0.6), P * CFrame.new(x, 0.4 + (AY - 0.4) / 2, AZ), { Name = "ArchPost", Color = VIOLET }, s)
-			d(B.box(V(0.2, AY - 0.6, 0.2), P * CFrame.new(x, 0.5 + (AY - 0.6) / 2, AZ - 0.35), { Name = "ArchGlow", Color = hex("D8C4FF"), Material = NEON }, s))
+			d(B.box(V(0.2, AY - 0.6, 0.2), P * CFrame.new(x, 0.5 + (AY - 0.6) / 2, AZ - 0.35), { Name = "ArchGlow", Color = ARCH_GLOW, Material = NEON, Transparency = 0.25 }, s))
 		end
 		local N = 10
 		for i = 1, N do
 			local th = (i - 0.5) / N * math.pi
 			local cf = P * CFrame.new(math.cos(th) * AR, AY + math.sin(th) * AR, AZ) * CFrame.Angles(0, 0, th + math.pi / 2)
 			B.box(V(1.15, 0.6, 0.6), cf, { Name = "ArchTop", Color = VIOLET }, s)
-			d(B.box(V(1.12, 0.2, 0.2), cf * CFrame.new(0, 0, -0.35), { Name = "ArchGlow", Color = hex("D8C4FF"), Material = NEON }, s))
+			d(B.box(V(1.12, 0.2, 0.2), cf * CFrame.new(0, 0, -0.35), { Name = "ArchGlow", Color = ARCH_GLOW, Material = NEON, Transparency = 0.25 }, s))
 		end
 	end
 
 	-- ② Robux 礼包台
 	local function giftStand(P, s)
 		B.cylAt(6.4, 0.4, 0.35, P, { Name = "Plinth", Color = C.graphite2 }, s)
-		local rim = d(B.cylAt(6.6, 0.75, 0.1, P, { Name = "PlinthRim", Color = GOLD, Material = NEON }, s))
+		local rim = d(B.cylAt(6.6, 0.75, 0.1, P, { Name = "PlinthRim", Color = NEON_GOLD, Material = NEON, Transparency = 0.2 }, s))
+		d(B.cylAt(6.2, 0.85, 0.04, P, { Name = "PlinthCap", Color = C.graphite2 }, s)) -- 12-03 防过曝：盖住霓虹圆盘中间，只留一圈边
 		light(rim, GOLD)
-		pulse(rim, 0, 0.3, 2)
+		pulse(rim, 0.2, 0.25, 2)
 		local g = B.model("Gift", s)
 		local box = B.box(V(4.4, 4.0, 4.4), P * CFrame.new(0, 2.85, 0), { Name = "GiftBox", Color = hex("F2B530") }, g)
 		B.box(V(4.7, 0.6, 4.7), P * CFrame.new(0, 4.7, 0), { Name = "Lid", Color = GOLD }, g)
@@ -247,9 +252,9 @@ local function build(K, LITE)
 		B.cylAt(5.8, 0.4, 0.3, P, { Name = "Foot", Color = C.graphite2 }, s)
 		B.cylAt(5.0, 0.7, 4.6, P, { Name = "Bin", Color = C.white }, s)
 		d(B.cylAt(5.08, 1.2, 0.55, P, { Name = "Band", Color = GREEN }, s))
-		local rim = d(B.cylAt(5.4, 5.3, 0.35, P, { Name = "Rim", Color = GREEN, Material = NEON }, s))
+		local rim = d(B.cylAt(5.4, 5.3, 0.35, P, { Name = "Rim", Color = NEON_GREEN, Material = NEON, Transparency = 0.2 }, s)) -- 12-03 防过曝：调暗 + 不到全亮
 		light(rim, GREEN)
-		pulse(rim, 0, 0.35, 2.2)
+		pulse(rim, 0.2, 0.25, 2.2)
 		local mouth = d(B.cylAt(4.4, 5.32, 0.36, P, { Name = "Mouth", Color = hex("0E2A16") }, s))
 		local sm = Instance.new("Attachment") -- F8：部件光点飞进这里，金币从这里喷出
 		sm.Name = "SellMouth"
@@ -287,7 +292,7 @@ local function build(K, LITE)
 		local P = L(-30, 0, z) * CFrame.Angles(0, -math.pi / 2, 0) -- 本地 −Z（正面）朝 +X = 家园中心
 		local s = B.model("Shop_" .. i, shops)
 		local base = B.box(V(7.6, 0.4, 7.6), P * CFrame.new(0, 0.2, 0), { Name = "Base", Color = C.graphite }, s)
-		d(B.box(V(7.8, 0.08, 7.8), P * CFrame.new(0, 0.36, 0), { Name = "BaseTrim", Color = K[3] }, s))
+		d(B.box(V(7.8, 0.08, 7.8), P * CFrame.new(0, 0.34, 0), { Name = "BaseTrim", Color = K[3] }, s)) -- 12-03 防闪：顶面比 Base 低 0.02，不再同高
 		K[2](P, s)
 		s.WorldPivot = P
 		s:ScaleTo(SCALE)

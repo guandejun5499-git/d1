@@ -6,6 +6,7 @@
 	实际为 月球 (−65, 247, −78) r 36.4、木星 (221, 520, −286) r 93.6（轨道、轨道门、护盾一起缩放）。
 	星球全部不投影（太阳在头顶，会把月球影子投到广场上）、不碰撞。
 	11-24 P0：正式轨道门（OrbitShared.OrbitGate，月球 normal / 木星 locked）、木星轨道虚线、月球 → 木星转场航线（TransferRoute）。
+	12-03 星系拉开（v2）：所有星球和虫洞的位置、大小以 OrbitShared.Orbits（O.LAYOUT）为准；月球、木星建好后整体搬过去；每颗星打属性 RevealAt（逐颗发现）。
 ]]
 
 local Workspace = game:GetService("Workspace")
@@ -144,6 +145,15 @@ SH.Parent = game.ServerStorage
 local O = require(SH.Orbits)
 local G = require(SH.OrbitGate)
 local moonM, jupM = planets:FindFirstChild("Moon"), planets:FindFirstChild("Jupiter")
+-- 12-03 星系拉开：上面月球、木星的老式建造写死了拉开前的位置，这里按 Orbits.LAYOUT 整体搬到新中心并放大 RK 倍
+for _, pair in ipairs({ { moonM, O.bodies.moon }, { jupM, O.bodies.jupiter } }) do
+	local m, b = pair[1], pair[2]
+	if m then
+		m.WorldPivot = CFrame.new(b.c0)
+		m:ScaleTo(WORLD_S * b.rk)
+		m:PivotTo(CFrame.new(b.c))
+	end
+end
 local mo, ju = O.bodies.moon, O.bodies.jupiter
 G.build(O.gateCF(mo), mo.gateR, moonM, "OrbitGate") -- 月球门半径 9.1，a0 = 90°
 local jg = G.build(O.gateCF(ju), ju.gateR, jupM, "OrbitGate") -- 木星门半径 14.3，a0 = 180°
@@ -186,7 +196,8 @@ local function lockLabel(m, C, R, visR, title, need)
 	local st = Instance.new("UIStroke", fr)
 	st.Color = hex("A46BFF")
 	st.Thickness = 3
-	for i, row in ipairs({ { "🔒 " .. title .. " · LOCKED", Enum.Font.FredokaOne, Color3.new(1, 1, 1), 0.06, 0.58 }, { need, Enum.Font.GothamBold, hex("CDB6FF"), 0.62, 0.3 } }) do
+	-- 12-03 用户：牌上不放锁，锁只留星球上的 LockIcon
+	for i, row in ipairs({ { title .. " · LOCKED", Enum.Font.FredokaOne, Color3.new(1, 1, 1), 0.06, 0.58 }, { need, Enum.Font.GothamBold, hex("CDB6FF"), 0.62, 0.3 } }) do
 		local t = Instance.new("TextLabel")
 		t.Name = i == 1 and "Title" or "Need"
 		t.BackgroundTransparency = 1
@@ -609,6 +620,21 @@ for i = 0, N - 1 do
 	part({ Name = "RouteDash", Size = Vector3.new(0.5, 0.5, (p1 - p0).Magnitude), CFrame = CFrame.lookAt((p0 + p1) / 2, p1), Color = hex("B9B0E6"), Material = Enum.Material.Neon, Transparency = 0.8 }, route)
 end
 route.Parent = planets
+-- 12-03 逐颗发现：每颗星打上属性 RevealAt（= Orbits.REVEAL，玩家 MaxDest 至少多少才显示），客户端 FarSky 据此藏起来 / 淡入
+for key, b in pairs(O.bodies) do
+	local m = planets:FindFirstChild(key:sub(1, 1):upper() .. key:sub(2))
+	if m then
+		m:SetAttribute("RevealAt", b.revealAt)
+		m:SetAttribute("Far", nil)
+	end
+end
+local wm = planets:FindFirstChild("WormholeGate")
+if wm then
+	wm:SetAttribute("RevealAt", O.wormhole.revealAt)
+	wm:SetAttribute("Far", nil)
+end
+local tr = planets:FindFirstChild("TransferRoute") -- 月球 → 木星旧航线虚线，跟木星一起出现
+if tr then tr:SetAttribute("RevealAt", O.REVEAL.jupiter) end
 SH:Destroy()
 
 planets.Parent = root

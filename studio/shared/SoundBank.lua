@@ -11,7 +11,7 @@ local cues={
 	count={tickSample,1.1,.32}, beat={tickSample,1.8,.44}, shard={tickSample,2,.52},
 	lock={impact,1.8,.44}, perfect={tickSample,1.5,.48}, crash={blast,.8,.55},
 	streakEnd={75541012837733,1.6,.28}, row={tickSample,1.3,.32}, claim={135483737426662,1.8,.40},
-	unlock={81435732851200,1,.50}, kick={137721550021975,.64,.3}, snare={101273489328917,1.6,.23}, arpeggio={tickSample,1.4,.2},
+	unlock={81435732851200,1,.50}, flyby={9119379402,1.3,.4}, kick={137721550021975,.64,.3}, snare={101273489328917,1.6,.23}, arpeggio={tickSample,1.4,.2},
 }
 local Bank={}
 function Bank.play(name,parent,ratio,looped)

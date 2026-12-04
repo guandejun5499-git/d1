@@ -484,9 +484,10 @@ end
 function P.buildDoor(PC, parent, name)
 	local m = B.model(name)
 	for _, sgn in ipairs({ -1, 1 }) do
-		local plate = B.box(V(3.6, 0.06, 7.2), PC * CFrame.new(sgn * 1.8, 0.07, 0), { Name = sgn < 0 and "DoorL" or "DoorR", Color = hex("D6D1EC") }, m)
+		-- 12-03 防闪：门深 7.2 → 6.4（排距 6.5，前后排的门不再重叠在同一高度）；整体抬高到 0.06–0.12（部件区地面顶 0.06）
+		local plate = B.box(V(3.6, 0.06, 6.4), PC * CFrame.new(sgn * 1.8, 0.09, 0), { Name = sgn < 0 and "DoorL" or "DoorR", Color = hex("D6D1EC") }, m)
 		plate:SetAttribute("Side", sgn)
-		B.box(V(0.16, 0.07, 7.2), PC * CFrame.new(sgn * 0.08, 0.075, 0), { Name = "Seam", Color = C.yellow }, plate)
+		B.box(V(0.16, 0.07, 6.4), PC * CFrame.new(sgn * 0.08, 0.11, 0), { Name = "Seam", Color = C.yellow }, plate)
 	end
 	-- 蒸汽：从门缝下冒出（演出时才开）
 	local steam = B.box(V(0.2, 0.2, 0.2), PC * CFrame.new(0, 0.05, 0), { Name = "SteamAnchor", Transparency = 1 }, m)
@@ -567,8 +568,28 @@ local function pillarShape(cap, PC, top, h, t0, w)
 	bm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, t0), NumberSequenceKeypoint.new(0.5, t0 + (1 - t0) * 0.55), NumberSequenceKeypoint.new(1, 1) })
 end
 
-local function elitePillar(cap, ring, PC, top, reveal)
+-- F4（12-01）：史诗 / 传说同一套两段式，更高更宽；传说光柱是彩虹色带
+P.PILLAR_TIER = {
+	[3] = { full = 48, mark = 14, w = 1 },
+	[4] = { full = 64, mark = 17, w = 1.2 },
+	[5] = { full = 84, mark = 20, w = 1.4 },
+}
+local function pillarColor(tier)
+	if tier >= 5 then
+		local hs = { "FF4D6D", "FF9A2E", "FFE14D", "4DE07A", "3EC5FF", "C46BFF" }
+		local kp = {}
+		for i, h in ipairs(hs) do kp[i] = ColorSequenceKeypoint.new((i - 1) / (#hs - 1), hex(h)) end
+		return ColorSequence.new(kp), hex("FFB347")
+	end
+	local c = B.TIER_COLOR[tier] or C.elite
+	return ColorSequence.new(c), c
+end
+
+local function elitePillar(cap, ring, PC, top, reveal, tier)
 	top = top or 2.15
+	tier = tier or 3
+	local spec = P.PILLAR_TIER[tier] or P.PILLAR_TIER[3]
+	local cs, lc = pillarColor(tier)
 	local a0 = Instance.new("Attachment")
 	a0.Name = "PillarBottom"
 	a0.Parent = cap
@@ -580,31 +601,33 @@ local function elitePillar(cap, ring, PC, top, reveal)
 	bm.Name = "ElitePillar"
 	bm.Attachment0, bm.Attachment1 = a0, a1
 	bm.FaceCamera = true
-	bm.Color = ColorSequence.new(C.elite)
+	bm.Color = cs
+	if tier >= 5 then bm.Segments = 10 end
 	bm.LightEmission = 0.5
 	bm.LightInfluence = 0
 	bm.Brightness = 1
 	bm.Parent = cap
 	local pl = Instance.new("PointLight")
-	pl.Color = C.elite
+	pl.Color = lc
 	pl.Range = 10
 	pl.Brightness = 0.8
 	pl.Parent = ring
-	local fullH = P.PILLAR_FULL - top
+	local fullH = spec.full - top
+	local sw = spec.w
 	if reveal and RS:IsRunning() then
-		pillarShape(cap, PC, top, fullH, 0.55, 1)
+		pillarShape(cap, PC, top, fullH, 0.55, sw)
 		task.delay(P.PILLAR_SHOW, function()
 			local t0 = os.clock()
 			while bm.Parent do
 				local a = math.min((os.clock() - t0) / 0.6, 1)
-				pillarShape(cap, PC, top, fullH + (P.PILLAR_MARK - fullH) * a, 0.55 + 0.15 * a, 1 - 0.3 * a)
+				pillarShape(cap, PC, top, fullH + (spec.mark - fullH) * a, 0.55 + 0.15 * a, sw * (1 - 0.3 * a))
 				pl.Brightness = 0.8 - 0.4 * a
 				if a >= 1 then break end
 				task.wait()
 			end
 		end)
 	else -- 刷新重画（价格、金币变化）或编辑模式：直接是常驻标记
-		pillarShape(cap, PC, top, P.PILLAR_MARK, 0.7, 0.7)
+		pillarShape(cap, PC, top, spec.mark, 0.7, 0.7 * sw)
 		pl.Brightness = 0.4
 	end
 end
@@ -663,7 +686,7 @@ function P.setState(pad, st, opts)
 		att.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, bottom + h / 2, 0)).Position)
 		P.card(att, st, compact, k)
 		if mode == "offer" and st.need and st.tier > 1 then needTag(att, st.need, h, compact, compact and k or 1) end
-		if mode == "offer" and st.tier == 3 then elitePillar(cap, ring, PC, top, prevState ~= "Tier3") end
+		if mode == "offer" and st.tier >= 3 then elitePillar(cap, ring, PC, top, prevState ~= ("Tier" .. st.tier), st.tier) end
 	end
 	pad:SetAttribute("State", mode == "offer" and ("Tier" .. st.tier) or (mode:sub(1, 1):upper() .. mode:sub(2)))
 end
@@ -714,9 +737,9 @@ function P.riseFrame(rollArea, k, a)
 			for _, plate in ipairs(door:GetChildren()) do
 				if plate:IsA("BasePart") and plate:GetAttribute("Side") then
 					local sgn = plate:GetAttribute("Side")
-					plate.CFrame = dh * CFrame.new(sgn * (1.8 + 3.4 * open), 0.07, 0)
+					plate.CFrame = dh * CFrame.new(sgn * (1.8 + 3.4 * open), 0.09, 0)
 					local seam = plate:FindFirstChild("Seam")
-					if seam then seam.CFrame = plate.CFrame * CFrame.new(-sgn * 1.72, 0.005, 0) end
+					if seam then seam.CFrame = plate.CFrame * CFrame.new(-sgn * 1.72, 0.02, 0) end
 					plate.Transparency = fade
 					if seam then seam.Transparency = fade end
 				end

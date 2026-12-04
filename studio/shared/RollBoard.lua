@@ -23,6 +23,10 @@ RB.ICONS = { -- 同 UIStyle.R.ICONS（12-01 上传）
 	dice = "rbxassetid://128843909697900",
 }
 RB.LUCK_STEPS = { 1, 1.25, 1.5, 2, 2.5, 3 }
+-- 点击命中件（面板本地坐标；SurfaceGui 正面的左边 = 本地 +X）：胶囊在行宽 62–97%，幸运行 / 台数行各自的竖直中心
+RB.HIT_X = -1.88
+RB.HIT_Y = { LuckButton = 0.32, RollsButton = -0.72 }
+RB.CLICK_DIST = 40
 local CYAN, GREEN, RED, SLATE = hex("4FD8FF"), hex("3BD85C"), hex("FF5E5E"), hex("5A6080")
 
 local function new(class, props, parent)
@@ -102,9 +106,7 @@ function RB.build(cf, parent, opts)
 		local sg = new("SurfaceGui", { Name = "Upgrades", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
 			PixelsPerStud = 70, LightInfluence = 0 }, board)
 		local root = new("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, sg)
-		for k = 0, 15 do -- 全息扫描线
-			new("Frame", { Name = "Scan", BorderSizePixel = 0, Position = UDim2.fromScale(0, k / 16), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = hex("7FE6FF"), BackgroundTransparency = 0.86, ZIndex = 1 }, root)
-		end
+		-- 12-03 用户：全息扫描线（蓝色条纹底）去掉
 		txt(root, "Title", "ROLL UPGRADES", UDim2.fromScale(0.05, 0.02), UDim2.fromScale(0.9, 0.17), hex("9FF3FF"), Enum.TextXAlignment.Center)
 		upgradeRow(root, "Luck", 0.2, "LUCK", "clover", 5)
 		upgradeRow(root, "Rolls", 0.6, "PADS", "dice", 4)
@@ -112,6 +114,16 @@ function RB.build(cf, parent, opts)
 	end
 	for _, x in ipairs(m:GetDescendants()) do
 		if x:IsA("BasePart") and x.Name ~= "Foot" and x.Name ~= "Post" then B.deco(x) end
+	end
+	-- 12-03 用户：价格胶囊直接点击升级。每个胶囊前面一块透明命中件 + ClickDetector（逻辑在服务器接 MouseClick）
+	if not opts.lite then
+		for name, y in pairs(RB.HIT_Y) do
+			local hit = B.box(V(2.4, 0.78, 0.1), center * CFrame.new(RB.HIT_X, y, -0.16), { Name = name, Transparency = 1 }, m)
+			hit.CanCollide, hit.CanTouch, hit.CanQuery = false, false, true
+			local cd = Instance.new("ClickDetector")
+			cd.MaxActivationDistance = RB.CLICK_DIST
+			cd.Parent = hit
+		end
 	end
 	m.WorldPivot = cf
 	m.Parent = parent

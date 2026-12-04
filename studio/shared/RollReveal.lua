@@ -8,6 +8,10 @@
 	            部件弹出（0.2 → 1.12 → 1 倍）+ 价格卡弹出 + 稀有度色爆闪和冲击环 + 同色光柱升起
 	            （基础 12 / 高级 24 / 精英 48 高）；精英另有金色火花雨、大范围闪光、镜头轻震，
 	            揭晓光柱淡去后留下 PartPad 自带的常驻金色光柱
+	  F4（12-01）：史诗 = 紫色光柱（高 64、宽 1.45 倍）+ 沿柱盘旋上升的紫色火花 + 紫色大爆闪 / 双冲击环，停留 0.8 s；
+	            传说 = 揭晓前 0.45 s 蓄力（星火变彩虹、环灯彩虹快闪、台子轻震），然后彩虹光柱（高 84、宽 1.7 倍，色带往上流动）
+	            + 彩虹火花上升 + 上方落下彩虹火花雨 + 四色冲击环 + 台子重震后衰减，停留 1.3 s；两档都留下 PartPad 的常驻标记光柱。
+	            「传说部件出现！」提示由逻辑会话弹（WorkshopView）。
 	RR.prepare(area, results, opts) → show；show:runTo(t) 触发 t 之前的事件并摆好 t 时刻（编辑模式可逐帧检查）。
 	RR.play(area, results, opts)：跑完整段，返回 show。results = { nose = tier, tank = tier, engine = tier, fins = tier }。
 	RR.buy(pad, target, opts)：买下——悬浮部件缩成稀有度色光球（拖尾 + 星火），弧线飞进 target（玩家 HumanoidRootPart，
@@ -25,13 +29,33 @@ local V = Vector3.new
 local NSK = NumberSequenceKeypoint.new
 local RR = {}
 
-RR.PILLAR_H = { 12, 24, 48 }
+RR.PILLAR_H = { 12, 24, 48, 64, 84 }
+RR.PILLAR_W = { 1, 1, 1.25, 1.45, 1.7 }
 RR.COLORS = { B.hex("DDE5F2"), B.hex("3EA0FF"), B.hex("FFC53D"), B.hex("B46BFF"), B.hex("FFB347") } -- 光柱 / 爆闪：基础偏白，比台上的银灰更亮
+RR.HOLD = { 0.5, 0.5, 0.5, 0.8, 1.3 } -- 光柱全亮停留（秒）：传说停得最久
+RR.LEGEND_PAUSE = 0.45 -- 传说揭晓前的蓄力停顿：台子彩虹快闪 + 轻震
 local CYAN = B.C.cyan
 local GREEN = B.hex("3BD85C")
 local T_FLY0, T_FLY = 0.12, 0.42 -- 光球出发时间与飞行时长（每颗错开 0.06）
 local T_REVEAL, GAP = 1.35, 0.2
-local RISE, HOLD, FADE = 0.3, 0.5, 1.2
+local RISE, FADE = 0.3, 1.2
+local CSK = ColorSequenceKeypoint.new
+
+-- 彩虹色带（光柱沿长度方向），offset 0–1 让色相流动
+local HUES = { "FF4D6D", "FF9A2E", "FFE14D", "4DE07A", "3EC5FF", "6B7BFF", "C46BFF" }
+local function rainbow(offset)
+	local kp = {}
+	for i = 0, 6 do
+		local u = (i / 6 + (offset or 0)) % 1
+		local h = u * 7
+		local a, b = math.floor(h) % 7, (math.floor(h) + 1) % 7
+		local c = B.hex(HUES[a + 1]):Lerp(B.hex(HUES[b + 1]), h - math.floor(h))
+		table.insert(kp, CSK(i / 6, c))
+	end
+	return ColorSequence.new(kp)
+end
+RR.rainbow = rainbow
+local function holdOf(p) return RR.HOLD[p.tier] or 0.5 end
 
 local function clamp01(x) return math.clamp(x, 0, 1) end
 local function smooth(x)
@@ -140,10 +164,17 @@ function RR.prepare(area, results, opts)
 	end
 	local order = table.clone(S.pads)
 	table.sort(order, function(a, b) return a.tier < b.tier or (a.tier == b.tier and a.i < b.i) end)
-	for k, p in ipairs(order) do
-		p.revealAt = T_REVEAL + (k - 1) * GAP
+	local tNext = T_REVEAL
+	S.duration = T_REVEAL
+	for _, p in ipairs(order) do
+		if p.tier >= 5 then -- 传说前先蓄力停顿
+			p.chargeAt = tNext
+			tNext += RR.LEGEND_PAUSE
+		end
+		p.revealAt = tNext
+		tNext += GAP
+		S.duration = math.max(S.duration, p.revealAt + RISE + holdOf(p) + FADE)
 	end
-	S.duration = T_REVEAL + (#order - 1) * GAP + RISE + HOLD + FADE
 
 	-- 光柱：两条 Beam（外层柔光 + 内层亮芯），顶端附件随时间升高
 	for _, p in ipairs(S.pads) do
@@ -156,20 +187,62 @@ function RR.prepare(area, results, opts)
 			bm.Attachment0, bm.Attachment1 = a0, a1
 			bm.FaceCamera = true
 			bm.Width0, bm.Width1 = w0, w1
-			bm.Color = ColorSequence.new(col)
+			bm.Color = (p.tier >= 5) and rainbow(0) or ColorSequence.new(col)
 			bm.LightEmission, bm.LightInfluence = emission, 0
-			bm.Segments = 1
+			bm.Segments = (p.tier >= 5) and 12 or 1 -- 彩虹色带要分段才渐变得开
 			bm.Enabled = false
 			bm:SetAttribute("T0", tr0)
 			bm.Parent = an
 			return bm
 		end
-		local wide = (p.tier == 3) and 1.25 or 1
+		local wide = RR.PILLAR_W[p.tier] or 1
 		p.pillar = {
 			anchor = an, top = a1,
 			outer = beam(5.2 * wide, 3.6 * wide, 0.45, 0.6),
 			core = beam(1.6 * wide, 1.0 * wide, 0.15, 1),
 		}
+		if p.tier >= 4 then
+			-- 史诗 / 传说：沿光柱盘旋上升的同色火花（传说是彩虹）
+			local pe = Instance.new("ParticleEmitter")
+			pe.Name = "PillarSparks"
+			pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			pe.Color = (p.tier >= 5) and rainbow(0) or ColorSequence.new(Color3.new(1, 1, 1), col)
+			pe.LightEmission, pe.LightInfluence = 1, 0
+			pe.Rate = 0
+			pe.Lifetime = NumberRange.new(1.0, 1.6)
+			pe.Speed = NumberRange.new(14, 24)
+			pe.SpreadAngle = Vector2.new(6, 6)
+			pe.EmissionDirection = Enum.NormalId.Top
+			pe.RotSpeed = NumberRange.new(-260, 260)
+			pe.Size = NumberSequence.new({ NSK(0, 0.55), NSK(1, 0) })
+			pe.Shape = Enum.ParticleEmitterShape.Disc
+			pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+			pe.Parent = an
+			an.Size = V(2.2 * wide, 0.2, 2.2 * wide)
+			p.pillar.sparks = pe
+		end
+		if p.tier >= 5 then
+			-- 传说：光柱上方往下落的彩虹火花雨
+			local rain = anchorPart("LegendRain", CFrame.new(p.top + V(0, 26, 0)))
+			rain.Size = V(14, 0.2, 14)
+			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			pe.Color = rainbow(0.3)
+			pe.LightEmission, pe.LightInfluence = 1, 0
+			pe.Rate = 0
+			pe.Lifetime = NumberRange.new(1.4, 2.0)
+			pe.Speed = NumberRange.new(2, 6)
+			pe.Acceleration = V(0, -14, 0)
+			pe.EmissionDirection = Enum.NormalId.Bottom
+			pe.SpreadAngle = Vector2.new(20, 20)
+			pe.RotSpeed = NumberRange.new(-200, 200)
+			pe.Size = NumberSequence.new({ NSK(0, 0.5), NSK(0.8, 0.35), NSK(1, 0) })
+			pe.Transparency = NumberSequence.new({ NSK(0, 0), NSK(0.8, 0.2), NSK(1, 1) })
+			pe.Shape = Enum.ParticleEmitterShape.Disc
+			pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+			pe.Parent = rain
+			p.rain = { part = rain, pe = pe }
+		end
 		-- 开箱中：台面上青色星火盘旋上升
 		local sw = anchorPart("RollSwirl", CFrame.new(p.top + V(0, 0.2, 0)))
 		local pe = Instance.new("ParticleEmitter")
@@ -211,6 +284,15 @@ function RR.prepare(area, results, opts)
 			FX.ring(CFrame.new(p.top + V(0, 0.05, 0)), 0.8, 3.4, CYAN, 0.3, { width = 0.2 })
 			p.swirl.pe.Rate = 26
 		end)
+		if p.chargeAt then
+			ev(p.chargeAt, function() -- 传说蓄力：星火变彩虹、加密，台面闪一下
+				p.swirl.pe.Color = rainbow(0)
+				p.swirl.pe.Rate = 70
+				p.swirl.pe.Speed = NumberRange.new(4, 8)
+				FX.flash(p.top + V(0, 1, 0), Color3.new(1, 1, 1), 16, 3, RR.LEGEND_PAUSE)
+				FX.shake(p.top, 0.25, RR.LEGEND_PAUSE)
+			end)
+		end
 		ev(p.revealAt, function()
 			p.swirl.pe.Rate = 0
 			PP.setState(p.pad, { mode = "offer", tier = p.tier }, { homeColor = opts.homeColor })
@@ -221,7 +303,27 @@ function RR.prepare(area, results, opts)
 			p.card = card and { gui = card, size = card.Size } or nil
 			local col = RR.COLORS[p.tier]
 			local mid = p.top + V(0, 2.4, 0)
-			if p.tier == 3 then
+			if p.tier >= 5 then
+				local W = Color3.new(1, 1, 1)
+				for i, h in ipairs({ "FF4D6D", "FFE14D", "3EC5FF", "C46BFF" }) do
+					FX.sparks(mid, 28, 1.9, { W, B.hex(h) })
+					FX.ring(CFrame.new(p.top + V(0, 0.05 * i, 0)), 2.5, 12 + 4 * i, B.hex(h), 0.5 + 0.12 * i, { width = 0.55 })
+				end
+				FX.chunks(mid, 16, 1.4, col)
+				FX.flash(mid, col, 48, 8, 1.0)
+				FX.flash(p.top + V(0, 20, 0), W, 40, 4, 0.8)
+				FX.puff(mid, 26, col, 11, 1.9, { light = 1, influence = 0, life = 1.1, t0 = 0.3 })
+				FX.shake(mid, 1.0, 0.5)
+			elseif p.tier == 4 then
+				local W = Color3.new(1, 1, 1)
+				FX.sparks(mid, 90, 1.7, { W, col })
+				FX.chunks(mid, 14, 1.3, col)
+				FX.flash(mid, col, 40, 7, 0.8)
+				FX.ring(CFrame.new(p.top), 2.5, 15, col, 0.65, { width = 0.65 })
+				FX.ring(CFrame.new(p.top + V(0, 0.1, 0)), 1.5, 9, W, 0.45, { width = 0.3 })
+				FX.puff(mid, 22, col, 10, 1.7, { light = 1, influence = 0, life = 1.0, t0 = 0.3 })
+				FX.shake(mid, 0.75, 0.35)
+			elseif p.tier == 3 then
 				FX.sparks(mid, 70, 1.6, { Color3.new(1, 1, 1), col })
 				FX.chunks(mid, 12, 1.2, col)
 				FX.flash(mid, col, 34, 6, 0.7)
@@ -262,10 +364,34 @@ function RR.at(S, t)
 		-- 光柱：升起 → 停留 → 淡出（精英淡到 PartPad 常驻光柱）
 		local pl = p.pillar
 		local r0 = p.revealAt
+		local hold = holdOf(p)
 		local rise = smooth(seg(t, r0, r0 + RISE))
-		local fade = smooth(seg(t, r0 + RISE + HOLD, r0 + RISE + HOLD + FADE))
+		local fade = smooth(seg(t, r0 + RISE + hold, r0 + RISE + hold + FADE))
 		local on = t >= r0 and fade < 1
-		pl.top.Position = V(0, RR.PILLAR_H[p.tier] * (0.15 + 0.85 * rise), 0)
+		pl.top.Position = V(0, (RR.PILLAR_H[p.tier] or 48) * (0.15 + 0.85 * rise), 0)
+		if pl.sparks then
+			pl.sparks.Rate = (t >= r0 and t < r0 + RISE + hold) and ((p.tier >= 5) and 60 or 40) or 0
+		end
+		if p.rain then
+			p.rain.pe.Rate = (t >= r0 + 0.1 and t < r0 + RISE + hold + 0.3) and 90 or 0
+		end
+		if p.tier >= 5 then -- 彩虹色带往上流动
+			local cs = rainbow(-t * 0.6)
+			pl.outer.Color, pl.core.Color = cs, cs
+		end
+		-- 传说：蓄力时台子轻震 + 环灯彩虹快闪，揭晓瞬间重震一下后衰减
+		if p.chargeAt then
+			local amp = 0
+			if t >= p.chargeAt and t < r0 then
+				amp = 0.03 + 0.05 * seg(t, p.chargeAt, r0)
+				local ring = p.pad:FindFirstChild("RingLight")
+				if ring then ring.Color = Color3.fromHSV((t * 2.5) % 1, 0.75, 1) end
+			elseif t >= r0 and t < r0 + 0.5 then
+				amp = 0.16 * (1 - seg(t, r0, r0 + 0.5))
+			end
+			local k = t * 47
+			p.pad:PivotTo(p.PC * CFrame.new(math.sin(k) * amp, math.abs(math.sin(k * 1.3)) * amp * 0.5, math.cos(k * 0.9) * amp))
+		end
 		for _, bm in ipairs({ pl.outer, pl.core }) do
 			bm.Enabled = on
 			local base = bm:GetAttribute("T0")
@@ -302,6 +428,8 @@ function RR.cleanup(S)
 		if p.orb then p.orb:Destroy() end
 		p.pillar.anchor:Destroy()
 		p.swirl.part:Destroy()
+		if p.rain then p.rain.part:Destroy() end
+		if p.chargeAt and p.pad.Parent then p.pad:PivotTo(p.PC) end
 		if p.display and p.display.model.Parent then p.display.model:ScaleTo(p.display.s0) end
 		if p.card and p.card.gui.Parent then p.card.gui.Size = p.card.size end
 	end

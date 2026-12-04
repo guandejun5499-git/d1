@@ -43,12 +43,13 @@ local function build(K, LITE)
 
 	------------------------------------------------------------------ 部件区地面
 	local ZONE = L(3.9, 0, 32.2)
-	B.deco(B.box(V(37, 0.04, 28), ZONE * CFrame.new(0, 0.02, 0), { Name = "Zone", Color = hex("D0CBE8") }, m))
+	-- 12-03 防闪：地面 0.04 → 0.06 厚，描边顶 0.10（原来离家园地板只差 0.04，远看闪）；暗门在 0.06–0.12（PartPad.buildDoor）
+	B.deco(B.box(V(37, 0.06, 28), ZONE * CFrame.new(0, 0.03, 0), { Name = "Zone", Color = hex("D0CBE8") }, m))
 	for _, z in ipairs({ -14, 14 }) do
-		B.deco(B.box(V(37, 0.05, 0.18), ZONE * CFrame.new(0, 0.03, z), { Name = "ZoneEdge", Color = hex("B4ADD8") }, m))
+		B.deco(B.box(V(37, 0.08, 0.18), ZONE * CFrame.new(0, 0.06, z), { Name = "ZoneEdge", Color = hex("B4ADD8") }, m))
 	end
 	for _, x in ipairs({ -18.5, 18.5 }) do
-		B.deco(B.box(V(0.18, 0.05, 28), ZONE * CFrame.new(x, 0.03, 0), { Name = "ZoneEdge", Color = hex("B4ADD8") }, m))
+		B.deco(B.box(V(0.18, 0.08, 28), ZONE * CFrame.new(x, 0.06, 0), { Name = "ZoneEdge", Color = hex("B4ADD8") }, m))
 	end
 
 	------------------------------------------------------------------ 部件台（台体和状态切换都在 OrbitShared.PartPad）
