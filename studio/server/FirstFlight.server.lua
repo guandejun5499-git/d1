@@ -3,9 +3,13 @@ local Http=game:GetService("HttpService")
 local SH=game.ReplicatedStorage.OrbitShared
 local Build=require(SH.BuildLib)
 local Rules=require(SH.logic.Rules)
+local E=require(SH.logic.Economy)
+local Workshop=require(SH.logic.Workshop)
 local Arms=require(SH.CatchArms)
 local net=require(SH.logic.Network).event(true)
 local createSession=require(script.Parent.HomeSession)
+local KunEvent=require(script.Parent.KunEvent)
+local Monetization=require(script.Parent.Monetization)
 local homes=workspace:WaitForChild("OrbitWorld"):WaitForChild("Homes")
 -- Review stands remain available in Edit mode, outside the replicated play scene.
 for _,name in {"_PartsReview","_P0Review","_PaidBrackets","_DroneReview"} do
@@ -42,7 +46,7 @@ for index=0,5 do
 	slots[index]={home=home,index=index}
 end
 local botLevels={1,2,1,4,3,2}
-local botNames={"织女星","天琴","海燕","猎户","天鹅","星尘"}
+local botNames={"Vega","Lyra","Petrel","Orion","Cygnus","Stardust"}
 local function resetBot(slot)
 	local k=slot.index
 	local level=botLevels[k+1]
@@ -51,7 +55,7 @@ local function resetBot(slot)
 		area.CatchArms:Destroy()
 		Arms.build(Build.homeFrame(k)*CFrame.new(0,0,-26),level,area)
 	end
-	Arms.updateBoard(area.FrameBoard,level)
+	Arms.updateBoard(area.FrameBoard,level,Workshop.catcherInfo(level))
 	slot.bot={name=botNames[k+1].." · NPC",coins=slot.botCoins or 0,level=level,
 		pad={nose=1,tank=2,engine=k%2+1,fins=1},offers={},staged={},sold={}}
 	slot.nextFlight=now()+math.random(25,50)
@@ -72,7 +76,7 @@ local function join(p)
 			return
 		end
 	end
-	p:Kick("六个家园均已有人，请加入其他服务器")
+	p:Kick("All six homes are taken. Please join another server.")
 end
 local function leave(p)
 	local slot=assigned[p]
@@ -87,9 +91,21 @@ end
 Players.PlayerAdded:Connect(join)
 Players.PlayerRemoving:Connect(leave)
 for _,p in Players:GetPlayers() do task.spawn(join,p) end
-net.OnServerEvent:Connect(function(p,...)
+-- The star-whale cruise (T11) and Robux (T9) talk to the player's home session through this lookup
+local function sessionOf(p)
 	local slot=assigned[p]
-	if slot then slot.api.input(p,...) end
+	return slot and slot.api
+end
+KunEvent.start(sessionOf)
+Monetization.start(sessionOf)
+net.OnServerEvent:Connect(function(p,kind,...)
+	local slot=assigned[p]
+	if not slot then return end
+	if kind=="kunClaim" then KunEvent.claim(p,...)
+	elseif kind=="robux" then
+		local _,action,arg=...
+		if typeof(action)=="string" then Monetization.request(p,action,arg) end
+	else slot.api.input(p,kind,...) end
 end)
 for _,slot in slots do
 	game:GetService("RunService").Heartbeat:Connect(function()
@@ -97,7 +113,10 @@ for _,slot in slots do
 		if now()<slot.nextFlight then return end
 		local bot=slot.bot
 		if bot.flight then
-			slot.botCoins=bot.coins+bot.flight.plan.coins+Arms.LEVELS[bot.level].bonus
+			-- NPC payout follows the M2 settle: every gate (flyby and lap) at its base value, catch ×1 at the bot's bracket
+			local plan,rows=bot.flight.plan,{}
+			for i,lap in plan.laps do rows[i]={kind=lap.kind,coins=Rules.gateCoins(plan,lap,1,1,0,false)} end
+			slot.botCoins=bot.coins+Rules.settle(rows,0,E.BRACKET[bot.level],"great",1,0).total
 			bot.coins=slot.botCoins
 			bot.flight=nil
 			slot.nextFlight=now()+math.random(25,50)

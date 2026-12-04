@@ -134,7 +134,7 @@ function F.new(pg)
 	title.TextColor3 = INK
 	local tScale = Instance.new("UIScale")
 	tScale.Parent = title
-	local sub = text(title, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 1.02), Size = UDim2.fromScale(0.62, 0.34), Text = "每次 PERFECT  金币 ×2", FontFace = BOLD, TextTransparency = 1 })
+	local sub = text(title, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 1.02), Size = UDim2.fromScale(0.62, 0.34), Text = "EVERY PERFECT PAYS x2", FontFace = BOLD, TextTransparency = 1 })
 	local sStroke = Instance.new("UIStroke")
 	sStroke.Color, sStroke.Thickness = INK, 3
 	sStroke.Parent = sub
@@ -152,7 +152,7 @@ function F.new(pg)
 	local btStroke = Instance.new("UIStroke")
 	btStroke.Color, btStroke.Thickness = INK, 2.5
 	btStroke.Parent = bText
-	local ended = text(over, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromScale(0.5, 0.075), Text = "狂热结束", TextColor3 = Color3.fromRGB(207, 213, 238), TextTransparency = 1 })
+	local ended = text(over, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromScale(0.5, 0.075), Text = "FEVER OVER", TextColor3 = Color3.fromRGB(207, 213, 238), TextTransparency = 1 })
 	local eStroke = Instance.new("UIStroke")
 	eStroke.Color, eStroke.Thickness = INK, 3
 	eStroke.Parent = ended
@@ -318,8 +318,8 @@ function F:stop(show, final)
 	self.ui.badge.Visible = false
 	if show then
 		local e = self.ui
-		e.eSub.Text = final and ("本次狂热 PERFECT ×%d  ·  已飞完全部轨道"):format(self.count)
-			or ("本次狂热 PERFECT ×%d  ·  连续 2 次 PERFECT 重新进入"):format(self.count)
+		e.eSub.Text = final and ("FEVER PERFECT x%d  ·  ALL ORBITS DONE"):format(self.count)
+			or ("FEVER PERFECT x%d  ·  2 PERFECTS IN A ROW TO GO AGAIN"):format(self.count)
 		task.spawn(function()
 			local t0 = os.clock()
 			while true do

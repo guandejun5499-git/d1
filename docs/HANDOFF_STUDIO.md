@@ -414,3 +414,144 @@ CFrame.new(Vector3.new(math.sin(a), 0, math.cos(a)) * 122) * CFrame.Angles(0, a,
 - `Workshop.applyTest`：补注释，说明测试配装缺件时是「赠送」，每件最多赠送一次，背包 + 待组装守恒不受影响。
 - 过门窗口 ±0.24 / 0.28 / 0.33 s 已写入设计方案（Web Demo 未同步）。
 
+
+## 18. [逻辑] M2 阶段 A：Economy、5 档 + 六星直飞 + 掠过门、结算、存档 v2（11-30，待用户验收）
+
+分支 `feat/m2-logic`。Studio 已同步、和本地逐字节一致（按 LF 比较长度 + 哈希）；用户 11-30 验收阶段 A，已提交、Studio 已保存。支架分成基数 = 掠过门 + 绕圈门 + 星尘，`maxDest` = 1–6（0 = 没飞过），两处都已获用户确认。
+
+**PR #6 审查修复**：`HomeSession` 收到某道门的 BOOST 时，先把它前面还没有结果的门按顺序判 MISS（掠过门间隔比 tick 的 MISS 超时短，否则连击 / 狂热会乱序）；`FirstFlight.server` 的 NPC 收入走 `Rules.gateCoins` + `Rules.settle`；`HarborView` 标签只数绕圈门；`RouteShow.SHOWN` 限定交给 FlightShow 的星（F2 后去掉）；`rocketModels` 满圈上限分月球 / 外层星。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Economy`（新） | M2 全部数值，和 `tools/economy/m2_economy.py` 顶部常量一一对应 |
+| `OrbitShared.logic.Rules` | `performance` 5 档 + 六星直飞 + 门序列；`gateCoins`、`shardCoins`、`settle` |
+| `OrbitShared.logic.Workshop` | 读 Economy；档位 1–5；支架升级到 L6；去掉 v1 存档迁移；测试配装按星球（`moon` … `neptune`），测试金币 1,000 / 10,000 / 100,000 |
+| `ServerScriptService.HomeSession` | 掠过门走 `gate()`；结算用 `Rules.settle`（`multipliers()` 是 T7–T9 的接口）；`maxDest`、首次到达、火箭型号、`seenLevel2` / `level2Teaser`；`receipt` 改为一张表；`workshop` 快照第 8 个参数是 `maxDest` |
+| `ServerScriptService.Profiles` | 存档键 v2，新字段 `version` / `maxDest` / `index` |
+| `ServerScriptService.FirstFlight` | NPC 回收奖金读 `Economy.BRACKET` |
+| `StarterPlayerScripts.RouteShow`（新） | 门序列 → 现有 `FlightShow` 的过渡适配（见 SESSION_NOTES 11-30） |
+| `StarterPlayerScripts.FirstFlight` / `WorkshopView` / `HarborView` | 掠过门提示和结算单、5 档部件、Economy 价格 / 名字传给 `PartPad.setState`、测试面板 6 颗星 + L1–L6、「下一站」进度 |
+
+- 测试：Edit 里跑 `studio/tests` 的四个文件（克隆 `OrbitShared` 到 ServerStorage 再 require，测完删除）；T10 对照见 SESSION_NOTES。
+- Play 驱动方法：Client 里 `task.spawn` 一个脚本，直接 `FireServer("work" / "charge" / "release" / "boost" / "shard" / "catch")`，`OnClientEvent` 的结果写进 `workspace` 属性再读（角色用 `PivotTo` 移到组装舱 / 发射台旁）。
+
+## 19. [逻辑] M2 阶段 B：Roll 幸运 / 点位、支架 L6、出售（11-30，待用户验收）
+
+分支 `feat/m2-logic`。Studio 已同步、和本地逐字节一致，已提交并保存（11-30）。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Workshop` | `offers` / `sold` 改数组（每座台一项）；`context(data, extra)` → `{luck, pads, odds}`；`odds(luck)`；Roll 逐台抽取 + 按部位保底；`buy(slot, k)`；`upgradeLuck` / `upgradeRolls`；`sell` / `sellDuplicates`、`sellable`、`duplicates`、`sellPrice`；测试 `testLuck` / `testRolls` |
+| `ServerScriptService.HomeSession` | `rollExtra`（Robux / 药水 / 机器人等的钩子）、快照带 context、买台按 `PartPad_<i>_<k>` 判距离（没有就用 Roll 按钮）、出售站 = `ShopSlots.Shop_1`（`ShopPrompt` 或 `Body`）、`padsUnlocked` 事件 |
+| `StarterPlayerScripts.WorkshopView` | 每座台一个购买 Prompt、Roll 面板（概率、多台、诱惑、升级两行）、回收站面板、概率牌改写、测试面板幸运 / 点位 |
+| `StarterPlayerScripts.HarborView` | 邻居部件台按数组显示 |
+| `StarterPlayerScripts.FirstFlight` | 转发第 8 个快照参数和 `padsUnlocked` |
+
+- `RollReveal` 只收第 1 排，且档位先压到 3（`PILLAR_H` 缺 4–5，见 SESSION_NOTES）。
+- Play 时 Roll 面板只在「领取」结算单之后才会自动打开（`idle()` 需要 bay / pad / confirm 阶段）；驱动脚本直接发远程事件时要先按空格领取。
+
+## 20. [逻辑] 点火判定窗口放宽（11-30，待用户验收）
+
+Studio 已同步、和本地逐字节一致，未保存、未提交。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Rules` | `ignition`：完美 `.75–.95`（原 `.78–.92`），超级 `.78–.93`（原 `.82–.88`），良好 `.60–.97` 不变 |
+| `StarterPlayerScripts.IgnitionGauge` | `super` / `perfect` 判断同上；`Zone` 初始和第 0 段 `0.75 / 0.2`，第 2 段 `0.78 / 0.15`；光晕第 0 段宽 0.36、第 2 段中心 0.855 宽 0.3；`Good` 条 0.6 / 0.37 不变 |
+| `studio/tests/FlightRules.lua` | 新增两段的边界用例 |
+
+## 21. [逻辑] M2 阶段 C（一）：坠毁保底、月球蛋 200、T7 维修机器人、首航引导蛋台（11-30，待用户验收）
+
+Studio 已同步、和本地逐字节一致，未保存、未提交。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Economy` | 月球蛋 200、unlock 0；`HATCH_COUNTS`、`ROBOT_CAP`；删 `CRASH_MULT` |
+| `OrbitShared.logic.Rules` | `gateFloor(plan, lap)`；`settle` 坠毁只给保底（`floor = true`、`bonus = 0`） |
+| `OrbitShared.logic.Robots`（新） | `apply`（hatch / equip / unequip / skipEgg）、`info`、`slots`、`active`、`bonus`、`repairer`、`view`、`OPS` |
+| `OrbitShared.logic.Workshop` | `landed`：首航后 guide `launch` → `egg` |
+| `ServerScriptService.Profiles` | 打开存档时 `Robots.initialize` |
+| `ServerScriptService.HomeSession` | 蛋台 `Shop_2`；机器人指令、快照第 9 个参数、玩家属性 `Robots`；机器人加成进结算和总幸运；门的 `floor`；结算单 `floor` / `repair` |
+| `StarterPlayerScripts.FirstFlight` | 转发第 9 个参数；坠毁结算单；`CrashShow.play(area, rocket, {robot, rebuild})` |
+| `StarterPlayerScripts.WorkshopView` | 蛋台 Prompt、开蛋页 / 机器人页（`egg` / `robots`）、「机器人」按钮、`egg` 引导箭头 |
+| `StarterPlayerScripts.RobotFollow`（新 LocalScript） | 按玩家属性 `Robots` 给所有玩家生成跟随模型（占位方块，或 `RobotKit.build(id)`） |
+
+- 给美术的接口：`CrashShow.play` 的 `opts.robot`（机器人 ID）/ `opts.rebuild`（没机器人时回组装舱重组）；`RobotKit.build(id)` 返回 Model（跟随脚本会把零件设为 Anchored、不碰撞）；蛋台 `Shop_2` 的 `ShopPrompt` 挂点；开蛋演出接在 `WorkshopView:update` 的 `hatch` 分支。
+
+## 22. [逻辑] M2 阶段 C（二）：T8 图鉴（11-30，待用户验收）
+
+Studio 已同步、和本地逐字节一致，未保存、未提交。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Index`（新） | `TABS`、`entries`、`initialize`、`count`、`reached`、`bonus`、`view`、`rocketModels`、`apply`（claimIndex）、`OPS`、`EVENT` / `LIMITED` |
+| `ServerScriptService.Profiles` | 打开存档时 `Index.initialize` |
+| `ServerScriptService.HomeSession` | 图鉴金币进结算倍率、幸运进总幸运；`claimIndex` 指令；快照第 10 个参数 `Index.view`；型号判定改用 `Index.rocketModels` |
+| `StarterPlayerScripts.IndexView`（新 ModuleScript） | 图鉴面板（左栏三类 + 角标、机器人三页签、卡片网格、四节点进度条） |
+| `StarterPlayerScripts.WorkshopView` | 「图鉴」按钮、转发 `Index.view`、`claimIndex` 提示 |
+| `StarterPlayerScripts.FirstFlight` | 转发第 10 个参数 |
+
+- 卡片的 ViewportFrame 模型 / 剪影留给美术视觉稿；数据接口：`IndexView:card(tab, id)` 返回标题、说明、底色、状态（lit / dark / locked）。
+
+## 23. [逻辑] M2 阶段 D：T11 星鲲巡游、T9 Robux、T12 关卡 2 预告、T13 提示箭头（12-01，待用户验收）
+
+Studio 已同步、12 个脚本和本地逐字节一致，未保存、未提交。
+
+| 对象 | 改动 |
+|---|---|
+| `OrbitShared.logic.Kun`（新） | `orbs(seed)`（每颗星 8 颗、15 s 内出现、各亮 5 s）、`open`、`coins` / `roll`、`haul` / `add`、`grant`（金币、药水时长叠加、10 鳞换鲲宝） |
+| `OrbitShared.logic.Economy` | `KUN` 加 `duration / perBody / orbLife / personalFrom / personalBy`；`HINTS`；`PASS_ORDER / NAMES / TEXT / ROBUX`、`LIMITED_ROBOT`（限定机器人加成取木星传说 0.40 / 0.50，**待定**）、`COIN_PACK_NAMES / ROBUX`（价格占位） |
+| `OrbitShared.logic.Robots` | `info` 认 `kun`（event）和 `limited_1–3`（limited），多一个 `kind` 字段；`robux(data, id)`（可直购的价格）；`give(data, id, passes)` |
+| `OrbitShared.logic.Workshop` | `w.hints`；`dismissHint` 指令；升级支架 / 幸运 / 点位时记已用；`Workshop.hint(data)` |
+| `ServerScriptService.KunEvent`（新） | 全服每 4 分钟调度（提前 20 s `kunWarn`）、新玩家 8–10 分钟保底个人版、`claim` 判定（先到先得）、结束公告 |
+| `ServerScriptService.Monetization`（新） | 通行证缓存 / 购买后刷新、`ProcessReceipt`（`purchases[receiptId]` 幂等、写盘成功才 Granted）、客户端请求 `robux(action, arg)`；ID 为 0 时 Studio 直接模拟成功（通行证再点一次取消），线上提示「商业化阶段开放」 |
+| `ServerScriptService.HomeSession` | `passes()` 改走 Monetization；快照第 11 个参数 = 通行证；`testEvent`、`dismissHint`；飞行中记星鲲收获、结算一起写盘、结算单 `kun`；首次海王星最后一道门后发 `level2Teaser`；对外接口 `grant / kunClaim / flying / data / refresh` |
+| `ServerScriptService.FirstFlight` | 启动 KunEvent / Monetization；远程事件 `kunClaim`、`robux` 分流 |
+| `StarterPlayerScripts.KunShow`（新 ModuleScript） | 横幅倒计时、巨鲲占位（一串发光球）、光球（只显示玩家正在绕的那颗星）、点击抢夺、奖励提示、结束公告 |
+| `StarterPlayerScripts.FirstFlight` | 接 KunShow；结算单「星鲲光球」行；Robux 请求；关卡 2 预告占位（紫色光环 + 提示） |
+| `StarterPlayerScripts.WorkshopView` | 礼包台 `Shop_3` Prompt + Robux 页；Roll 面板、机器人页的通行证行；Roll 价格卡「获取金币」；提示箭头 + 可点掉的提示条；测试面板「星鲲巡游」「Robux 测试购买」 |
+| `StarterPlayerScripts.IndexView` | 未拥有的常规机器人（已解锁蛋）和限定机器人卡片可点击购买 |
+
+- 给美术的接口：巨鲲 / 光球替换 `KunShow`（光球位置 `KunShow:orbPosition(orb, kind)`，事件流见模块头注释）；关卡 2 预告替换 `FirstFlight.client` 的 `teaser()`；礼包台 `Shop_3` 的 `ShopPrompt` 挂点；Robux 页 / 提示条的视觉稿。
+
+## 20. [逻辑] A-F1 UI 精修（12-01，验收通过，Studio 未保存）
+
+- 新模块 `StarterPlayerScripts.Pages`：WorkshopView 把辅助函数传进去（`require(Pages)(helpers)`），各页版式都在这里：roll / sell / egg / hatch（U6 全屏结果）/ robots / shop（金币包、通行证两个页签）/ bay / upgrade / receipt（U16，FirstFlight 调 `work.pages.receipt`）/ unlock（U19）。
+- WorkshopView：`PAGE` / `PAGE_SIZE`（宽、高比例、最大高度 px）决定面板；全屏面板从 `PANEL_TOP = 152` 开始，避开金币计数器和 Buff 行；`View:dots()` 画入口栏红点，`View:unlock(key)` 播星球解锁横幅。
+- 美术接口：`PartPad.setRows(rollArea, n, animate)`（进家园 / 邻居不播动画，padsUnlocked 播 F3）、`OddsBoard.set(sign, odds, luck)`、`PartPad.setState` 的 `st.need`（买不起时红卡 + NEED · GET COINS），都在函数存在时才调用。
+- `Robots.apply` 新增 `equipBest`；`Text` 新增 `CARD_KIND`、`PASS_NAME`（`UIStyle.R.card` 的稀有度键是中文，只做颜色键）。
+- Edit 预览：`ServerStorage._PreviewHarness`（StringValue，Archivable = false，Studio 重开会丢）用假数据把面板搭进 `StarterGui._LogicPreview`，克隆 OrbitShared 到 `_PreviewShared` 避开模块缓存；截完删预览、恢复美术的 `_UIPreviewEN`。截图在 `art/ui/review/`。
+
+## [逻辑] 星间转场 Economy.HOPS（12-02）
+
+- `plan.laps` 里相邻两道掠过门之间有一段空档：`laps[k+1].start - laps[k].finish = E.HOPS[k] / plan.speed`（k = 途经星序号，月球 = 1）。最后一道掠过门 → 第一道绕圈门之间仍是 `PLANETS[dest].transfer / speed`。
+- FlightShow 按门时刻排航线时，这段空档演成星间飞行（美术 F2）。经济影响见 SESSION_NOTES 12-02。
+
+### [逻辑] F12 支架升级特效接线（12-02）
+- `studio/client/WorkshopView.lua`：`local CatchUpgrade=shared:FindFirstChild("CatchUpgrade") and require(shared.CatchUpgrade)`；`upgrade` 和 `testLevel` 两个分支调 `CatchUpgrade.play(self.area, w.level)`（不阻塞，模块自己等 CatchArms.Level 对上再播）。NPC 家园不调。
+
+### [逻辑] 卡片 3D 模型 ModelView（12-02）
+- `studio/client/ModelView.lua` → `StarterPlayerScripts.ModelView`：`new(parent, kind, id, opts)` → ViewportFrame 或 nil；`opts.dark` 黑剪影、`opts.spin = false` 定格 3/4 侧面。脸朝 −Z 的模型从 −Z 侧看。
+- Pages：`card{model = {"robot", id}}`；`model(parent, kind, id, fallbackIcon, size, pos, anchor, opts)` 本地助手。IndexView：机器人卡和蛋列。部件卡、火箭 / 星球卡仍是图标。
+
+### [逻辑] F5 开蛋演出接线（12-02）
+- `WorkshopView:update` 的 `hatch`：`EggShow.play({stand, egg, robots})` 在 task.spawn 里跑，期间 `self.animating = true`（页面不能开），演完 `Pages.hatch`。`stand` 从 `self.eggPart` 往上找到 `home.ShopSlots` 的直接子模型。
+- F6 依赖 RobotFollow 的命名 `Robot_<玩家名>_<序号>` 和 RobotKit 设的 `RobotId` 属性，别改。
+
+### [逻辑] 星鲲 KunKit 接入占位巡游（12-02）
+- `studio/client/KunHud.lua`：`along(u)`（路线参数，越界沿切线延伸）、`kunSample(head, s)`；`ev.kun` 有值时用 `KK.pose`，否则旧的发光球。
+
+### [逻辑] 巡游光球 PickupKit（12-03）
+- `KunHud`：`ev.parts[id]` 现在可能是 Model（PickupKit）或 Part（兜底霓虹球）；`ev.at[id]` 存光球位置给 `PK.animate`。点击用 `GetPivot().Position`。
+
+### [逻辑] 玩家属性 MaxDest（12-03）
+`HomeSession` 在加载存档（join）和每次落地结算成功后写 `player:SetAttribute("MaxDest", data.maxDest)`：到达过的最远星，Economy.PLANETS 序号（1 月球 … 3 木星 … 6 海王星，0 = 没飞过）。给美术的远星隐藏 / 「发现」表现读（`GetAttributeChangedSignal("MaxDest")`），`>= 3` = 到过木星。和 workshop 快照第 7 个参数 maxDest 同一个值。
+
+### [逻辑] 星系拉开 v2 方案 C（12-03）
+`Economy.HOPS = {2.02, 4.83, 5.03, 7.91, 6.70}`（相邻星距离 ÷ 400，不封顶）；海王星 `lap = 9.0`（单趟 ≤ 40 s，最长 39.9）。到目的地的 transfer 不变。和 `m2_economy.py` 一一对应，T10 校验和 12,167.266（465 种入轨组合）。
+
+## [逻辑] 升级牌点击购买（12-03）
+
+- 美术命中件：`RollArea.RollBoard.LuckButton` / `RollsButton`、`LaunchArea.FrameBoard.UpgradeButton`，各带 ClickDetector（40 格）。升级牌上不再有 ProximityPrompt。
+- 客户端 `WorkshopView:boardBuy(op)`（op = upgrade / upgradeLuck / upgradeRolls）：买得起直接发命令；买不起提示 NEED x 并打开 roll / upgrade 页；Rolls 满级且没买通行证时打开 extraPad 购买。
+- 服务器 `HomeSession`：`near(player, part, radius)`；upgradeLuck / upgradeRolls 距 RollBoard.Board ≤ 44、upgrade 距 UpgradeButton ≤ 44 即可（另保留原来的 26 格判定）。`snapshot` 里 `clickers(data)` 设 Roll 牌两个 ClickDetector 的 MaxActivationDistance（满级 0）。

@@ -22,7 +22,7 @@ local function seq(...)
 	return NumberSequence.new(kp)
 end
 local STAGE_TONE = { "emerald", "amber", "rainbow" }
-local CHIPS = { "① 点火  +25%", "② 持续超载", "③ 超级  +60%" }
+local CHIPS = { "1 IGNITION  +25%", "2 OVERLOAD", "3 SUPER  +60%" }
 
 function Gauge.new(gui)
 	local panel = new("Frame", { Name = "IgnitionGauge", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.7), Size = UDim2.fromScale(0.86, 0.18), Visible = false }, gui)
@@ -42,7 +42,7 @@ function Gauge.new(gui)
 	corner(fill)
 	local fillGrad = new("UIGradient", { Transparency = seq(0, 0.85, 1, 0.1) }, fill)
 	local good = new("Frame", { Name = "Good", BackgroundColor3 = T.emerald[2], BackgroundTransparency = 0.72, BorderSizePixel = 0, Position = UDim2.fromScale(0.6, 0), Size = UDim2.fromScale(0.37, 1) }, clip)
-	local zone = new("Frame", { Name = "Zone", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromScale(0.78, 0), Size = UDim2.fromScale(0.14, 1) }, clip)
+	local zone = new("Frame", { Name = "Zone", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromScale(0.75, 0), Size = UDim2.fromScale(0.2, 1) }, clip)
 	local zoneGrad = new("UIGradient", { Rotation = 90 }, zone)
 	for _, x in ipairs({ 0.25, 0.5, 0.75 }) do
 		new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0, Position = UDim2.new(x, -1, 0.25, 0), Size = UDim2.new(0, 2, 0.5, 0) }, clip)
@@ -75,8 +75,8 @@ function Gauge.new(gui)
 end
 
 function Gauge:update(v, stage, act, held)
-	local super = stage == 2 and v >= 0.82 and v <= 0.88
-	local perfect = stage == 0 and v >= 0.78 and v <= 0.92
+	local super = stage == 2 and v >= 0.78 and v <= 0.93
+	local perfect = stage == 0 and v >= 0.75 and v <= 0.95
 	local hot = super or perfect
 	local now = os.clock()
 	local tone = T[STAGE_TONE[stage + 1]]
@@ -85,25 +85,25 @@ function Gauge:update(v, stage, act, held)
 	-- 超载段面板轻抖
 	local jitter = (stage >= 1 and held and not Style.reduced()) and (math.random() - 0.5) * (stage == 2 and 5 or 3) or 0
 	self.panel.Position = UDim2.new(0.5, jitter, 0.7, 0)
-	self.title.Text = ({ "点火蓄力", "引擎超载", "彩虹窗口" })[stage + 1]
+	self.title.Text = ({ "CHARGING", "OVERLOAD", "RAINBOW ZONE" })[stage + 1]
 	self.title.TextColor3 = stage == 0 and Style.ink or col
-	self.tip.Text = super and "现在松手！" or perfect and "绿区 · 松手完美点火" or ({ "绿区松手，或继续按住", "继续按住 · 下一段出彩虹", "彩虹区松手 · 超级发射" })[stage + 1]
+	self.tip.Text = super and "LET GO NOW!" or perfect and "GREEN · LET GO FOR A PERFECT IGNITION" or ({ "Let go in green, or keep holding", "KEEP HOLDING · rainbow is next", "Let go in the rainbow · SUPER LAUNCH" })[stage + 1]
 	self.tip.TextColor3 = hot and Color3.new(1, 1, 1) or Style.muted
 	self.tip.TextTransparency = hot and (0.5 + 0.5 * math.sin(now * 22)) * 0.5 or 0
 	-- 区段
 	self.good.Visible = stage == 0
 	self.zone.Visible = stage ~= 1
 	if stage == 2 then
-		self.zone.Position, self.zone.Size = UDim2.fromScale(0.82, 0), UDim2.fromScale(0.06, 1)
+		self.zone.Position, self.zone.Size = UDim2.fromScale(0.78, 0), UDim2.fromScale(0.15, 1)
 		self.zoneGrad.Rotation = 0
 		self.zoneGrad.Color = Style.rainbow((now * 1.2) % 1)
-		self.zoneGlow.Position, self.zoneGlow.Size = UDim2.fromScale(0.85, 0.5), UDim2.new(0.22, 0, 3.8, 0)
+		self.zoneGlow.Position, self.zoneGlow.Size = UDim2.fromScale(0.855, 0.5), UDim2.new(0.3, 0, 3.8, 0)
 		self.zoneGlow.ImageColor3 = Color3.fromHSV((now * 0.8) % 1, 0.6, 1)
 	else
-		self.zone.Position, self.zone.Size = UDim2.fromScale(0.78, 0), UDim2.fromScale(0.14, 1)
+		self.zone.Position, self.zone.Size = UDim2.fromScale(0.75, 0), UDim2.fromScale(0.2, 1)
 		self.zoneGrad.Rotation = 90
 		self.zoneGrad.Color = ColorSequence.new(T.emerald[1], T.emerald[2])
-		self.zoneGlow.Position, self.zoneGlow.Size = UDim2.fromScale(0.85, 0.5), UDim2.new(0.3, 0, 3.4, 0)
+		self.zoneGlow.Position, self.zoneGlow.Size = UDim2.fromScale(0.85, 0.5), UDim2.new(0.36, 0, 3.4, 0)
 		self.zoneGlow.ImageColor3 = T.emerald[3]
 	end
 	self.zoneGlow.Visible = stage ~= 1
@@ -145,17 +145,17 @@ function Gauge:update(v, stage, act, held)
 	end
 	-- 主按钮
 	if not held then
-		act:set("按住点火", "ember")
+		act:set("HOLD TO LAUNCH", "ember")
 	elseif super then
-		act:set("松手 · 超级发射！", "rainbow", { pulse = true, shake = true })
+		act:set("LET GO · SUPER LAUNCH!", "rainbow", { pulse = true, shake = true })
 	elseif perfect then
-		act:set("松手 · 完美点火！", "emerald", { pulse = true })
+		act:set("LET GO · PERFECT!", "emerald", { pulse = true })
 	elseif stage == 0 then
-		act:set("按住中 · 等待绿区", "ember")
+		act:set("HOLDING · wait for green", "ember")
 	elseif stage == 1 then
-		act:set("继续按住…", "amber", { shake = true })
+		act:set("KEEP HOLDING...", "amber", { shake = true })
 	else
-		act:set("等待彩虹区…", "rainbow", { shake = true })
+		act:set("WAIT FOR THE RAINBOW...", "rainbow", { shake = true })
 	end
 end
 
