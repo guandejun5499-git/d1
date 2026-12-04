@@ -322,9 +322,18 @@ R.ICONS = {
 	wrench = "rbxassetid://100272510916724",
 	gear = "rbxassetid://111506921171241",
 	bot = "rbxassetid://102712883447779",
+	-- 12-01 第二批（用户确认上传）：部位通用图标 + 三种蛋
+	nose = "rbxassetid://92162848282484",
+	tank = "rbxassetid://118399715198693",
+	engine = "rbxassetid://94041820312147",
+	fins = "rbxassetid://77538479158681",
+	egg_moon = "rbxassetid://87452724771303",
+	egg_jupiter = "rbxassetid://93204898586617",
+	egg_neptune = "rbxassetid://78969494976468",
 }
 local FALLBACK = { coin = "$", coins = "$", robux = "R", clover = "L", dice = "D", book = "B", bag = "P", basket = "S", egg = "E", potion = "+",
-	rocket = "^", planet = "O", x2 = "x2", lock = "#", gift = "G", trophy = "T", crown = "C", star = "*", wrench = "W", gear = "@", bot = "R" }
+	rocket = "^", planet = "O", x2 = "x2", lock = "#", gift = "G", trophy = "T", crown = "C", star = "*", wrench = "W", gear = "@", bot = "R",
+	nose = "N", tank = "F", engine = "M", fins = "W", egg_moon = "E", egg_jupiter = "E", egg_neptune = "E" }
 
 local function rstroke(o, th, col, border)
 	local s = new("UIStroke", { Thickness = th, Color = col or R.OUT, LineJoinMode = Enum.LineJoinMode.Round }, o)
