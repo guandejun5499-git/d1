@@ -42,11 +42,14 @@ E.PLANETS = {
 	{ key = "jupiter", name = "木星", dv = 900, base = 400, lap = 8.0, transfer = 4.8, step = 220 },
 	{ key = "saturn", name = "土星", dv = 1350, base = 800, lap = 9.0, transfer = 5.4, step = 220 },
 	{ key = "uranus", name = "天王星", dv = 1780, base = 1600, lap = 9.0, transfer = 6.0, step = 200 },
-	{ key = "neptune", name = "海王星", dv = 2200, base = 3200, lap = 10.0, transfer = 6.6, step = 200 },
+	{ key = "neptune", name = "海王星", dv = 2200, base = 3200, lap = 9.0, transfer = 6.6, step = 200 }, -- 12-03 方案 C：一圈 10 → 9 s（单趟 ≤ 40 s）
 }
 E.PLANET_INDEX = {}
 for i, pl in E.PLANETS do E.PLANET_INDEX[pl.key] = i end
-E.ASCENT, E.FLYBY, E.LAND = 3.6, 1.2, 2.6
+E.ASCENT, E.FLYBY, E.LAND = 3.6, 2.0, 2.6 -- FLYBY = 掠过窗口（12-02 用户实飞后 1.2 → 2.0，看得清途经星）
+-- 星间航行段：相邻两道掠过门之间，第 k 段 = 第 k 颗星 → 第 k+1 颗星（月→火 … 天王→海），÷ 发动机速度
+-- 12-03 星系拉开 v2（方案 C，设计确认）：= 相邻星距离 ÷ 400，不封顶（809 / 1933 / 2012 / 3163 / 2678 studs）
+E.HOPS = { 2.02, 4.83, 5.03, 7.91, 6.70 }
 E.MOON_RETURN = 4.2
 E.OUTER_RETURN_EXTRA = 1.0 -- 外层星返航 = 转场 + 1 s
 E.MOON_LAP_OFFSET = 150 -- 月球圈数 ⌊(Δv − 150) ÷ 120⌋
@@ -59,6 +62,7 @@ E.LAP_STEP = 0.5 -- 圈序加成：第 k 圈（从 0 起）× (1 + 0.5k)，只�
 E.SHARD_BONUS = 0.25 -- 每颗点中的星尘碎片让这一圈 +25%
 E.SHARD_COIN = 0.5 -- 每颗碎片另给 每圈基础 × 0.5 × 鼻锥倍率
 E.FEVER_MULT = 2
+E.EARLY_MISS = 0.3 -- 防连按（12-02 用户定）：在 OK 窗口之前这么多秒内按 BOOST，这道门直接判 MISS；更早的按压仍忽略
 E.STREAK_STEP, E.STREAK_MAX = 0.25, 4 -- 连续完美接住：每次 +25%，最多 +100%
 
 ---------------------------------------------------------------- 回收支架、幸运、点位
@@ -74,7 +78,9 @@ E.BRACKET = {
 E.LUCK = { { mult = 1.0, cost = 800 }, { mult = 1.25, cost = 5000 }, { mult = 1.5, cost = 20000 }, { mult = 2.0, cost = 100000 }, { mult = 2.5, cost = 1000000 }, { mult = 3.0, cost = nil } }
 E.ROLLS = { { pads = 1, cost = 5000 }, { pads = 2, cost = 500000 }, { pads = 3, cost = nil } } -- 第 4 台是 Robux
 E.BASE_WEIGHT = { 50, 32, 13, 5, 1.2 } -- 第 1–5 档基础权重（%）；幸运乘在第 3–5 档，基础吃差额
-E.PITY = 10 -- 连续 10 次没出精英及以上 → 必出精英及以上
+-- v3.2（12-01 实测反馈）：按到达过的最远星球开放档位（maxDest 0 / 1 = 月球，2 = 火星，3 = 木星，4 起全开 BASE_WEIGHT）
+E.TIER_GATE = { [1] = { 70, 30, 0, 0, 0 }, [2] = { 58, 32, 10, 0, 0 }, [3] = { 52, 32, 12, 4, 0 } }
+E.PITY = 10 -- 连续 10 次没出精英及以上 → 必出精英及以上（精英没开放时不计数）
 
 ---------------------------------------------------------------- 维修机器人与蛋
 -- 稀有度 1–4 = 普通、稀有、史诗、传说；机器人 ID = 蛋 ID .. "_" .. 稀有度
@@ -114,7 +120,7 @@ E.KUN = {
 -- 第一次攒够 coins 时指向 target；点掉或用过目标就不再出现（500 金币的蛋台由首航后的 egg 引导负责）
 E.HINTS = {
 	{ key = "bracket", coins = 300, target = "upgrade", text = "攒够 300 金币 · 去橙色升级牌升级回收支架" },
-	{ key = "rollUp", coins = 800, target = "roll", text = "攒够 800 金币 · 去 Roll 台升级幸运" },
+	{ key = "rollUp", coins = 800, target = "roll", text = "攒够 800 金币 · 去 Roll 升级牌按 E 升级幸运" },
 }
 
 ---------------------------------------------------------------- Robux（商品 ID 先占位，商业化阶段填）

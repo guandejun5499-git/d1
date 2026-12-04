@@ -21,13 +21,15 @@ function Workshop.initialize(data)
 		data.workshop = {
 			revision = 0, level = 1, rolls = 0, bag = {}, pity = {}, offers = {}, sold = {},
 			staged = table.clone(Rules.basic), pad = veteran and table.clone(Rules.basic) or nil,
-			guide = veteran and "roll" or "assembly", jupiter = false, luckLv = 1, rollsLv = 1, hints = {},
+			guide = veteran and "roll" or "assembly", jupiter = false, luckLv = 1, rollsLv = 1, hints = {}, legend = {}, reach = 0,
 		}
 		return
 	end
 	-- v2 saves written before T4 (Studio tests): single offers become one-pad arrays
 	w.luckLv, w.rollsLv = w.luckLv or 1, w.rollsLv or 1
 	w.hints = w.hints or {}
+	w.legend = w.legend or {} -- 12-01: slots that already rolled a legendary (first one gets a callout)
+	w.reach = w.reach or (if w.pad then (Rules.performance(w.pad).destIndex or 0) else 0)
 	for _,slot in E.SLOTS do
 		if typeof(w.offers[slot])=="number" then w.offers[slot] = {w.offers[slot]} end
 		if typeof(w.sold[slot])=="boolean" then w.sold[slot] = {w.sold[slot]} end
@@ -47,14 +49,16 @@ function Workshop.context(data,extra)
 	if extra.luck2 then luck *= E.PASS_LUCK end
 	if extra.potion then luck *= E.KUN.potionMult end
 	local pads = E.ROLLS[w.rollsLv].pads+(if extra.extraPad then 1 else 0)
-	return {luck=luck,pads=pads,odds=Workshop.odds(luck)}
+	return {luck=luck,pads=pads,odds=Workshop.odds(luck,data.maxDest)}
 end
 
 -- Five-tier odds for a total luck (same as m2_economy.py tier_odds): luck multiplies the elite, epic and
 -- legendary weights, advanced stays, basic takes the remainder; when nothing is left everything is normalised.
-function Workshop.odds(luck)
-	local w = {0, E.BASE_WEIGHT[2]}
-	for i=3,5 do w[i] = E.BASE_WEIGHT[i]*luck end
+-- v3.2: tiers open with progress (E.TIER_GATE by maxDest: moon / mars / jupiter, then all); nil maxDest = all open.
+function Workshop.odds(luck,maxDest)
+	local base = if maxDest then E.TIER_GATE[math.max(maxDest,1)] or E.BASE_WEIGHT else E.BASE_WEIGHT
+	local w = {0, base[2]}
+	for i=3,5 do w[i] = base[i]*luck end
 	local sum = w[2]+w[3]+w[4]+w[5]
 	if sum<=100 then
 		w[1] = 100-sum
@@ -114,17 +118,20 @@ end
 
 -- T4 roll: every pad of every slot draws once with the context odds. Pity counts draws per slot: after
 -- E.PITY draws without an elite or better, the next draw only picks elite / epic / legendary (by their odds).
+-- v3.2: while elite is not open yet (moon only) pity does not count.
 -- The first roll gives the advanced tank on pad 1 (the guide's gift).
 local function roll(w,rng,ctx)
 	local first = w.rolls == 0
 	for _,slot in E.SLOTS do
 		local offers, sold = {}, {}
+		local elite = ctx.odds[3]>0
 		for k=1,ctx.pads do
 			local tier
 			if first and slot=="tank" and k==1 then tier = 2
-			elseif (w.pity[slot] or 0)>=E.PITY then tier = draw(rng,ctx.odds,3)
+			elseif elite and (w.pity[slot] or 0)>=E.PITY then tier = draw(rng,ctx.odds,3)
 			else tier = draw(rng,ctx.odds,1) end
-			w.pity[slot] = if tier>=3 then 0 else (w.pity[slot] or 0)+1
+			w.pity[slot] = if tier>=3 then 0 elseif elite then (w.pity[slot] or 0)+1 else 0
+			if tier==5 then w.legend[slot] = true end
 			offers[k], sold[k] = tier, false
 		end
 		w.offers[slot], w.sold[slot] = offers, sold
@@ -182,6 +189,10 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 		-- Staged stays as the new rocket: parts swapped out of staged already went back to the bag,
 		-- so nothing is returned here and the rocket's parts can be kept in the next build.
 		w.pad = table.clone(w.staged)
+		-- 12-01: the farthest planet an assembled rocket can reach; the client opens that planet's shield
+		-- (new-planet reveal) the first time it goes up
+		local p = Workshop.preview(w.staged)
+		w.reach = math.max(w.reach or 0, p.destIndex or 0)
 		if w.guide=="assembly" then w.guide="launch" end
 		if w.guide=="tank" and w.pad.tank>=2 then w.guide="second" end
 	elseif op=="upgrade" then
@@ -297,4 +308,15 @@ function Workshop.applyTest(data,op,slot,value)
 	end
 	w.revision += 1
 end
+-- Catcher upgrade board (art CatchArms.updateBoard(board, level, info), 12-02): every number comes from Economy.BRACKET,
+-- names from Text.CATCHER; nextName nil = max level
+function Workshop.catcherInfo(level)
+	local lv, nextLv = E.BRACKET[level], E.BRACKET[level+1]
+	if not lv then return nil end
+	return {
+		name = T.CATCHER[level], bonus = lv.bonus, share = lv.share, win = lv.win, cost = lv.cost,
+		nextName = nextLv and T.CATCHER[level+1], nextBonus = nextLv and nextLv.bonus, nextShare = nextLv and nextLv.share, nextWin = nextLv and nextLv.win,
+	}
+end
+
 return Workshop

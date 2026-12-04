@@ -52,6 +52,18 @@ function T.n(n)
 	return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^(-?),", "%1"))
 end
 function T.planet(key) return T.PLANET[key] or string.upper(tostring(key)) end
+-- 12-03 planet discovery (art Orbits.visible: Moon from the start, Mars after the Moon, the rest after Mars):
+-- T.seen = may the UI show this planet for this maxDest; T.where = its name, or "???" while it is undiscovered
+local Orbits
+function T.seen(key, maxDest)
+	if Orbits == nil then
+		local m = script.Parent.Parent:FindFirstChild("Orbits")
+		Orbits = m and require(m) or false
+	end
+	return not (Orbits and Orbits.visible) or Orbits.visible(key, maxDest or 0)
+end
+function T.where(key, maxDest) return if T.seen(key, maxDest) then T.planet(key) else "???" end
+T.GALAXY = { "ALL PLANETS DISCOVERED!", "Look up · Jupiter and the outer planets are in the sky now" }
 function T.part(slot, tier) return T.PART[slot] and T.PART[slot][tier] or "?" end
 function T.robot(id) return T.ROBOT[id] or tostring(id) end
 -- "moon_rich" → "MOON TYCOON"

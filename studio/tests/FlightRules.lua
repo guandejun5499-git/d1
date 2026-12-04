@@ -8,6 +8,8 @@ return function(R)
 	assert(chain==0 and not on)
 	assert(R.gate(.25,.18,on)=="GREAT")
 	assert(R.gate(.53,.18,false)=="OK" and R.gate(.55,.18,false)=="MISS")
+	-- 12-02 anti-mash: 0.3 s before the OK window counts as MISS, earlier is ignored, late is not "too early"
+	assert(not R.tooEarly(-.45) and R.tooEarly(-.5) and R.tooEarly(-.75) and not R.tooEarly(-.8) and not R.tooEarly(.6))
 	assert(R.ignition(1.36)=="perfect" and R.ignition(3.265)=="super")
 	assert(R.ignition(3.4)=="stall" and R.ignition(.3)=="normal")
 	assert(R.ignition(1.21)=="perfect" and R.ignition(1.51)=="perfect" and R.ignition(1.18)=="good" and R.ignition(1.53)=="good")

@@ -23,7 +23,7 @@ return function(W,Rules,E)
 	end
 	denied("roll")
 	apply("assemble")
-	assert(d.workshop.guide=="launch")
+	assert(d.workshop.guide=="launch" and d.workshop.reach==1) -- 12-01: farthest planet an assembled rocket reaches
 	d.flights=1
 	W.landed(d.workshop)
 	assert(d.workshop.guide=="egg") -- T13: the egg stand comes first after the first flight; rolling moves on
@@ -66,6 +66,7 @@ return function(W,Rules,E)
 	apply("assemble")
 	assert(w.bag.tank_2==1 and w.pad.tank==3 and w.pad.engine==3)
 	assert(Rules.performance(w.pad).dest=="jupiter")
+	assert(w.reach==E.PLANET_INDEX.jupiter)
 	W.landed(w)
 	-- regression: swap one slot and keep the elite parts already on the rocket
 	offer("nose",2)
@@ -119,6 +120,16 @@ return function(W,Rules,E)
 	o=W.odds(6)
 	local sum=0 for _,p in o do sum+=p end
 	assert(near(sum,1) and o[1]==0 and near(o[3]/o[4],13/5))
+	-- v3.2 TIER_GATE: moon (and not flown) 70 / 30, mars opens elite, jupiter epic, saturn+ everything
+	o=W.odds(1,0)
+	assert(near(o[1],.7) and near(o[2],.3) and o[3]==0 and o[4]==0 and o[5]==0)
+	assert(near(W.odds(1,1)[1],.7))
+	o=W.odds(2,2)
+	assert(near(o[1],.48) and near(o[3],.2) and o[4]==0)
+	o=W.odds(1,3)
+	assert(near(o[1],.52) and near(o[4],.04) and o[5]==0)
+	assert(near(W.odds(1,4)[5],.012) and near(W.odds(1,6)[1],.488))
+	assert(W.context({workshop=w,maxDest=1}).odds[3]==0)
 	-- veteran save starts at the roll guide
 	local legacy=fresh(3)
 	assert(legacy.workshop.pad.tank==1 and legacy.workshop.guide=="roll")
@@ -131,6 +142,12 @@ return function(W,Rules,E)
 	d.workshop.pity={nose=10,tank=10,engine=10,fins=9}
 	assert(W.apply(d,"roll",nil,nil,low)==nil)
 	assert(d.workshop.offers.nose[1]==3 and d.workshop.pity.nose==0 and d.workshop.offers.fins[1]==1 and d.workshop.pity.fins==10)
+	-- moon only: pity does not count and never forces elite
+	d.maxDest=1
+	d.workshop.pity={nose=12}
+	assert(W.apply(d,"roll",nil,nil,low)==nil)
+	assert(d.workshop.offers.nose[1]==1 and d.workshop.pity.nose==0)
+	d.maxDest=nil
 	-- 10,000 draws at luck 1x match the published odds
 	local counts={0,0,0,0,0}
 	for _=1,2500 do
@@ -140,6 +157,7 @@ return function(W,Rules,E)
 	end
 	local want=W.odds(1)
 	for i=1,5 do assert(math.abs(counts[i]/10000-want[i])<.02,("tier %d %.4f"):format(i,counts[i]/10000)) end
+	assert(next(d.workshop.legend)~=nil) -- 12-01: slots that rolled a legendary are remembered (first-legendary callout)
 	-- T6 sell: the rocket on the pad keeps its part even after staged moved on; one of each part is kept
 	d=fresh(1)
 	w=d.workshop
@@ -182,5 +200,5 @@ return function(W,Rules,E)
 	d.coins=5000
 	apply("upgrade")
 	assert(d.workshop.hints.bracket and W.hint(d).key=="rollUp")
-	return {offers=counts,checks="gift, resume, inventory, tiers 1–5, invalid builds, prices, jupiter unlock, upgrades bracket / luck / pads, context, multi-pad roll, test kits, odds, pity, sell, hints"}
+	return {offers=counts,checks="gift, resume, inventory, tiers 1–5, invalid builds, prices, jupiter unlock, upgrades bracket / luck / pads, context, multi-pad roll, test kits, odds, tier gate, pity, reach, sell, hints"}
 end

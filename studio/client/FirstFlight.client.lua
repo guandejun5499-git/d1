@@ -172,7 +172,7 @@ cancel.Activated:Connect(function()
 	work:controls()
 	tell(work:hint())
 end)
-local launch,flight,clock,plan,id,chargeStart,holding,showMap
+local launch,flight,clock,plan,id,chargeStart,holding
 local lapIndex,landing,streak,received,visualDone
 local shards={}
 local now=function() return workspace:GetServerTimeNow() end
@@ -232,11 +232,12 @@ local function finish()
 		model.totalLabel="SAFETY COINS"
 		model.note="Ignition, gates, stardust, fever and the catch bonus don't count"
 	else
-		local flyby,laps,nf,nl=0,0,0,0
+		local flyby,entry,laps,nf,ne,nl=0,0,0,0,0,0
 		for _,r in r0.rows do
-			if r.kind=="flyby" then flyby+=r.coins nf+=1 else laps+=r.coins nl+=1 end
+			if r.kind=="flyby" then flyby+=r.coins nf+=1 elseif r.kind=="entry" then entry+=r.coins ne+=1 else laps+=r.coins nl+=1 end
 		end
 		if nf>0 then table.insert(model.rows,{("FLYBY x%d"):format(nf),"+"..T.n(flyby)}) end
+		if ne>0 then table.insert(model.rows,{("%s ORBIT ENTRY"):format(Route.name(r0.dest)),"+"..T.n(entry)}) end
 		if nl>0 then table.insert(model.rows,{("%d %s AROUND %s"):format(nl,nl==1 and "LAP" or "LAPS",Route.name(r0.dest)),"+"..T.n(laps)}) end
 		if r0.dust>0 then table.insert(model.rows,{"STARDUST","+"..T.n(r0.dust)}) end
 		table.insert(model.rows,{labels[result],"+"..T.n(r0.bonus)})
@@ -294,6 +295,9 @@ local function startLap(i)
 	action("BOOST","boost")
 	if lap.kind=="flyby" then
 		tell(("FLY PAST %s · GATE %d/%d · BOOST when the rings line up"):format(Route.name(lap.body),i,plan.flybys))
+	elseif lap.kind=="entry" then
+		-- 12-02: the gate the rocket flies through into the destination's orbit is judged too
+		tell(("ENTERING %s ORBIT · BOOST when the rings line up"):format(Route.name(lap.body)))
 	else
 		local body=Route.geometry(lap.body,lap.kind)
 		for j,pos in O.shardPoints(body) do shards[j]=SD.build(CFrame.new(pos),O.shardSize(body),workspace) end
@@ -355,7 +359,11 @@ local function down(input,pos)
 		work:controls()
 		-- U19: a planet reached for the first time (the farthest one of this flight)
 		local firsts=received and received.firsts
-		if firsts and #firsts>0 and received.saved~=false then work:unlock(firsts[#firsts]) end
+		if firsts and #firsts>0 and received.saved~=false then
+			work:unlock(firsts[#firsts])
+			-- 12-03: first time Mars is reached → the whole galaxy appears (art FarSky); notice after the U19 banner
+			if table.find(firsts,"mars") then task.delay(2.8,function() work:galaxy() end) end
+		end
 	end
 end
 claimReceipt=function() if phase=="receipt" then down() end end
@@ -404,7 +412,10 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		work:controls()
 		Sound.play("assemble",bay.Turntable)
 		for _,delay in {1.3,2.5,4.1} do task.delay(delay,Sound.play,"weld",bay.Turntable) end
+		work.assembling=true
 		AS.play(bay,a,color)
+		work.assembling=false
+		work:revealPlanet() -- Art F1: a planet the new rocket can reach for the first time (queued by WorkshopView)
 		phase="pad"
 		padPrompt.Enabled=true
 		work:controls()
@@ -425,6 +436,10 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		action(nil)
 	elseif kind=="gate" then
 		clock=e
+		-- 12-02 (user: pure-show boost): a PERFECT flyby gate makes the own rocket surge (FlightShow:boost ignores repeats and lap gates)
+		if a=="PERFECT" and g and plan and plan.laps[g] and plan.laps[g].kind=="flyby" and flight and flight.boost then flight:boost(g) end
+		-- the orbit entry gate (12-02) has its own boost show (art F2: boostEntry, once per flight)
+		if a=="PERFECT" and g and plan and plan.laps[g] and plan.laps[g].kind=="entry" and flight and flight.boostEntry then flight:boostEntry() end
 		local changed=flight and flight.fever~=d
 		if changed then
 			flight:setFever(d,Route.feverBody(f)) Sound.fever(d)
@@ -494,14 +509,13 @@ Run.RenderStepped:Connect(function(dt)
 			launch:runTo(math.min(t/intro,1)*launch.duration)
 			if t<intro then return end
 			launch:destroy()
-			local legs,timeline
-			legs,timeline,showMap=Route.build(plan)
-			flight=FS.prepare(launch.rocket,launch.home,legs,{launchArea=area,scale0=launch.scale0,catchClosed=launch.catchPose0,speed=plan.speed,ascentDuration=2.6/plan.speed,live=true,timeline=timeline,landing="crash"})
+			-- Art F2 (12-02): FlightShow lays the route out from the gate sequence itself; FS time = server time - intro
+			flight=FS.prepare(launch.rocket,launch.home,nil,{plan=Route.showPlan(plan),t0=intro,launchArea=area,scale0=launch.scale0,catchClosed=launch.catchPose0,speed=plan.speed,live=true,landing="crash"})
 			local descentSpeed=(flight.hover.Y-launch.home.Y)/2.6
 			flight.catchShow.green,flight.catchShow.yellow=require(sh.CatchZone).heightsFor(plan.catchWindow,descentSpeed)
 			phase="flight"
 		end
-		flight:runTo(math.clamp(showMap(t)-intro,0,flight.duration))
+		flight:runTo(math.clamp(t-intro,0,flight.duration))
 		fever:track(flight.rocket:GetPivot().Position)
 		flightCamera:flight(flight,dt)
 		-- Latest lap whose window contains t; but keep the previous lap on screen until its PERFECT window has

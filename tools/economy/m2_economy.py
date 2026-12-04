@@ -52,11 +52,13 @@ PLANETS = [
     ("jupiter", "木星",   900,   400,   8.0,  4.8,  220),
     ("saturn",  "土星",  1350,   800,   9.0,  5.4,  220),
     ("uranus",  "天王星", 1780,  1600,   9.0,  6.0,  200),
-    ("neptune", "海王星", 2200,  3200,  10.0,  6.6,  200),
+    ("neptune", "海王星", 2200,  3200,   9.0,  6.6,  200),  # 12-03 方案 C：一圈 10 → 9 s
 ]
-ASCENT, FLYBY, LAND = 3.6, 1.2, 2.6
+ASCENT, FLYBY, LAND = 3.6, 2.0, 2.6  # FLYBY 掠过窗口：12-02 用户实飞后 1.2 → 2.0
+HOPS = [2.02, 4.83, 5.03, 7.91, 6.70]  # 星间航行段：相邻两道掠过门之间（月→火 … 天王→海），12-03 星系拉开 v2 方案 C = 距离 ÷ 400，不封顶
 FLYBY_GATES = True  # 途经星各一道掠过门，连击跨星累计
 FLYBY_COINS = True  # 掠过门给金币（11-30 用户确认）
+ENTRY_GATE = True  # 12-02 用户定：外层星（火星起）转场飞进目的地时穿过的入轨门也判定，金币 = 目的地每圈基础（无圈序、无碎片），计连击
 MOON_RETURN = 4.2
 OUTER_MIN_LAPS, OUTER_MAX_LAPS = 2, 3
 MOON_MAX_LAPS = 3  # 火星门槛 600 以下最多就是 3 圈
@@ -88,7 +90,7 @@ def perf(eq):
     if dest == 0:
         t_fly = ASCENT + laps * pl[4] + MOON_RETURN
     else:
-        t_fly = ASCENT + FLYBY * dest + pl[5] + laps * pl[4] + pl[5] + 1.0  # 途经月球 … 上一颗星各掠过一次
+        t_fly = ASCENT + FLYBY * dest + sum(HOPS[:max(0, dest - 1)]) + pl[5] + laps * pl[4] + pl[5] + 1.0  # 途经月球 … 上一颗星各掠过一次，之间各一段星间转场
     p["duration"] = t_fly / e[3] + LAND
     # 不含技巧的绕行金币（圈序号从 0 起，只算目的地）
     p["base_coins"] = sum(pl[3] * n[2] * (1 + 0.5 * i) for i in range(laps))
@@ -261,6 +263,12 @@ class Player:
                 chain = chain + 1 if g == "PERFECT" else 0
                 fever = chain >= 2
                 self.flyby_fever += fever
+        if ENTRY_GATE and p["dest"] > 0:  # 入轨门：目的地每圈基础，和掠过门同样计连击 / 狂热
+            g = rng.choices(list(P_GATE), weights=weights)[0]
+            total += pl[3] * p["coin"] * ign * GATE_MULT[g] * (2 if fever else 1)
+            base += pl[3] * p["coin"]
+            chain = chain + 1 if g == "PERFECT" else 0
+            fever = chain >= 2
         for i in range(p["laps"]):
             shards = sum(rng.random() < P_SHARD for _ in range(2))
             g = rng.choices(list(P_GATE), weights=weights)[0]

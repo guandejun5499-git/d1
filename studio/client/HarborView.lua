@@ -33,8 +33,8 @@ end
 -- Neighbour pads (T4): offers[slot] / sold[slot] are arrays, one entry per pad (PartPad_<i>, back rows PartPad_<i>_<k>)
 local function frontOffers(data)
 	local front={}
-	-- RollReveal.PILLAR_H only has tiers 1–3 until art F4 (epic / legendary reveal as elite, showPads then sets the real tier)
-	for _,slot in Parts.SLOTS do front[slot]=data.offers and data.offers[slot] and math.min(data.offers[slot][1],3) end
+	-- Art F4: RollReveal takes tiers 1–5, so pass the real tier
+	for _,slot in Parts.SLOTS do front[slot]=data.offers and data.offers[slot] and data.offers[slot][1] end
 	return front
 end
 local function showPads(v,roll,data)
@@ -132,9 +132,8 @@ local function draw(v,data,now,near)
 	if not f then return end
 	if not v.flight then
 		v.rocket.Parent=area
-		local legs,timeline,map=Route.build(f.plan)
-		v.flight=Flight.prepare(v.rocket,v.cf,legs,{speed=f.plan.speed,fromPad=true,worldFever=false,live=true,launchArea=area,landing="crash",timeline=timeline})
-		v.showMap=map
+		-- Art F2 (12-02): the neighbour's rocket flies the same gate sequence from its pad (FS time = server time)
+		v.flight=Flight.prepare(v.rocket,v.cf,nil,{plan=Route.showPlan(f.plan),t0=0,speed=f.plan.speed,fromPad=true,worldFever=false,live=true,launchArea=area,landing="crash"})
 		v.flightId=f.id
 		if near and now-f.clock.wall<1 then visitors.cheer(v.cf.Position,1.2) Sound.play("launch",area.LaunchPad.FlameHole) end
 	end
@@ -142,7 +141,7 @@ local function draw(v,data,now,near)
 	if show.fever~=f.fever then show:setFever(f.fever,Route.feverBody(f.body or "moon")) end
 	if f.catch and show.catchShow then show.catchShow.result=f.catch show.catchShow.inputLead=f.lead end
 	local t=math.max(Rules.position(f.clock,now),0)
-	show:runTo(math.clamp(v.showMap(t),0,show.duration))
+	show:runTo(math.clamp(t,0,show.duration))
 	-- Pilot tag counts destination laps only (flyby gates are not laps)
 	local lap,laps=0,0
 	for _,segment in f.plan.laps do

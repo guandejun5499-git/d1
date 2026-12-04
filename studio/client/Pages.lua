@@ -7,10 +7,11 @@
 	  robots  U7 机器人背包 / 装备                         shop   U9 金币包 / U10 通行证（两个页签）
 	  bay/bag U11 组装舱（部位页签 + 部件卡 + 航线）       upgrade U12 支架升级牌
 	  receipt U16 结算单（正常 / 坠毁 · 保底金币）         unlock U19 新星球解锁提示
-	3D 模型卡（机器人 / 部件 ViewportFrame）等美术模型到位后替换，现在用 R.icon 图标卡。
+	12-02：机器人和蛋用 ModelView（美术 RobotKit / EggKit 的 ViewportFrame 自转模型，未拥有是黑剪影）；部件卡仍是 R.icon 图标。
 ]]
 local Run = game:GetService("RunService")
 local Tween = game:GetService("TweenService")
+local ModelView = require(script.Parent:WaitForChild("ModelView"))
 
 return function(H)
 	local new, corner, outline, label, button = H.new, H.corner, H.outline, H.label, H.button
@@ -25,7 +26,6 @@ return function(H)
 		moon = Color3.fromHex("AAB2C4"), mars = Color3.fromHex("D6603E"), jupiter = Color3.fromHex("D6A068"),
 		saturn = Color3.fromHex("E2C478"), uranus = Color3.fromHex("6ED6DE"), neptune = Color3.fromHex("486EEC"),
 	}
-	local EGG_TINT = { moon = WHITE, jupiter = Color3.fromHex("FFC890"), neptune = Color3.fromHex("8FB4FF") }
 	P.PLANET_COLOR = PLANET_COLOR
 
 	------------------------------------------------------------------ small builders
@@ -52,6 +52,16 @@ return function(H)
 		img.ZIndex = z(parent) + 1
 		new("UIAspectRatioConstraint", {}, img)
 		return img
+	end
+	-- 3D model (robot / egg) in the icon's place; falls back to the icon while the art kit is missing
+	local function model(parent, kind, id, fallback, size, pos, anchor, opts)
+		local vp = ModelView.new(parent, kind, id, opts)
+		if not vp then return icon(parent, fallback, size, pos, anchor) end
+		vp.Size = size
+		vp.Position = pos
+		vp.AnchorPoint = anchor or Vector2.new(0.5, 0.5)
+		vp.ZIndex = z(parent) + 1
+		return vp
 	end
 	local function chip(parent, name, size, pos, bg)
 		local f = new("Frame", { BackgroundColor3 = bg or R.PANEL, Size = UDim2.fromOffset(size, size), Position = pos, ZIndex = z(parent) }, parent)
@@ -112,7 +122,11 @@ return function(H)
 		R.card(f, c.rarity, c.state)
 		local bottom = if c.button then 50 else 8
 		local subH = if c.sub then 18 else 0
-		if c.icon then
+		if c.model and c.state ~= "lock" then
+			-- c.model = {kind, id}: spinning model, black silhouette while not owned ("dim")
+			model(f, c.model[1], c.model[2], c.icon, UDim2.new(0.7, 0, 1, -bottom - subH - 52), UDim2.new(0.5, 0, 0, 24), Vector2.new(0.5, 0),
+				{ dark = c.state == "dim" })
+		elseif c.icon then
 			local img = icon(f, if c.state == "lock" then "lock" else c.icon, UDim2.new(0.62, 0, 1, -bottom - subH - 60), UDim2.new(0.5, 0, 0, 28), Vector2.new(0.5, 0))
 			if c.state == "dim" or c.state == "lock" then img.ImageColor3 = Color3.fromRGB(40, 44, 70) end
 			if c.tint and c.state ~= "dim" and c.state ~= "lock" then img.ImageColor3 = c.tint end
@@ -396,22 +410,25 @@ return function(H)
 		text(bal, T.n(view.coins.Value), R.GOLD, { Position = UDim2.fromOffset(42, 4), Size = UDim2.new(1, -50, 0, 28) }, nil, 26)
 		-- Left: name, unlock line, carousel (previous / current / next egg), page dots, HATCH 1 / HATCH 3
 		text(left, T.EGG[egg.key], nil, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.new(0.8, 0, 0, 40) }, Enum.TextXAlignment.Center)
-		text(left, if open then ("UNLOCKED · %s EACH"):format(T.n(egg.price)) else ("REACH %s TO UNLOCK"):format(T.planet(E.PLANETS[egg.unlock].key)),
+		text(left, if open then ("UNLOCKED · %s EACH"):format(T.n(egg.price)) else ("REACH %s TO UNLOCK"):format(T.where(E.PLANETS[egg.unlock].key, view.maxDest)),
 			if open then R.GREEN else RED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 44), Size = UDim2.new(0.8, 0, 0, 20) }, Enum.TextXAlignment.Center)
 		local stage = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 1, -150), ZIndex = z(left) }, left)
 		local plat = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.75), Size = UDim2.fromScale(0.46, 0.09),
 			BackgroundColor3 = Color3.fromHex("1F6BFF"), BackgroundTransparency = 0.55, ZIndex = stage.ZIndex }, stage)
 		corner(plat, UDim.new(1, 0))
 		new("UIStroke", { Thickness = 3, Color = Color3.fromHex("4FD8FF") }, plat)
-		local big = icon(stage, "egg", UDim2.fromScale(0.5, 0.78), UDim2.fromScale(0.5, 0.52))
-		big.ImageColor3 = if open then EGG_TINT[egg.key] else Color3.fromRGB(60, 64, 96)
+		local big = model(stage, "egg", egg.key, "egg_" .. egg.key, UDim2.fromScale(0.5, 0.78), UDim2.fromScale(0.5, 0.52), nil, { dark = not open })
+		if big:IsA("ImageLabel") then big.ImageColor3 = if open then WHITE else Color3.fromRGB(60, 64, 96) end
 		if not open then icon(stage, "lock", UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.5, 0.52)) end
 		for _, side in { -1, 1 } do
 			local other = eggs[i + side]
 			if other then
 				local x = if side < 0 then 0.1 else 0.9
-				local img = icon(stage, "egg", UDim2.fromScale(0.2, 0.34), UDim2.fromScale(x, 0.52))
-				img.ImageColor3 = if eggOpen(view, other) then EGG_TINT[other.key]:Lerp(Color3.new(0, 0, 0), 0.35) else Color3.fromRGB(50, 54, 84)
+				local img = model(stage, "egg", other.key, "egg_" .. other.key, UDim2.fromScale(0.2, 0.34), UDim2.fromScale(x, 0.52), nil,
+					{ dark = not eggOpen(view, other), spin = false })
+				if img:IsA("ImageLabel") or eggOpen(view, other) then
+					img.ImageColor3 = if eggOpen(view, other) then WHITE:Lerp(Color3.new(0, 0, 0), 0.35) else Color3.fromRGB(50, 54, 84)
+				end
 				if not eggOpen(view, other) then icon(stage, "lock", UDim2.fromScale(0.08, 0.08), UDim2.fromScale(x, 0.52)) end
 				text(stage, T.EGG[other.key], MUTED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(x, 0.68), Size = UDim2.new(0.24, 0, 0, 18) }, Enum.TextXAlignment.Center)
 				local arrow = new("TextButton", { Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if side < 0 then 0.25 else 0.75, 0.52),
@@ -434,7 +451,7 @@ return function(H)
 			local cost = egg.price * n
 			local gap = cost - view.coins.Value
 			local t = if not open then ("HATCH %d"):format(n) elseif gap > 0 then ("HATCH %d · NEED %s"):format(n, style.fmt(gap)) else ("HATCH %d · %s"):format(n, style.fmt(cost))
-			button(buttons, t, "ember", function() view:command("hatch", egg.key, n) end, { enabled = open and gap <= 0 and not view.busy, icon = "egg",
+			button(buttons, t, "ember", function() view:command("hatch", egg.key, n) end, { enabled = open and gap <= 0 and not view.busy, icon = "egg_" .. egg.key,
 				size = UDim2.new(1 / #E.HATCH_COUNTS, -10, 0, 56), props = { Position = UDim2.new((k - 1) / #E.HATCH_COUNTS, 5, 0, 8) } })
 		end
 		if w.guide == "egg" then
@@ -449,7 +466,7 @@ return function(H)
 		for rarity, o in egg.odds do
 			local id = egg.key .. "_" .. rarity
 			local known = lit[id]
-			card(g, { order = rarity, rarity = T.CARD_RARITY[rarity], state = if known then "own" elseif open then "dim" else "lock", icon = "bot",
+			card(g, { order = rarity, rarity = T.CARD_RARITY[rarity], state = if known then "own" elseif open then "dim" else "lock", icon = "bot", model = { "robot", id },
 				title = if known then T.robot(id) else "???", pill = T.RARITY[rarity], pct = ("%g%%"):format(o.p * 100),
 				sub = ("+%s COINS%s"):format(H.percent(o.coin), o.luck > 0 and (" · +%gx LUCK"):format(o.luck) or "") })
 		end
@@ -489,7 +506,7 @@ return function(H)
 			local slot = new("Frame", { LayoutOrder = orderOf[k], BackgroundTransparency = 1, Size = UDim2.fromScale(if best then 0.32 else 0.28, if best then 1 else 0.88), ZIndex = 44 }, row)
 			local fresh = not before[r.id] and not seen[r.id]
 			seen[r.id] = true
-			local c = card(slot, { rarity = T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity], icon = "bot", title = T.robot(r.id), pill = T.RARITY[info.rarity],
+			local c = card(slot, { rarity = T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity], icon = "bot", model = { "robot", r.id }, title = T.robot(r.id), pill = T.RARITY[info.rarity],
 				new = fresh, size = UDim2.new(1, 0, 0.84, 0) })
 			c.ZIndex = 45
 			text(slot, if fresh or not before[r.id] then ("+%s COINS%s"):format(H.percent(info.coin), info.luck > 0 and (" +%gx LUCK"):format(info.luck) or "")
@@ -539,7 +556,7 @@ return function(H)
 				local f = new("TextButton", { Text = "", AutoButtonColor = false, LayoutOrder = order, Size = UDim2.new(1, 0, 0, 92), ZIndex = z(s) }, s)
 				R.card(f, T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity])
 				f.Activated:Connect(function() view:command("unequip", r.uid) end)
-				icon(f, "bot", UDim2.fromOffset(64, 64), UDim2.new(0, 44, 0.5, 0))
+				model(f, "robot", r.id, "bot", UDim2.fromOffset(76, 76), UDim2.new(0, 44, 0.5, 0))
 				text(f, T.robot(r.id), nil, { Position = UDim2.fromOffset(84, 8), Size = UDim2.new(1, -124, 0, 28) })
 				text(f, ("COINS +%s"):format(H.percent(info.coin)), R.GOLD, { Position = UDim2.fromOffset(84, 40), Size = UDim2.new(1, -94, 0, 20) })
 				if info.luck > 0 then text(f, ("LUCK +%gx"):format(info.luck), R.GREEN, { Position = UDim2.fromOffset(84, 62), Size = UDim2.new(1, -94, 0, 20) }) end
@@ -567,7 +584,7 @@ return function(H)
 		end
 		if (view.maxDest or 0) < E.EQUIP_BONUS_DEST then
 			locked(function(f)
-				text(f, "REACH " .. T.planet(E.PLANETS[E.EQUIP_BONUS_DEST].key), MUTED, { Position = UDim2.fromOffset(64, 22), Size = UDim2.new(1, -76, 0, 26) })
+				text(f, "REACH " .. T.where(E.PLANETS[E.EQUIP_BONUS_DEST].key, view.maxDest), MUTED, { Position = UDim2.fromOffset(64, 22), Size = UDim2.new(1, -76, 0, 26) })
 			end)
 		end
 		if not (view.passes and view.passes.robotSlot) then
@@ -620,7 +637,7 @@ return function(H)
 			local fn
 			if #kind.on > 0 then fn = function() view:command("unequip", kind.on[1]) end
 			elseif free and #bots.equipped < bots.slots then fn = function() view:command("equip", free) end end
-			local c = card(g, { order = k, rarity = T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity], icon = "bot", title = T.robot(kind.id), check = #kind.on > 0,
+			local c = card(g, { order = k, rarity = T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity], icon = "bot", model = { "robot", kind.id }, title = T.robot(kind.id), check = #kind.on > 0,
 				sub = ("+%s%s"):format(H.percent(info.coin), info.luck > 0 and (" +%gx"):format(info.luck) or ""), fn = fn,
 				dot = view.newRobots and view.newRobots[kind.id] })
 			if #kind.uids > 1 then pill(c, "x" .. #kind.uids, nil, UDim2.fromOffset(6, 6)) end
@@ -727,17 +744,22 @@ return function(H)
 		local dest = p and p.destIndex or 0
 		local chain = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 56), Size = UDim2.new(1, -28, 0, 84), ZIndex = rb.ZIndex + 1 }, rb)
 		local line = new("Frame", { BackgroundColor3 = Color3.fromHex("1A1F48"), Position = UDim2.new(0, 10, 0, 33), Size = UDim2.new(1, -20, 0, 4), ZIndex = chain.ZIndex }, chain)
-		local reach = new("Frame", { BackgroundColor3 = R.GOLD, Size = UDim2.fromScale(math.max(0, (dest - 1) / 5), 1), ZIndex = chain.ZIndex }, line)
+		-- 12-03: only discovered planets (T.seen) and the staged rocket's own destination are on the chain
+		local shown = {}
+		for k, pl in E.PLANETS do if k <= dest or T.seen(pl.key, view.maxDest) then table.insert(shown, k) end end
+		local span = math.max(1, #shown - 1)
+		local reach = new("Frame", { BackgroundColor3 = R.GOLD, Size = UDim2.fromScale(math.max(0, (math.min(dest, #shown) - 1) / span), 1), ZIndex = chain.ZIndex }, line)
 		reach.Visible = dest > 1
-		for k, pl in E.PLANETS do
-			local x = (k - 1) / 5
+		for j, k in shown do
+			local pl = E.PLANETS[k]
+			local x = if #shown == 1 then 0.5 else (j - 1) / span
 			local isDest = k == dest
 			local size = if isDest then 40 else 22
-			local d = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(x, if k == 1 then 10 elseif k == 6 then -10 else 0, 0, 35), Size = UDim2.fromOffset(size, size),
+			local d = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(x, if #shown == 1 then 0 elseif j == 1 then 10 elseif j == #shown then -10 else 0, 0, 35), Size = UDim2.fromOffset(size, size),
 				BackgroundColor3 = if k <= dest then PLANET_COLOR[pl.key] else Color3.fromHex("141836"), ZIndex = chain.ZIndex + 2 }, chain)
 			corner(d, UDim.new(1, 0))
 			outline(d, 2.5)
-			text(chain, T.planet(pl.key), if k <= dest then nil else MUTED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(x, if k == 1 then 10 elseif k == 6 then -10 else 0, 0, 60),
+			text(chain, T.planet(pl.key), if k <= dest then nil else MUTED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(x, if #shown == 1 then 0 elseif j == 1 then 10 elseif j == #shown then -10 else 0, 0, 60),
 				Size = UDim2.fromOffset(66, 16) }, Enum.TextXAlignment.Center, 14)
 			if isDest and p.lapCount then
 				text(chain, ("x%d LAPS"):format(p.lapCount), R.GOLD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(x, 0, 0, 12), Size = UDim2.fromOffset(90, 18) },
@@ -752,7 +774,8 @@ return function(H)
 		local fill = new("Frame", { BackgroundColor3 = WHITE, Size = UDim2.fromScale(math.clamp(dv / top, 0, 1), 1), ZIndex = track.ZIndex + 1 }, track)
 		corner(fill, UDim.new(1, 0))
 		new("UIGradient", { Color = ColorSequence.new(Color3.fromHex("4FD8FF"), Color3.fromHex("A45CFF")) }, fill)
-		for _, pl in E.PLANETS do
+		for k, pl in E.PLANETS do
+			if k > dest and not T.seen(pl.key, view.maxDest) then continue end
 			new("Frame", { BackgroundColor3 = WHITE, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(pl.dv / top, 0.5), Size = UDim2.fromOffset(2, 24), ZIndex = track.ZIndex + 2,
 				BorderSizePixel = 0 }, track)
 		end
@@ -885,6 +908,28 @@ return function(H)
 		task.delay(2.5, function()
 			spin:Disconnect()
 			if o.Parent then o:Destroy() end
+		end)
+		return o
+	end
+	-- 12-03 galaxy discovered (art planet reveal: Jupiter and beyond appear once Mars was reached): top-of-screen notice, ~4.5 s
+	function P.announce(gui, title, sub)
+		local old = gui:FindFirstChild("GalaxyNotice")
+		if old then old:Destroy() end
+		local o = box(gui, { Name = "GalaxyNotice", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -120), Size = UDim2.fromOffset(620, 92), ZIndex = 34 }, R.PANEL)
+		outline(o, 3)
+		o:FindFirstChildOfClass("UIStroke").Color = R.GOLD
+		icon(o, "planet", UDim2.fromOffset(60, 60), UDim2.new(0, 46, 0.5, 0))
+		label(o, title, nil, R.GOLD, { Position = UDim2.fromOffset(88, 8), Size = UDim2.new(1, -100, 0, 46), TextScaled = true, TextWrapped = false,
+			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 36 })
+		if sub then
+			label(o, sub, nil, nil, { Position = UDim2.fromOffset(88, 54), Size = UDim2.new(1, -100, 0, 28), TextScaled = true, TextWrapped = false,
+				TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 36 })
+		end
+		Tween:Create(o, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 86) }):Play()
+		task.delay(4.5, function()
+			if not o.Parent then return end
+			Tween:Create(o, TweenInfo.new(0.4), { Position = UDim2.new(0.5, 0, 0, -120) }):Play()
+			task.delay(0.45, function() if o.Parent then o:Destroy() end end)
 		end)
 		return o
 	end

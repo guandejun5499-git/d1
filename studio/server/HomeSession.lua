@@ -45,20 +45,21 @@ return function(home,index)
 	local function send(kind,...)
 		if not leaving and owner and owner.Parent then net:FireClient(owner,kind,...) end
 	end
-	local function near(player,part)
+	local function near(player,part,radius)
 		local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local at=if part:IsA("Attachment") then part.WorldPosition else part.Position
-		return root and (root.Position-at).Magnitude<=26
+		return root and (root.Position-at).Magnitude<=(radius or 26)
 	end
-	-- Bracket numbers come from Economy; CatchArms is only the model. L5–L6 show the L4 model until the art arrives.
+	-- Bracket numbers come from Economy; CatchArms is only the model (art M6: L1–L6). The upgrade board shows the
+	-- Economy numbers through updateBoard's info (12-02).
 	local function showArms(level)
-		level=math.min(level,#Arms.LEVELS)
+		local model=math.min(level,#Arms.LEVELS)
 		local old=home.LaunchArea:FindFirstChild("CatchArms")
-		if not old or old:GetAttribute("Level")~=level then
+		if not old or old:GetAttribute("Level")~=model then
 			if old then old:Destroy() end
-			Arms.build(padFrame,level,home.LaunchArea)
+			Arms.build(padFrame,model,home.LaunchArea)
 		end
-		Arms.updateBoard(board,level)
+		Arms.updateBoard(board,model,Workshop.catcherInfo(level))
 	end
 
 	-- Robux passes of the owner (T9 Monetization: owned passes, plus Economy.TEST_PASSES / testGrant in Studio)
@@ -77,10 +78,23 @@ return function(home,index)
 		return rollArea:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
 	end
 
+	-- 12-03: the upgrade boards are bought by clicking the price capsule (ClickDetector, 40 studs): accept up to 44 from the board
+	local rollBoard=rollArea:FindFirstChild("RollBoard")
+	local rollBoardPart=rollBoard and rollBoard:FindFirstChild("Board")
+	local function clickers(data)
+		if not rollBoard then return end
+		local w=data.workshop
+		local extra=passes().extraPad==true
+		for name,open in {LuckButton=E.LUCK[w.luckLv+1]~=nil,RollsButton=E.ROLLS[w.rollsLv+1]~=nil or not extra} do
+			local cd=rollBoard:FindFirstChild(name) and rollBoard[name]:FindFirstChildOfClass("ClickDetector")
+			if cd then cd.MaxActivationDistance=if open then 40 else 0 end
+		end
+	end
 	local function snapshot(s,op,slot,reason)
 		-- ctx also carries the luck potion end time (os.time) for the HUD timer (U18)
 		local ctx=Workshop.context(s.data,rollExtra(s.data))
 		ctx.potionUntil=s.data.luckPotionUntil
+		clickers(s.data)
 		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak,s.data.maxDest,
 			ctx,Robots.view(s.data,passes()),Index.view(s.data),passes())
 	end
@@ -118,11 +132,13 @@ return function(home,index)
 			station=if padModel and padModel:FindFirstChild("Cap") then padModel.Cap else rollButton
 			if near(player,rollButton) then station=rollButton end
 		elseif op=="upgrade" then station=boardButton
+			if near(player,boardButton,44) then station=nil end
 		elseif op=="stage" or op=="assemble" then station=bay
 		elseif op=="sell" or op=="sellDuplicates" then station=sellStation
 		elseif op=="hatch" then station=eggStation
 		elseif Robots.OPS[op] or Index.OPS[op] or op=="dismissHint" then station=nil
 		else return end
+		if (op=="upgradeLuck" or op=="upgradeRolls") and rollBoardPart and near(player,rollBoardPart,44) then station=nil end
 		if station and not near(player,station) then snapshot(s,"error",nil,"GET CLOSER") return end
 		if (op=="roll" or op=="buy") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"REVEALING") return end
 		-- One result per revision, including across UpdateAsync retries and ambiguous write acknowledgements.
@@ -199,6 +215,8 @@ return function(home,index)
 		public.pad,public.staged,public.offers,public.sold=data.workshop.pad,data.workshop.staged,data.workshop.offers,data.workshop.sold
 		publish()
 		player:SetAttribute("FlightHome",index)
+		-- 12-03: farthest planet reached (E.PLANETS index, 0 = never flown) for the art's far-planet hiding; also set on landing
+		player:SetAttribute("MaxDest",data.maxDest or 0)
 		Monetization.join(player)
 	end
 	local function launch(s,stamp)
@@ -306,6 +324,7 @@ return function(home,index)
 			if player.Parent then
 				player.leaderstats.Coins.Value=data.coins
 				player.leaderstats.Flights.Value=data.flights
+				player:SetAttribute("MaxDest",data.maxDest or 0)
 				public.coins=data.coins
 				if kunRobots>0 then showRobots(player,data) end
 				snapshot(s,"landed")
@@ -385,6 +404,10 @@ return function(home,index)
 						for k0=1,i-1 do if not s.rows[k0] then gate(s,k0,"MISS",1) flushed=true end end
 						if flushed then grade,k=Rules.gate(t-lap.gate,plan.window,s.fever) end
 						if grade~="MISS" then gate(s,i,grade,k) end
+					elseif Rules.tooEarly(t-lap.gate) then
+						-- 12-02 anti-mash: pressed just before the window, this gate (and any earlier one left open) is a MISS
+						for k0=1,i-1 do if not s.rows[k0] then gate(s,k0,"MISS",1) end end
+						gate(s,i,"MISS",1)
 					end
 				elseif kind=="shard" and lap.kind=="lap" and (j==1 or j==2) and math.abs(t-lap.shards[j])<=.9 and not s.shards[i*2+j] then
 					s.shards[i*2+j]=true

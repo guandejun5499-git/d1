@@ -12,13 +12,13 @@ local T = require(shared.logic:WaitForChild("Text"))
 local Index = require(shared.logic.Index)
 local Robots = require(shared.logic.Robots)
 local style = require(shared.UIStyle)
+local ModelView = require(script.Parent:WaitForChild("ModelView"))
 local R = style.R
 
 local H = Color3.fromHex
 local PLANET_COLOR = { moon = H("AAB2C4"), mars = H("D6603E"), jupiter = H("D6A068"), saturn = H("E2C478"), uranus = H("6ED6DE"), neptune = H("486EEC") }
 local MODEL_RARITY = { full = T.CARD_RARITY[2], rich = T.CARD_RARITY[4], craft = T.CARD_RARITY[3] }
 local TAB_TILE = { rocket = { "orange", "rocket" }, robot = { "blue", "bot" }, planet = { "purple", "planet" } }
-local EGG_TINT = { moon = Color3.new(1, 1, 1), jupiter = H("FFC890"), neptune = H("8FB4FF") }
 local ROBOT_TABS = { { key = "regular", name = "REGULAR" }, { key = "event", name = "EVENT" }, { key = "limited", name = "LIMITED" } }
 
 local View = {}
@@ -162,7 +162,7 @@ function View:card(tab, id)
 		local c = { title = T.model(id), sub = T.MODEL_HINT[kind], rarity = MODEL_RARITY[kind], icon = "rocket", state = "own" }
 		if not lit then
 			c.title = "???"
-			if E.PLANET_INDEX[planet] > maxDest then c.state, c.sub = "lock", "REACH " .. T.planet(planet) else c.state = "dim" end
+			if E.PLANET_INDEX[planet] > maxDest then c.state, c.sub = "lock", "REACH " .. T.where(planet, maxDest) else c.state = "dim" end
 		end
 		return c
 	elseif tab == "planet" then
@@ -172,13 +172,13 @@ function View:card(tab, id)
 	end
 	local info = Robots.info(id)
 	local rarity = T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity]
-	local c = { title = T.robot(id), sub = ("+%d%% COINS%s"):format(math.round(info.coin * 100), info.luck > 0 and (" +%gx LUCK"):format(info.luck) or ""), rarity = rarity, icon = "bot", state = "own",
+	local c = { title = T.robot(id), sub = ("+%d%% COINS%s"):format(math.round(info.coin * 100), info.luck > 0 and (" +%gx LUCK"):format(info.luck) or ""), rarity = rarity, icon = "bot", model = { "robot", id }, state = "own",
 		pill = if info.kind == "limited" then "LIMITED" elseif info.kind == "event" then "EVENT" else T.RARITY[info.rarity] }
 	if lit then return c end
 	c.title = "???"
 	if info.kind == "regular" then
 		local egg = Robots.EGG[info.egg]
-		if maxDest < egg.unlock then c.state, c.sub = "lock", "REACH " .. T.planet(E.PLANETS[egg.unlock].key) return c end
+		if maxDest < egg.unlock then c.state, c.sub = "lock", "REACH " .. T.where(E.PLANETS[egg.unlock].key, maxDest) return c end
 		c.state, c.sub, c.robux = "dim", T.EGG[info.egg], E.ROBOT_ROBUX[info.rarity]
 	elseif info.kind == "event" then
 		c.state, c.sub = "dim", "KUN EVENT · 10 KUN SCALES"
@@ -238,6 +238,12 @@ function View:render()
 	if robots and self.robotTab == "event" then ids = table.clone(Index.EVENT)
 	elseif robots and self.robotTab == "limited" then ids = table.clone(Index.LIMITED)
 	else ids = Index.entries(tab) end
+	-- 12-03: undiscovered planets are not listed on the planet tab
+	if tab == "planet" then
+		local seen = {}
+		for _, id in ids do if T.seen(id, self.maxDest) then table.insert(seen, id) end end
+		ids = seen
+	end
 	local order = 0
 	for i, id in ids do
 		local egg = eggRows and not portrait and (i - 1) % 4 == 0 and string.match(id, "^(%a+)_")
@@ -245,14 +251,13 @@ function View:render()
 			order += 1
 			local open = (self.maxDest or 0) >= Robots.EGG[egg].unlock
 			local cell = new("Frame", { LayoutOrder = order, BackgroundTransparency = 1, ZIndex = 7 }, self.grid)
-			local e = R.icon(cell, if open then "egg" else "lock")
+			local e = open and ModelView.new(cell, "egg", egg) or R.icon(cell, if open then "egg_" .. egg else "lock")
 			e.AnchorPoint = Vector2.new(0.5, 0.5)
 			e.Position = UDim2.fromScale(0.5, 0.42)
 			e.Size = UDim2.fromScale(0.62, 0.62)
 			e.ZIndex = 8
-			new("UIAspectRatioConstraint", {}, e)
-			if open then e.ImageColor3 = EGG_TINT[egg] or Color3.new(1, 1, 1) end
-			local l = label(cell, T.EGG[egg], 15, if open then nil else style.muted, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.78, 0),
+			if not e:FindFirstChildOfClass("UIAspectRatioConstraint") then new("UIAspectRatioConstraint", {}, e) end
+			local l = label(cell, if T.seen(egg, self.maxDest) then T.EGG[egg] else "???", 15, if open then nil else style.muted, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.78, 0),
 				Size = UDim2.new(1, 0, 0, 20), ZIndex = 8 })
 			new("UITextSizeConstraint", { MaxTextSize = 16 }, l)
 		end
@@ -268,12 +273,21 @@ function View:render()
 			label(pill, c.pill, 13, nil, { Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X, TextScaled = false, ZIndex = 13 })
 		end
 		if c.color and c.state == "own" then card.RarityGrad.Color = ColorSequence.new(c.color, c.color:Lerp(R.PANEL, 0.6)) end
-		local img = R.icon(card, if c.state == "lock" then "lock" else c.icon)
-		img.AnchorPoint = Vector2.new(0.5, 0)
-		img.Position = UDim2.new(0.5, 0, 0.08, 0)
-		img.Size = UDim2.fromScale(0.46, 0.46)
-		img.ZIndex = 9
-		if c.state == "dim" then img.ImageColor3 = Color3.fromRGB(40, 44, 70) end
+		-- 12-02: robots are the art's spinning model (black silhouette while not owned), the rest stay icons
+		local img = c.model and c.state ~= "lock" and ModelView.new(card, c.model[1], c.model[2], { dark = c.state == "dim" })
+		if img then
+			img.AnchorPoint = Vector2.new(0.5, 0)
+			img.Position = UDim2.new(0.5, 0, 0.04, 0)
+			img.Size = UDim2.fromScale(0.56, 0.56)
+			img.ZIndex = 9
+		else
+			img = R.icon(card, if c.state == "lock" then "lock" else c.icon)
+			img.AnchorPoint = Vector2.new(0.5, 0)
+			img.Position = UDim2.new(0.5, 0, 0.08, 0)
+			img.Size = UDim2.fromScale(0.46, 0.46)
+			img.ZIndex = 9
+			if c.state == "dim" then img.ImageColor3 = Color3.fromRGB(40, 44, 70) end
+		end
 		local bottom = if c.robux then 36 else 4
 		label(card, c.title, 18, if c.state == "own" then nil else style.muted, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -bottom - 18),
 			Size = UDim2.new(1, -10, 0.2, 0), ZIndex = 10 })

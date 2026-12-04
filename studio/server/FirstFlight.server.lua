@@ -4,6 +4,7 @@ local SH=game.ReplicatedStorage.OrbitShared
 local Build=require(SH.BuildLib)
 local Rules=require(SH.logic.Rules)
 local E=require(SH.logic.Economy)
+local Workshop=require(SH.logic.Workshop)
 local Arms=require(SH.CatchArms)
 local net=require(SH.logic.Network).event(true)
 local createSession=require(script.Parent.HomeSession)
@@ -54,7 +55,7 @@ local function resetBot(slot)
 		area.CatchArms:Destroy()
 		Arms.build(Build.homeFrame(k)*CFrame.new(0,0,-26),level,area)
 	end
-	Arms.updateBoard(area.FrameBoard,level)
+	Arms.updateBoard(area.FrameBoard,level,Workshop.catcherInfo(level))
 	slot.bot={name=botNames[k+1].." · NPC",coins=slot.botCoins or 0,level=level,
 		pad={nose=1,tank=2,engine=k%2+1,fins=1},offers={},staged={},sold={}}
 	slot.nextFlight=now()+math.random(25,50)

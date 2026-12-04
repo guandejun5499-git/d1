@@ -1,10 +1,10 @@
 -- M2 rules: cheapest combination per planet (经济数值表第 3 节) plus a few edge cases.
--- {eq, twr, Δv, destIndex, laps, coins, duration}; the full 625-combination check is T10 (m2_economy.py --dump-json).
+-- {eq, twr, Δv, destIndex, laps, coins, duration (12-03: galaxy v2 hops = distance / 400, Neptune lap 9 s)}; the full 625-combination check is T10 (m2_economy.py --dump-json).
 return function(R)
 	local rows={
-		{1111,2.12,285,1,1,100,16.4},{2221,2.16,643,2,2,650,23.4},
-		{2231,2,937,3,2,1300,24.3},{2341,2.32,1430,4,2,2600,23.7},
-		{2444,1.71,1795,5,2,5200,25.1},{2451,2.46,2210,6,2,10400,24.5},
+		{1111,2.12,285,1,1,100,16.4},{2221,2.16,643,2,2,650,24.0},
+		{2231,2,937,3,2,1300,26.7},{2341,2.32,1430,4,2,2600,29.0},
+		{2444,1.71,1795,5,2,5200,33.7},{2451,2.46,2210,6,2,10400,35.4},
 		{1211,1.37,489,1,2,250,22.4},{1131,2.94,504,1,2,250,15.8},
 		{1311,.92,nil,0,0},{3111,1.89,191,0,0},
 	}
@@ -21,11 +21,12 @@ return function(R)
 		if p.route=="orbit" then
 			check(p.coins,row[6])
 			check(math.round(p.duration*10)/10,row[7])
-			-- gate sequence: one flyby per planet passed, then the laps; gates strictly increasing
-			check(#p.laps,p.flybys+p.lapCount)
+			-- gate sequence: one flyby per planet passed, the entry gate (outer planets, 12-02), then the laps; gates strictly increasing
+			local entry=if p.destIndex>1 then 1 else 0
+			check(#p.laps,p.flybys+entry+p.lapCount)
 			local prev=0
 			for i,g in p.laps do
-				check(g.kind,if i<=p.flybys then "flyby" else "lap")
+				check(g.kind,if i<=p.flybys then "flyby" elseif i<=p.flybys+entry then "entry" else "lap")
 				assert(g.gate>prev and g.gate<p.landStart)
 				prev=g.gate
 			end

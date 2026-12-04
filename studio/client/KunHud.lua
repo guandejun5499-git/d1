@@ -1,8 +1,9 @@
 --[[
 	KunHud · 星鲲巡游客户端（StarterPlayerScripts.KunHud，T11，逻辑会话的占位版；12-01 由 KunShow 改名，KunShow 这个名字留给美术的演出模块）
 	FirstFlight 把 kunWarn / kunStart / kunTaken / kunEnd / kunReward 转给 :event，把飞行中的点击转给 :click。
-	占位表现（美术 F：巨鲲模型 / 游动动画、光球、预告 UI 之后替换）：
-	  U17 横幅（英文 + 金色倒计时胶囊，UIStyle.R）；一串发光球体沿贝塞尔路线从月球上空游到木星上空；光球 = 霓虹球，只在玩家正在绕的那颗星的轨道上显示。
+	占位表现（美术 F7 巡游演出 KunShow 到了再替换）：
+	  U17 横幅（英文 + 金色倒计时胶囊，UIStyle.R）；巨鲲 = 美术 M7 KunKit 模型（12-02），沿贝塞尔路线从月球上空游到木星上空，
+	  KK.pose 按「路线上头部往回 d 格」摆身体（KunKit 不在时退回一串发光球）；光球 = 霓虹球，只在玩家正在绕的那颗星的轨道上显示。
 	ctx.flight() 返回 {body = 当前门所在星 key, kind = "lap" / "flyby"} 或 nil（不在飞行）。
 ]]
 local Run = game:GetService("RunService")
@@ -16,6 +17,10 @@ local Style = require(SH.UIStyle)
 local Sound = require(SH.SoundBank)
 local Route = require(script.Parent:WaitForChild("RouteShow"))
 local K = E.KUN
+-- 12-03: the M7 whale is KunPeng (accepted; the old KunKit was deleted). Neon balls while it is missing
+local KunKit = SH:FindFirstChild("KunPeng") and require(SH.KunPeng)
+-- 12-03: the star orbs are the art's M8 PickupKit "orb" (gold coin + glow); neon balls while it is missing
+local PickupKit = SH:FindFirstChild("PickupKit") and require(SH.PickupKit)
 
 local Show = {}
 Show.__index = Show
@@ -42,6 +47,27 @@ end
 local function path(t)
 	local moon, jupiter = O.bodies.moon, O.bodies.jupiter
 	return bez(moon.c + Vector3.new(-420, 160, 260), moon.c + Vector3.new(0, 110, 0), jupiter.c + Vector3.new(0, 190, 0), jupiter.c + Vector3.new(460, 220, -320), t)
+end
+-- Path length (studs), so a body distance d maps to a path parameter; before the start / after the end the body
+-- runs on along the end tangents (the whale swims in from off-screen and out again)
+local pathLength
+local function along(u)
+	if not pathLength then
+		pathLength = 0
+		for i = 1, 60 do pathLength += (path(i / 60) - path((i - 1) / 60)).Magnitude end
+	end
+	if u < 0 then return path(0) + (path(0.01) - path(0)).Unit * (u * pathLength) end
+	if u > 1 then return path(1) + (path(1) - path(0.99)).Unit * ((u - 1) * pathLength) end
+	return path(u)
+end
+-- KunKit sample: the CFrame d studs behind the head (−Z towards the head), with a slow swimming wave
+local function kunSample(head, s)
+	return function(d)
+		local u = head - d / pathLength
+		local wave = Vector3.new(0, math.sin(s * 0.8 - d / 90) * 6 * (0.2 + d / 300), 0)
+		local here, ahead = along(u) + wave, along(u + 3 / pathLength)
+		return CFrame.lookAt(here, ahead + wave)
+	end
 end
 
 function Show.new(gui, ctx)
@@ -111,6 +137,16 @@ function Show:event(kind, a, b, c)
 		local ev = self.events[a] or { id = a, personal = false, parts = {}, taken = {}, pending = {} }
 		self.events[a] = ev
 		ev.startAt, ev.orbs = c, Kun.orbs(b)
+		if not ev.whale and KunKit then
+			-- M7 KunKit model (art, 12-02): posed every frame by KK.pose
+			local ok, model = pcall(KunKit.build, { lod = "near" })
+			if ok and model then
+				model.Parent = self.folder
+				ev.kun = model
+				ev.whale = { model }
+				Sound.chord("unlock")
+			end
+		end
 		if not ev.whale then
 			ev.whale = {}
 			for i = 1, 14 do
@@ -128,7 +164,11 @@ function Show:event(kind, a, b, c)
 		local part = ev.parts[b]
 		if part then
 			ev.parts[b] = nil
-			Tween:Create(part, TweenInfo.new(0.25), { Size = Vector3.one * 0.1, Transparency = 1 }):Play()
+			if part:IsA("Model") then
+				PickupKit.setTaken(part)
+			else
+				Tween:Create(part, TweenInfo.new(0.25), { Size = Vector3.one * 0.1, Transparency = 1 }):Play()
+			end
 			game:GetService("Debris"):AddItem(part, 0.3)
 		end
 	elseif kind == "kunEnd" then
@@ -148,7 +188,7 @@ end
 function Show:clear(ev)
 	for _, p in ev.parts do p:Destroy() end
 	for _, p in ev.whale or {} do p:Destroy() end
-	ev.parts, ev.whale = {}, nil
+	ev.parts, ev.whale, ev.kun = {}, nil, nil
 end
 
 function Show:step()
@@ -165,7 +205,10 @@ function Show:step()
 			text = if flight then "KUN IS HERE! TAP THE GOLDEN ORBS!" else "KUN IS HERE! LAUNCH TO GRAB ORBS"
 			clock = ("00:%02d"):format(math.max(0, math.ceil(K.duration - s)))
 			-- Whale stand-in: the segments trail along the path
-			if ev.whale then
+			if ev.kun then
+				along(0)
+				KunKit.pose(ev.kun, kunSample(s / K.duration, s), s)
+			elseif ev.whale then
 				for i, seg in ev.whale do
 					local t = math.clamp((s - i * 0.18) / K.duration, 0, 1)
 					seg.Position = path(t) + Vector3.new(0, math.sin(s * 3 - i * 0.6) * 6, 0)
@@ -179,15 +222,29 @@ function Show:step()
 				if out and here then
 					if not part then
 						local pos, g = self:orbPosition(orb, flight.kind)
-						part = ball(O.shardSize(g) * 1.6, ORB_COLOR, self.folder)
-						part.Name = "KunOrb"
-						part.Position = pos
-						local light = Instance.new("PointLight", part)
-						light.Color, light.Range, light.Brightness = ORB_COLOR, 14, 2
+						local size = O.shardSize(g) * 1.6
+						if PickupKit then
+							part = PickupKit.build("orb", { scale = size / 6 })
+							part.Name = "KunOrb"
+							part:PivotTo(CFrame.new(pos))
+							part.Parent = self.folder
+						else
+							part = ball(size, ORB_COLOR, self.folder)
+							part.Name = "KunOrb"
+							part.Position = pos
+							local light = Instance.new("PointLight", part)
+							light.Color, light.Range, light.Brightness = ORB_COLOR, 14, 2
+						end
 						ev.parts[orb.id] = part
+						ev.at = ev.at or {}
+						ev.at[orb.id] = pos
 					end
 					local left = orb.t + K.orbLife - s
-					part.Transparency = if left < 1 then 1 - left else 0
+					if part:IsA("Model") then
+						PickupKit.animate(part, CFrame.new(ev.at[orb.id]), s)
+					else
+						part.Transparency = if left < 1 then 1 - left else 0
+					end
 				elseif part and not ev.taken[orb.id] then
 					part:Destroy()
 					ev.parts[orb.id] = nil
@@ -213,7 +270,7 @@ function Show:click(pos, touch, fire)
 		for id, part in ev.parts do
 			-- one request per orb; a refused one (not flying any more, taken meanwhile) can be tried again after a second
 			if not ev.pending[id] or os.clock() - ev.pending[id] > 1 then
-				local point, visible = camera:WorldToViewportPoint(part.Position)
+				local point, visible = camera:WorldToViewportPoint(if part:IsA("Model") then part:GetPivot().Position else part.Position)
 				if visible and (pos - Vector2.new(point.X, point.Y)).Magnitude <= radius then
 					ev.pending[id] = os.clock()
 					fire(ev.id, id)

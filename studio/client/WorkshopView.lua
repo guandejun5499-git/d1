@@ -17,20 +17,29 @@ local Robots=require(shared.logic.Robots)
 local AB=require(shared.AssemblyBay)
 local RR=require(shared.RollReveal)
 local JR=require(shared.JupiterReveal)
+local Gate=require(shared.OrbitGate)
 local RK=require(shared.RocketKit)
 local Catch=require(shared.CatchShow)
 -- U3 odds board (art module, five tiers); the sign keeps its old text until it exists
 local OddsBoard=shared:FindFirstChild("OddsBoard") and require(shared.OddsBoard)
 -- S2 Roll upgrade board beside the Roll button (art module; the board shows its defaults until it exists)
 local RollBoard=shared:FindFirstChild("RollBoard") and require(shared.RollBoard)
+local PlanetFX=shared:FindFirstChild("PlanetFX") and require(shared.PlanetFX)
+-- Art F1: unlock show for Mars / Saturn / Uranus / Neptune (Jupiter keeps JupiterReveal)
+local PR=shared:FindFirstChild("PlanetReveal") and require(shared.PlanetReveal)
+-- F12 catcher upgrade effect (art, 12-02): play(area, level) waits for CatchArms.Level, ~2 s, cleans itself up
+local CatchUpgrade=shared:FindFirstChild("CatchUpgrade") and require(shared.CatchUpgrade)
+-- F5 egg-opening show (art, 12-02): play({stand, egg, robots, onReveal}) blocks ~4.4 s (1) / 5.3 s (3) and takes the camera
+local EggShow=shared:FindFirstChild("EggShow") and require(shared.EggShow)
 
 local View={}
 View.__index=View
 local style=require(shared.UIStyle)
 local R=style.R
 local sound=require(shared.SoundBank)
--- Part icons: every slot uses the rocket until the art's four part icons arrive (gear / star read as settings / favourite)
-local SLOT_ICON={nose="rocket",tank="rocket",engine="rocket",fins="rocket"}
+-- Part icons: R.ICONS.nose / tank / engine / fins once the art uploads them, the rocket until then
+local SLOT_ICON={}
+for _,slot in {"nose","tank","engine","fins"} do SLOT_ICON[slot]=if R.ICONS and R.ICONS[slot] then slot else "rocket" end
 -- Full panels start under the coin counter and the boost icons (U13 / U18) so they never overlap
 local PANEL_TOP=152
 
@@ -71,9 +80,21 @@ function View.new(ctx)
 	self.rollPart=self.rollArea:WaitForChild("RollButton"):WaitForChild("Button")
 	self.upPart=self.area:WaitForChild("FrameBoard"):WaitForChild("UpgradeButton")
 	self.rollPrompt=self.prompt(self.rollPart,"FREE ROLL")
-	self.upPrompt=self.prompt(self.upPart,"UPGRADE CATCHER")
 	self.rollPrompt.MaxActivationDistance=13
-	self.upPrompt.MaxActivationDistance=8
+	-- 12-03: both upgrade boards are bought by clicking the price capsule (art hit parts with a ClickDetector; maxed = distance 0).
+	-- Roll board: LuckButton / RollsButton (past level 3 the pads capsule is the Robux pad pass); Catcher board: UpgradeButton.
+	-- Can't afford → the matching page opens (red NEED x + GET COINS), same as the old prompts' page.
+	local rollBoard=self.rollArea:WaitForChild("RollBoard",10)
+	self.boardPart=rollBoard and rollBoard:WaitForChild("Board",10)
+	local function click(part,fn)
+		local cd=part and part:WaitForChild("ClickDetector",10)
+		if cd then cd.MouseClick:Connect(function(who) if who==Players.LocalPlayer then fn() end end) end
+	end
+	click(self.upPart,function() self:boardBuy("upgrade") end)
+	if rollBoard then
+		click(rollBoard:WaitForChild("LuckButton",10),function() self:boardBuy("upgradeLuck") end)
+		click(rollBoard:WaitForChild("RollsButton",10),function() self:boardBuy("upgradeRolls") end)
+	end
 	-- One buy prompt per part pad: row 1 is PartPad_<i>, back rows (art S1) are PartPad_<i>_<k> when they exist
 	self.padPrompts={}
 	for i,slot in Parts.SLOTS do
@@ -110,7 +131,6 @@ function View.new(ctx)
 	self.giftPrompt=shop("gift","SHOP","shop")
 	self.oddsSign=self.rollArea:FindFirstChild("OddsSign")
 	self.rollPrompt.Triggered:Connect(function() self:command("roll") end)
-	self.upPrompt.Triggered:Connect(function() self:open("upgrade") end)
 	-- Next planet (top left, under the Roblox buttons)
 	self.progress=label(self.gui,"",20,R.GOLD,{Name="NextPlanet",Position=UDim2.new(0,14,0,58),Size=UDim2.fromOffset(330,28),TextWrapped=false})
 	-- U14 entry bar (left middle)
@@ -225,7 +245,6 @@ function View:controls()
 	consider(self.assemblePrompt,idle and (self.flights.Value>0 or w.guide=="assembly"))
 	consider(self.padPrompt,idle and w.pad)
 	consider(self.rollPrompt,free)
-	consider(self.upPrompt,free)
 	consider(self.sellPrompt,free)
 	consider(self.eggPrompt,free)
 	consider(self.giftPrompt,free)
@@ -235,7 +254,7 @@ function View:controls()
 		consider(p,offer)
 		if offer then p.ActionText=("%s · %s"):format(T.part(at.slot,tier),T.n(E.PRICE[at.slot][tier])) end
 	end
-	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt,self.sellPrompt,self.eggPrompt,self.giftPrompt} do p.Enabled=p==nearest end
+	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.sellPrompt,self.eggPrompt,self.giftPrompt} do p.Enabled=p==nearest end
 	for p in self.padPrompts do p.Enabled=p==nearest end
 	local target,text
 	if idle then
@@ -250,11 +269,36 @@ function View:controls()
 	self.hintClose.Visible=hint~=nil and hint~=false
 	if hint then
 		text=T.HINT[hint.key]
-		target=if hint.target=="upgrade" then self.upPart else self.rollPart
+		target=if hint.target=="upgrade" then self.upPart else self.boardPart or self.rollPart
 	end
 	if text then self.arrowText.Text=text end
 	self.arrow.Adornee=target
 	self.arrow.Enabled=target~=nil
+end
+-- 12-03: click on an upgrade board's price capsule (upgrade / upgradeLuck / upgradeRolls)
+function View:boardBuy(op)
+	local w=self.data
+	if not w or self.busy or self.mode or self.animating or not self.idle() or self.flights.Value<=0 then return end
+	local cost
+	if op=="upgrade" then
+		if not E.BRACKET[w.level+1] then return end
+		cost=E.BRACKET[w.level].cost
+	elseif op=="upgradeLuck" then
+		if not E.LUCK[w.luckLv+1] then return end
+		cost=E.LUCK[w.luckLv].cost
+	else
+		if not E.ROLLS[w.rollsLv+1] then
+			if not (self.passes and self.passes.extraPad) then self.robux("pass","extraPad") end
+			return
+		end
+		cost=E.ROLLS[w.rollsLv].cost
+	end
+	if cost and self.coins.Value<cost then
+		self.tell(("NEED %s MORE COINS"):format(T.n(cost-self.coins.Value)))
+		self:open(if op=="upgrade" then "upgrade" else "roll")
+		return
+	end
+	self:command(op)
 end
 function View:command(op,slot,tier)
 	if self.busy or self.animating or not self.data or not self.idle() then return end
@@ -450,10 +494,9 @@ function View:offers()
 			if pad then
 				local tier=w.offers[slot] and w.offers[slot][k]
 				local mode=if tier and w.sold[slot][k] then "sold" elseif tier then "offer" else "idle"
-				-- need = coins still missing (PartPad shows the card red with NEED + GET COINS, art U2)
+				-- 12-01: the card only shows the price (no NEED x / GET COINS)
 				local price=tier and E.PRICE[slot][tier]
-				local need=price and tier>1 and price>self.coins.Value and price-self.coins.Value or nil
-				Parts.setState(pad,{mode=mode,tier=tier,price=price,name=tier and T.part(slot,tier),need=need},{homeColor=self.color})
+				Parts.setState(pad,{mode=mode,tier=tier,price=price,name=tier and T.part(slot,tier)},{homeColor=self.color})
 			end
 		end
 	end
@@ -467,13 +510,10 @@ function View:offers()
 		local extra=self.passes and self.passes.extraPad
 		local pads=rolls.pads+(if extra then 1 else 0)
 		local robux=nextRolls==nil and not extra
-		-- need = coins still missing (red price + NEED · GET COINS on the board, like the world price cards)
-		local coins=self.coins.Value
-		local function need(cost) return cost and cost>coins and cost-coins or nil end
-		RollBoard.set(board,{luck=luck.mult,luckNext=nextLuck and nextLuck.mult,luckPrice=luck.cost,luckNeed=need(luck.cost),luckLevel=w.luckLv,
+		-- 12-01: prices only (no NEED x / GET COINS); 12-03: the upgrades are bought by clicking the price capsules
+		RollBoard.set(board,{luck=luck.mult,luckNext=nextLuck and nextLuck.mult,luckPrice=luck.cost,luckLevel=w.luckLv,
 			rolls=pads,rollsNext=if nextRolls then nextRolls.pads+(if extra then 1 else 0) elseif robux then pads+1 else nil,
-			rollsPrice=if nextRolls then rolls.cost elseif robux then E.PASS_ROBUX.extraPad else nil,rollsRobux=robux,
-			rollsNeed=if nextRolls then need(rolls.cost) else nil})
+			rollsPrice=if nextRolls then rolls.cost elseif robux then E.PASS_ROBUX.extraPad else nil,rollsRobux=robux})
 	end
 end
 function View:padsUnlocked(pads)
@@ -496,7 +536,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	local p=Workshop.preview(w.staged) or Rules.performance(w.pad or Rules.basic)
 	-- Next planet beyond the farthest one reached, and how far the staged rocket gets towards it
 	local target=E.PLANETS[math.max(self.maxDest,p.destIndex or 0)+1]
-	self.progress.Text=if target then ("NEXT: %s  Δv %s / %s"):format(T.planet(target.key),T.n(p.dv or 0),T.n(target.dv)) else "ALL 6 PLANETS ✓"
+	self.progress.Text=if target then ("NEXT: %s  Δv %s / %s"):format(T.where(target.key,self.maxDest),T.n(p.dv or 0),T.n(target.dv)) else "ALL 6 PLANETS ✓"
 	self.streakText.Text=("PERFECT STREAK %d · BEST %d"):format(streak,best)
 	if op=="error" then self.tell(reason) self:render() self:controls() return end
 	if op=="init" then
@@ -520,22 +560,37 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		sound.play("roll",self.rollPart)
 		-- RollReveal (art) reveals the front row; back rows switch straight to their offers in self:offers()
 		local front={}
-		-- RollReveal.PILLAR_H only has tiers 1–3 until art F4: epic / legendary reveal as elite, then the pad shows the real tier
-		for _,s in Parts.SLOTS do front[s]=w.offers[s] and math.min(w.offers[s][1],3) end
+		-- Art F4: RollReveal takes tiers 1–5. Tiers 1–3 squeeze the show into 1.2 s; an epic / legendary pull
+		-- plays in real time (show.duration) so the build-up and hold stay visible
+		local top=0
+		for _,s in Parts.SLOTS do
+			front[s]=w.offers[s] and w.offers[s][1]
+			if front[s] then top=math.max(top,front[s]) end
+		end
 		local show=RR.prepare(self.rollArea,front,{homeColor=self.color})
+		local len=if top>=4 then show.duration else 1.2
 		local start=os.clock()
 		repeat
-			show:runTo(math.min(1,(os.clock()-start)/1.2)*show.duration)
+			show:runTo(math.min(1,(os.clock()-start)/len)*show.duration)
 			Run.RenderStepped:Wait()
-		until os.clock()-start>=1.2
+		until os.clock()-start>=len
 		show:runTo(show.duration)
 		show:cleanup()
 		sound.chord("reveal")
 		self:offers()
 		self:staging()
 		self.animating=false
-		self:open("roll")
-		self.tell(w.rolls==1 and "FREE GIFT · Large Fuel Tank is in your bag, put it in at the WORKSHOP" or "PARTS REVEALED")
+		-- 12-01: no result panel, the parts wait on their pads; the first legendary of each slot gets a callout
+		local legend
+		for _,s in Parts.SLOTS do
+			if w.legend and w.legend[s] and not (prev and prev.legend and prev.legend[s]) then legend=s end
+		end
+		if legend then
+			sound.chord("unlock")
+			self.tell("LEGENDARY PART APPEARED! · "..T.part(legend,5))
+		else
+			self.tell(w.rolls==1 and "FREE GIFT · Large Fuel Tank is in your bag, put it in at the WORKSHOP" or "PARTS REVEALED · walk up to a part and press E to buy")
+		end
 	elseif op=="buy" then
 		sound.play("buy")
 		self.animating=true
@@ -551,8 +606,10 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		self:close()
 		self:staging()
 		JR.setUnlocked(w.jupiter and 1 or 0)
+		self:newReach(w,prev)
 	elseif op=="testLevel" then
 		self.tell(("TEST CATCHER L%d · %s"):format(w.level,T.CATCHER[w.level]))
+		if CatchUpgrade then CatchUpgrade.play(self.area,w.level) end
 	elseif op=="testLuck" or op=="upgradeLuck" then
 		if op=="upgradeLuck" then sound.chord("unlock") end
 		self:offers()
@@ -561,15 +618,32 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		sound.play("buy")
 		self.tell(op=="sell" and "SOLD" or "DUPES SOLD")
 	elseif op=="hatch" then
-		-- U6 result overlay (art F5 egg-opening show plugs in before it); new kinds get a red dot on ROBOTS
-		sound.chord("unlock")
+		-- F5 egg-opening show at the egg stand (art EggShow), then the U6 result overlay; new kinds get a red dot on ROBOTS
 		local old={}
 		for _,r in prevBots and prevBots.robots or {} do old[r.uid]=true end
 		local got={}
 		for _,r in self.bots.robots do if not old[r.uid] then table.insert(got,r) end end
 		self.newRobots=self.newRobots or {}
 		for _,r in got do if not litBefore[r.id] then self.newRobots[r.id]=true end end
-		if #got>0 then Pages.hatch(self,got,litBefore) end
+		-- the stand = the ShopSlots model the egg prompt hangs on (ShopKind "eggs")
+		local stand=self.eggPart
+		while stand and stand.Parent~=self.home.ShopSlots do stand=stand.Parent end
+		if #got>0 and EggShow and stand and slot then
+			self:close()
+			self.animating=true
+			self:controls()
+			task.spawn(function()
+				local ids={}
+				for _,r in got do table.insert(ids,r.id) end
+				local ok,err=pcall(EggShow.play,{stand=stand,egg=slot,robots=ids})
+				if not ok then warn("EggShow",err) end
+				self.animating=false
+				Pages.hatch(self,got,litBefore)
+			end)
+		elseif #got>0 then
+			sound.chord("unlock")
+			Pages.hatch(self,got,litBefore)
+		end
 	elseif op=="claimIndex" then
 		sound.chord("unlock")
 		local bonus=index and index.bonus
@@ -592,6 +666,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		self.tell(self:hint())
 	elseif op=="assemble" then
 		self:close()
+		self:newReach(w,prev)
 	elseif op=="stage" then
 		self.tell(self:hint())
 		self:staging()
@@ -606,9 +681,13 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 			self.animating=false
 			self:open("unlock")
 		end
-	elseif op=="upgrade" then sound.chord("unlock") self.tell(("CATCHER UPGRADED TO L%d"):format(w.level))
+	elseif op=="upgrade" then
+		sound.chord("unlock")
+		if CatchUpgrade then CatchUpgrade.play(self.area,w.level) end
+		self.tell(("CATCHER UPGRADED TO L%d"):format(w.level))
 	end
 	self:dots()
+	self:planets()
 	if op~="init" and op~="error" then self:offers() end -- odds sign, price cards and the Roll board follow every snapshot
 	self:render()
 	self:controls()
@@ -621,11 +700,84 @@ function View:dots()
 	for _ in self.newRobots or {} do k+=1 end
 	R.reddot(self.tiles.ROBOTS,if k>0 then k else false)
 end
+-- Locked planets (art S4): Mars, Saturn, Uranus and Neptune drop their lock look once the farthest planet reached gets there
+-- (same parts JupiterReveal hides for Jupiter: shields, lock icon, lock label, lock glow; the orbit gate goes to normal).
+-- Jupiter itself stays with JupiterReveal (unlocked when a staged rocket can reach it). Client only, never re-locks.
+-- 12-01: a planet also opens as soon as an assembled rocket can reach it (workshop.reach).
+function View:planets()
+	local planets=workspace:FindFirstChild("OrbitWorld") and workspace.OrbitWorld:FindFirstChild("Planets")
+	if not planets then return end
+	self.openPlanets=self.openPlanets or {}
+	for i,pl in E.PLANETS do
+		local m=pl.key~="moon" and pl.key~="jupiter" and math.max(self.maxDest or 0,self.data and self.data.reach or 0)>=i and not self.openPlanets[pl.key]
+			and planets:FindFirstChild(pl.key:sub(1,1):upper()..pl.key:sub(2))
+		if m and PR then
+			-- Art F1: unlocked look without the show (save loaded, or a planet skipped on the way): body back to full
+			-- colour, orbit dashes white, shield / lock / label / glow off, gate normal, PlanetFX at full strength
+			self.openPlanets[pl.key]=true
+			PR.setUnlocked(pl.key,1)
+		elseif m then
+			self.openPlanets[pl.key]=true
+			for _,n in {"Shield","ShieldGlow","ShieldHex","LockIcon"} do
+				local part=m:FindFirstChild(n)
+				if part and part:IsA("BasePart") then part.LocalTransparencyModifier=1 end
+			end
+			for _,path in {{"LabelAnchor","LockLabel"},{"GlowAnchor","LockGlow"}} do
+				local anchor=m:FindFirstChild(path[1])
+				local gui=anchor and anchor:FindFirstChild(path[2])
+				if gui then gui.Enabled=false end
+			end
+			local gate=m:FindFirstChild("OrbitGate")
+			if gate then Gate.setState(gate,"normal") end
+			-- Art S4 / M5: the planet's feature effects come back to full strength
+			if PlanetFX then PlanetFX.setLocked(m,false) end
+		end
+	end
+end
+-- Assembled rocket (assemble, or the Studio test kit) reaches a new planet for the first time
+function View:newReach(w,prev)
+	-- 12-01: a rocket that can reach a new planet opens that planet (shield and lock drop in self:planets());
+	-- Jupiter keeps its own reveal (JupiterReveal when it is staged)
+	local reach=w.reach or 0
+	local planet=E.PLANETS[reach]
+	if planet and reach>=2 and planet.key~="jupiter" and reach>math.max(prev and prev.reach or 0,self.maxDest) then
+		sound.chord("unlock")
+		self.tell(("%s IN RANGE! · LAUNCH to fly there"):format(T.planet(planet.key)))
+		-- Art F1: the farthest new planet plays its unlock show once the assembly show is over (FirstFlight calls
+		-- self:revealPlanet() after AssemblyShow); any planet skipped on the way just opens in self:planets()
+		if PR and not (self.openPlanets and self.openPlanets[planet.key]) then
+			self.openPlanets=self.openPlanets or {}
+			self.openPlanets[planet.key]=true
+			self.pendingReveal=planet.key
+			-- the assemble event usually comes right with this snapshot; if no assembly show starts, play it now
+			task.delay(0.5,function() if not self.assembling then self:revealPlanet() end end)
+		end
+	end
+end
+-- Art F1: play the unlock show queued by an assemble snapshot (camera on the planet, ~6 s)
+function View:revealPlanet()
+	local key=self.pendingReveal
+	if not (key and PR) then return end
+	self.pendingReveal=nil
+	self.animating=true
+	self:controls()
+	self.tell(("%s IN RANGE!"):format(T.planet(key)))
+	sound.chord("unlock")
+	PR.play(key,{camera=true})
+	self.animating=false
+	self:controls()
+end
 -- U19: a new planet was reached (FirstFlight calls this after the receipt is claimed)
 function View:unlock(key)
 	local index=E.PLANET_INDEX[key]
 	if not index then return end
 	sound.chord("unlock")
 	Pages.unlock(self.gui,key,Pages.unlockText(index))
+end
+-- 12-03 (art planet reveal): the first landing that reaches Mars (MaxDest 2) makes Jupiter and every planet after it appear;
+-- FirstFlight calls this once, after the U19 banner (2.5 s) is gone. Only that landing has "mars" in firsts, so it never repeats.
+function View:galaxy()
+	sound.chord("unlock")
+	Pages.announce(self.gui,T.GALAXY[1],T.GALAXY[2])
 end
 return View

@@ -521,3 +521,37 @@ Studio 已同步、12 个脚本和本地逐字节一致，未保存、未提交�
 - 美术接口：`PartPad.setRows(rollArea, n, animate)`（进家园 / 邻居不播动画，padsUnlocked 播 F3）、`OddsBoard.set(sign, odds, luck)`、`PartPad.setState` 的 `st.need`（买不起时红卡 + NEED · GET COINS），都在函数存在时才调用。
 - `Robots.apply` 新增 `equipBest`；`Text` 新增 `CARD_KIND`、`PASS_NAME`（`UIStyle.R.card` 的稀有度键是中文，只做颜色键）。
 - Edit 预览：`ServerStorage._PreviewHarness`（StringValue，Archivable = false，Studio 重开会丢）用假数据把面板搭进 `StarterGui._LogicPreview`，克隆 OrbitShared 到 `_PreviewShared` 避开模块缓存；截完删预览、恢复美术的 `_UIPreviewEN`。截图在 `art/ui/review/`。
+
+## [逻辑] 星间转场 Economy.HOPS（12-02）
+
+- `plan.laps` 里相邻两道掠过门之间有一段空档：`laps[k+1].start - laps[k].finish = E.HOPS[k] / plan.speed`（k = 途经星序号，月球 = 1）。最后一道掠过门 → 第一道绕圈门之间仍是 `PLANETS[dest].transfer / speed`。
+- FlightShow 按门时刻排航线时，这段空档演成星间飞行（美术 F2）。经济影响见 SESSION_NOTES 12-02。
+
+### [逻辑] F12 支架升级特效接线（12-02）
+- `studio/client/WorkshopView.lua`：`local CatchUpgrade=shared:FindFirstChild("CatchUpgrade") and require(shared.CatchUpgrade)`；`upgrade` 和 `testLevel` 两个分支调 `CatchUpgrade.play(self.area, w.level)`（不阻塞，模块自己等 CatchArms.Level 对上再播）。NPC 家园不调。
+
+### [逻辑] 卡片 3D 模型 ModelView（12-02）
+- `studio/client/ModelView.lua` → `StarterPlayerScripts.ModelView`：`new(parent, kind, id, opts)` → ViewportFrame 或 nil；`opts.dark` 黑剪影、`opts.spin = false` 定格 3/4 侧面。脸朝 −Z 的模型从 −Z 侧看。
+- Pages：`card{model = {"robot", id}}`；`model(parent, kind, id, fallbackIcon, size, pos, anchor, opts)` 本地助手。IndexView：机器人卡和蛋列。部件卡、火箭 / 星球卡仍是图标。
+
+### [逻辑] F5 开蛋演出接线（12-02）
+- `WorkshopView:update` 的 `hatch`：`EggShow.play({stand, egg, robots})` 在 task.spawn 里跑，期间 `self.animating = true`（页面不能开），演完 `Pages.hatch`。`stand` 从 `self.eggPart` 往上找到 `home.ShopSlots` 的直接子模型。
+- F6 依赖 RobotFollow 的命名 `Robot_<玩家名>_<序号>` 和 RobotKit 设的 `RobotId` 属性，别改。
+
+### [逻辑] 星鲲 KunKit 接入占位巡游（12-02）
+- `studio/client/KunHud.lua`：`along(u)`（路线参数，越界沿切线延伸）、`kunSample(head, s)`；`ev.kun` 有值时用 `KK.pose`，否则旧的发光球。
+
+### [逻辑] 巡游光球 PickupKit（12-03）
+- `KunHud`：`ev.parts[id]` 现在可能是 Model（PickupKit）或 Part（兜底霓虹球）；`ev.at[id]` 存光球位置给 `PK.animate`。点击用 `GetPivot().Position`。
+
+### [逻辑] 玩家属性 MaxDest（12-03）
+`HomeSession` 在加载存档（join）和每次落地结算成功后写 `player:SetAttribute("MaxDest", data.maxDest)`：到达过的最远星，Economy.PLANETS 序号（1 月球 … 3 木星 … 6 海王星，0 = 没飞过）。给美术的远星隐藏 / 「发现」表现读（`GetAttributeChangedSignal("MaxDest")`），`>= 3` = 到过木星。和 workshop 快照第 7 个参数 maxDest 同一个值。
+
+### [逻辑] 星系拉开 v2 方案 C（12-03）
+`Economy.HOPS = {2.02, 4.83, 5.03, 7.91, 6.70}`（相邻星距离 ÷ 400，不封顶）；海王星 `lap = 9.0`（单趟 ≤ 40 s，最长 39.9）。到目的地的 transfer 不变。和 `m2_economy.py` 一一对应，T10 校验和 12,167.266（465 种入轨组合）。
+
+## [逻辑] 升级牌点击购买（12-03）
+
+- 美术命中件：`RollArea.RollBoard.LuckButton` / `RollsButton`、`LaunchArea.FrameBoard.UpgradeButton`，各带 ClickDetector（40 格）。升级牌上不再有 ProximityPrompt。
+- 客户端 `WorkshopView:boardBuy(op)`（op = upgrade / upgradeLuck / upgradeRolls）：买得起直接发命令；买不起提示 NEED x 并打开 roll / upgrade 页；Rolls 满级且没买通行证时打开 extraPad 购买。
+- 服务器 `HomeSession`：`near(player, part, radius)`；upgradeLuck / upgradeRolls 距 RollBoard.Board ≤ 44、upgrade 距 UpgradeButton ≤ 44 即可（另保留原来的 26 格判定）。`snapshot` 里 `clickers(data)` 设 Roll 牌两个 ClickDetector 的 MaxActivationDistance（满级 0）。
