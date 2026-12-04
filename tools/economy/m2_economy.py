@@ -138,8 +138,13 @@ INDEX_BAR = [(.25, .03), (.50, .06), (.75, .10), (1.0, .15)]
 INDEX_TOTAL = {"rocket": 18, "robot": 12, "planet": 6}
 
 
-def tier_odds(luck):
-    w = [0, BASE_WEIGHT[1]] + [BASE_WEIGHT[i] * luck for i in (2, 3, 4)]
+# 12-01 用户定：按飞到过的最远星球开放档位（0 月球 / 1 火星 / 2 木星；3 土星起用 BASE_WEIGHT 全开）
+TIER_GATE = {0: [70, 30, 0, 0, 0], 1: [58, 32, 10, 0, 0], 2: [52, 32, 12, 4, 0]}
+
+
+def tier_odds(luck, max_dest=5):
+    bw = TIER_GATE.get(max_dest, BASE_WEIGHT)
+    w = [0, bw[1]] + [bw[i] * luck for i in (2, 3, 4)]
     rest = 100 - sum(w)
     if rest >= 0:
         w[0] = rest
@@ -305,7 +310,7 @@ class Player:
     def target(self):
         cur = perf(self.eq)
         rate = max(1.0, cur["base_coins"] * 1.8 / (cur["duration"] + T_CYCLE))
-        odds = tier_odds(self.luck())
+        odds = tier_odds(self.luck(), self.max_dest)
         best, best_score = None, None
         for p in ALL:
             if p["route"] != "orbit":
@@ -319,7 +324,12 @@ class Player:
             roll_t = 0
             for s, t in need:
                 ps = 1 - (1 - odds[t]) ** self.pads()
+                if ps <= 0:  # 这一档还没开放
+                    roll_t = None
+                    break
                 roll_t = max(roll_t, min(1 / ps, PITY * 3) * T_ROLL)
+            if roll_t is None:
+                continue
             score = gap / rate + roll_t - p["dest"] * 1.0
             if best_score is None or score < best_score:
                 best, best_score = p, score
@@ -334,18 +344,19 @@ class Player:
             need = {s: tgt["eq"][i] for i, s in enumerate(SLOTS) if tgt["eq"][i] not in self.owned[s]}
             cheapest = min((PRICE[s][t] for s, t in need.items()), default=0)
             if need and self.coins >= cheapest:
-                odds = tier_odds(self.luck())
+                odds = tier_odds(self.luck(), self.max_dest)
                 for _ in range(ROLL_CAP):
                     self.t += T_ROLL
                     for s in list(need):
                         tiers = []
                         for _k in range(self.pads()):
-                            if self.pity[s] >= PITY:
+                            elite_open = sum(odds[2:]) > 0
+                            if self.pity[s] >= PITY and elite_open:
                                 hi = odds[2:]
                                 tier = 2 + self.rng.choices(range(3), weights=hi)[0]
                             else:
                                 tier = self.rng.choices(range(5), weights=odds)[0]
-                            self.pity[s] = 0 if tier >= 2 else self.pity[s] + 1
+                            self.pity[s] = 0 if tier >= 2 else (self.pity[s] + 1 if elite_open else 0)
                             tiers.append(tier)
                         if need[s] in tiers and self.coins >= PRICE[s][need[s]]:
                             self.coins -= PRICE[s][need[s]]

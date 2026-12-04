@@ -9,7 +9,7 @@
 ## 1. 协作约定（本会话里用户新增或强调的）
 
 - Claude 是 **Roblox 美术总监**，回复用中文。方向明确就直接做，做完用游戏镜头截图展示，说明重点验收项。
-- **规则改动要同步**：设计方案 → Web Demo → 原画。Studio 改动同时更新 `studio/world/` 下的脚本和 `SESSION_NOTES.md`。
+- **规则改动要同步**：设计方案 → 原画（Web Demo 11-30 起不再同步）。Studio 改动同时更新 `studio/world/` 下的脚本和 `SESSION_NOTES.md`。
 - **自发光要克制**：用户嫌晃眼，Neon 只留在灯、全息、尾焰、门光边。地台边下方的家园色霓虹细线（RimGlow）是用户点名要保留的。
 - **每次改完场景都要复位相机，而且必须是这一轮最后一个 Studio 调用**（用户 11-24 两次指出；保存 `save_place` 之后也要再复位一次，复位后等 1 秒再读一次确认）：带 `camera_position` 的 `screen_capture` 会把 `workspace.CurrentCamera.CameraType` 留在 Scriptable，用户在编辑模式下就无法右键转视角。凡是动过场景的回合，结束前都执行一次，并确认读回 Fixed：
   ```lua
