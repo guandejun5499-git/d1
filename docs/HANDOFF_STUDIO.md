@@ -1262,4 +1262,18 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
   - 状态键存在属性 `StateKey`（mode / tier / name / price / need / lite / homeColor；name、price 先补默认值再拼键）。
   - 键相同且部件 / 价格卡都在：直接返回。只有 name / price / need 变了：只换价格卡（新函数 `hangCard`），部件、自转、光柱不动。其余情况整台重建。
   - 以后 `offers()` 反复刷新时，部件不再跳、价格卡不再重弹。
-- **12-05 [美术] Roll 揭晓逻辑接线完成**（逻辑 Play 验证）：前排 4 台、12 台（档位 1–2）在收到 roll 后 2.2–2.26 s 落定，随即可以买。落定时买一件、光柱还在淡时再 Roll 都不残留。史诗 / 传说用假结果跑，前排 4 台 settleAt 3.30，12 台混合 6.12，cleanup 无残留。WorkshopView 在 settleAt 调 `offers(true)`；HomeSession 的 rollReady 改成 1.5 s。全息亮度和落定观感待人眼验收。
+- **12-05 [美术] Roll 揭晓逻辑接线完成**（逻辑 Play 验证）：前排 4 台、12 台（档位 1–2）在收到 roll 后 2.2–2.26 s 落定，随即可以买。落定时买一件、光柱还在淡时再 Roll 都不残留。史诗 / 传说用假结果跑，前排 4 台 settleAt 3.30，12 台混合 6.12，cleanup 无残留。WorkshopView 在 settleAt 调 `offers()`；HomeSession 的 rollReady 改成 1.4 s（比最短的 settleAt 1.5 s 短，开放购买以客户端 settleAt 为准）。全息亮度和落定观感待人眼验收。
+
+### [逻辑] Roll 全息随机揭晓接线（12-05，美术 RollReveal 改版）
+
+- `WorkshopView:update` 的 roll 分支：`RR.prepare(rollArea, w.offers, {homeColor})` 后按真实时间 `runTo`，到 `show.settleAt`（最后一台落定 + 0.3 s）就放开购买：`offers()`（PartPad.setState 对同状态不重建，保留落定的弹跳）、`staging()`、`animating = false`；光柱在后台继续跑到 `show.duration` 再 `finishRoll()`。
+- 新增 `View:finishRoll()`：`runTo(duration)` + `cleanup()`。新一次 roll 开始前先调用它，上一轮还在淡的光柱直接收掉。
+- `HomeSession`：`rollReady = now() + 1.4`（原 1.2），比最短的 settleAt（只开 1 台、基础档，1.5 s）略短。开放购买以客户端的 settleAt 为准，服务器不会在客户端已开放时拒绝。客户端在 `animating` 时本来就不让再 Roll，这里只防直接发 remote。
+- 美术同时把 `PartPad.setState` 改成幂等（StateKey 属性）：状态相同就不动；只有价格 / NEED 变化时只换卡；所以 settleAt 时 `offers()` 不会冲掉落定效果。`RR.cleanup` 不改台子状态。
+- Play 实测：
+  - 前排 4 台和 12 台（点位 3 级，档位 1–2），从收到 roll 快照到能买都是 2.2–2.26 s。
+  - 落定 2.2 s 时买一件，1 s 后买件演出结束；3.2 s 再 Roll，上一轮光柱被收干净。淡完后 `_ShowFX` 只剩常驻的 JupiterRings，每台 Display 都是 1 个。
+  - 史诗 / 传说用假结果直接跑 RollReveal：前排 4 台 settleAt 3.30 / duration 5.80，12 台混合 6.12 / 8.62，cleanup 后无残留。
+  - 控制台只有已知的 203785492 和 DataStore 提示。
+  - 全息亮度和落定那一下要人眼看。
+- 注意：buy 分支的 `RR.buy` 会让出线程。绕过客户端直接连发 buy + roll remote 时，两个 update 会交错（买件分支收尾的 `offers()` 打断揭晓）。正常操作碰不到，因为 `animating` 期间 Roll 提示和按钮都关着。

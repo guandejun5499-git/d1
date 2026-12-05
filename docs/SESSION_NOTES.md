@@ -928,5 +928,10 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 ## 12-05 · M2 会话记录
 
 - **12-05 升级牌买不起（用户定，逻辑转告）**：Roll Upgrades 页保留不删；金币不够时点幸运 / 点位 / CATCHER 按钮，飘「NEED x MORE COINS」并弹出对应升级页提示买金币；两页简化（更小，突出图标和购买按钮），逻辑方案待用户确认。完成后由 Codex 提交推送各分支并处理 PR。
+- **12-05 Codex 提交推送**：docs/m2-design → c7a65d7（PR #7）、feat/m2-art → 7abdd21（PR #8）、feat/m2-logic → 04f5141（PR #6）；共享文档 SESSION_NOTES / HANDOFF_STUDIO 已在两个功能分支合并对齐，三分支互相及与 main 均可干净合并，Rojo 离线构建通过，无 CI / 评论。PR 目标分支不是 main（#7 → feat/loop1-fever-ui，#6 / #8 → docs/m2-design），需用户在 GitHub 改 base。
+- **12-05 Roll 揭晓改版（用户定）**：取消按钮飞向部件台的光球；每台持续 1–2 s 随机切换半透明部件形状后停在结果上；参考《Mine a Planet》但不要黑色剪影。美术出方案给用户确认。
+- **12-05 Roll 随机滚动方案（总控批准，用户授权）**：去光球；20 个全息形状共用、每台同时只显示一个，约 1.05 s 越转越慢、按稀有度错开停，史诗 +0.3 s、传说 +0.45 s 慢闪；基础 / 高级去光柱；可购买时刻 1.8–2.3 s（show.settleAt）；后排台一起转；青色 → 稀有度色，注意 ForceField 遮挡问题。
+- 12-05：Roll 随机滚动美术部分完成并同步（Neon 半透明 0.55，形状库 Parent = nil 缓存、场景 0 残留；16 台约 2.2 s、1 台约 1.5 s；落定瞬间全息与真部件位置差 ≤ 0.0002），等逻辑接 settleAt 并 Play 验证。
 - **12-05 [美术] Roll 揭晓改成随机滚动**：去掉光球，每座台轮换青色 / 稀有度色的 Neon 全息部件，越转越慢，按稀有度从低到高逐台停下，然后接原有的稀有度揭晓。后排一起转，基础 / 高级不升光柱，新增 `show.settleAt` 供逻辑开放购买。已同步 Studio，Edit 逐帧比对落定瞬间全息和真部件对齐（位置差 ≤ 0.0002）。待逻辑接线、在 Play 里验证。Studio 未保存。
+- **12-05 [逻辑] Roll 全息随机揭晓接线**：WorkshopView 到 `settleAt` 就开放购买，光柱后台淡完再 cleanup；新一次 Roll 先收掉上一轮。HomeSession 的 rollReady 改成 1.4 s。Play 里 4 台、12 台、买完再 Roll 都通过（落定约 2.2 s，无残留）；史诗 / 传说用假结果跑过（4 台 3.3 s、12 台 6.1 s 落定）。Studio 未保存，未提交。
 - **12-05 [美术] Roll 揭晓逻辑接线 + Play 通过**；PartPad.setState 改成幂等（同状态不重建，只有价格变了就只换卡），已同步 Studio。待总控 / 用户人眼验收。
