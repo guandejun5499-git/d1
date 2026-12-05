@@ -12,7 +12,7 @@
    `workspace.CurrentCamera.CameraType = Enum.CameraType.Fixed; task.wait(1)` 并返回这个值，save_place 之后也一样。
 2. **大改先给方案或白模**，用户确认后再做。
 3. **只在用户说「保存」时才保存** Studio 场景。
-4. **验收台不删**（`_PartsReview`、`_P0Review`、`_PaidBrackets`、`_DroneReview`），等用户说删再删；`P1Demo` 脚本和 Workspace 属性 `P1Demo` 同理。
+4. **验收台不删**（`_PartsReview`、`_P0Review`、`_PaidBrackets`、`_DroneReview`），等用户说删再删；`P1Demo` 脚本和 Workspace 属性 `P1Demo` 同理。12-03 用户补充：验收台要保证 **Play 模式下玩家能走到**、内容不隐藏；发布前由用户安排统一取消。
 5. **规则改动按顺序同步**：设计方案 → 原画。Web Demo 11-30 起**不再同步**，停在现有版本作历史参照。
 6. **Studio 改动要回写本地**：`studio/` 下的脚本和 Studio 里逐字节一致；同时更新 `docs/HANDOFF_STUDIO.md`、`docs/SESSION_NOTES.md`、`docs/3D制作计划.md`。
 7. 提交 / 推送只在用户要求时做。

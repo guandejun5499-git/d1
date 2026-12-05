@@ -243,7 +243,7 @@
 1. 大改先给方案或白模，用户确认后再做；方案和验收由用户本人确认（12-03 起）。
 2. 规则改动按顺序同步：设计方案 → 原画（Web Demo 11-30 起不再同步）。
 3. 只在用户说「保存」时才保存 Studio；提交 / 推送只在用户要求时做。
-4. 验收台（`_PartsReview`、`_P0Review`、`_PaidBrackets`、`_DroneReview`、`_M8Review` 等）等用户说删再删。
+4. 验收台（`_PartsReview`、`_P0Review`、`_PaidBrackets`、`_DroneReview`、`_M8Review` 等）等用户说删再删；要保证 Play 模式下玩家能走到、内容不隐藏（12-03），发布前由用户安排统一取消。
 5. 每轮动过场景，最后一次 Studio 调用把相机复位（`CameraType = Fixed`）。
 6. 用户在 Studio 里自己看，不用截图给用户。
 7. Studio 有改动要回写本地，并更新 `HANDOFF_STUDIO.md`、`SESSION_NOTES.md`、`3D制作计划.md`。
