@@ -928,3 +928,5 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 ## 12-05 · M2 会话记录
 
 - **12-05 升级牌买不起（用户定，逻辑转告）**：Roll Upgrades 页保留不删；金币不够时点幸运 / 点位 / CATCHER 按钮，飘「NEED x MORE COINS」并弹出对应升级页提示买金币；两页简化（更小，突出图标和购买按钮），逻辑方案待用户确认。完成后由 Codex 提交推送各分支并处理 PR。
+- **12-05 [美术] Roll 揭晓改成随机滚动**：去掉光球，每座台轮换青色 / 稀有度色的 Neon 全息部件，越转越慢，按稀有度从低到高逐台停下，然后接原有的稀有度揭晓。后排一起转，基础 / 高级不升光柱，新增 `show.settleAt` 供逻辑开放购买。已同步 Studio，Edit 逐帧比对落定瞬间全息和真部件对齐（位置差 ≤ 0.0002）。待逻辑接线、在 Play 里验证。Studio 未保存。
+- **12-05 [美术] Roll 揭晓逻辑接线 + Play 通过**；PartPad.setState 改成幂等（同状态不重建，只有价格变了就只换卡），已同步 Studio。待总控 / 用户人眼验收。

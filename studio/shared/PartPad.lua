@@ -9,6 +9,9 @@
 	  { mode = "sold" }                    已售出：环灯熄灭、SOLD 卡
 	  opts.homeColor（燃料舱家园色带）、opts.lite（邻居简化版：不挂卡片、光柱、点光源）
 	悬浮部件带 SpinFX 标签（客户端自转）。
+	12-05 幂等（逻辑会话要求）：状态键存在属性 StateKey 上（mode / tier / name / price / need / lite / homeColor）。
+	  键完全相同且台上东西都在 → 直接返回，不重建（部件不跳、自转不重来、价格卡不再弹）；
+	  只有价格 / 名字 / NEED 变了（mode、tier、lite、homeColor 相同，部件还在）→ 只换价格卡，部件和光柱不动；其余情况整台重建。
 
 M2 S1 阶梯部件区（原画 A-C5）：P.buildPad(PC, slot, parent, name, { row = k }) 按排建台，
 台面 / 悬浮区 / 价格卡高度取 P.ROWS[k]，记在属性 Row / Top / CardBottom / Compact / Style 上；第 2–4 排用紧凑卡。
@@ -632,6 +635,30 @@ local function elitePillar(cap, ring, PC, top, reveal, tier)
 	end
 end
 
+-- 价格卡 + NEED 条（简化版和待机不挂）
+local function hangCard(pad, cap, PC, st, compact)
+	local mode = st.mode
+	local att = cap:FindFirstChild("CardAnchor")
+	if not att then
+		att = Instance.new("Attachment")
+		att.Name = "CardAnchor"
+		att.Parent = cap
+	end
+	for _, g in ipairs(att:GetChildren()) do g:Destroy() end
+	local bottom = pad:GetAttribute("CardBottom") or 6.7
+	local k = pad:GetAttribute("CardScale") or 1
+	local h = ((mode == "offer") and (compact and 2.2 or 3.3) or (compact and 1.5 or 1.9)) * (compact and k or 1)
+	att.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, bottom + h / 2, 0)).Position)
+	P.card(att, st, compact, k)
+	if mode == "offer" and st.need and st.tier > 1 then needTag(att, st.need, h, compact, compact and k or 1) end
+end
+
+local function keyOf(st, opts)
+	local hc = opts.homeColor
+	local body = table.concat({ st.mode, tostring(st.tier), opts.lite and "lite" or "", typeof(hc) == "Color3" and hc:ToHex() or tostring(hc) }, "|")
+	return body .. "|" .. tostring(st.name) .. "|" .. tostring(st.price) .. "|" .. tostring(st.need), body
+end
+
 function P.setState(pad, st, opts)
 	opts = opts or {}
 	local slot = pad:GetAttribute("Slot")
@@ -641,13 +668,27 @@ function P.setState(pad, st, opts)
 	local compact = pad:GetAttribute("Compact") == true
 	local ring, cap, disc = pad:FindFirstChild("RingLight"), pad:FindFirstChild("Cap"), pad:FindFirstChild("HoloDisc")
 	local prevState = pad:GetAttribute("State")
-	clear(pad)
 	local mode = st.mode
 	if mode == "offer" then
 		st = table.clone(st)
 		st.name = st.name or P.NAMES[slot][st.tier]
 		st.price = st.price or P.PRICES[slot][st.tier]
 	end
+	-- 幂等：同一状态不重建；只有价格卡内容变了就只换卡
+	local key, body = keyOf(st, opts)
+	local prevKey = pad:GetAttribute("StateKey")
+	local att = cap and cap:FindFirstChild("CardAnchor")
+	local intact = (mode ~= "offer" or pad:FindFirstChild("Display") ~= nil)
+		and (opts.lite or mode == "idle" or (att ~= nil and #att:GetChildren() > 0))
+	if prevKey and intact then
+		if prevKey == key then return end
+		if mode == "offer" and not opts.lite and prevKey:sub(1, #body + 1) == body .. "|" then
+			hangCard(pad, cap, PC, st, compact)
+			pad:SetAttribute("StateKey", key)
+			return
+		end
+	end
+	clear(pad)
 
 	-- 环灯
 	if mode == "offer" then
@@ -674,21 +715,11 @@ function P.setState(pad, st, opts)
 
 	-- 价格卡 / 光柱（简化版不挂）
 	if not opts.lite and mode ~= "idle" then
-		local att = cap:FindFirstChild("CardAnchor")
-		if not att then
-			att = Instance.new("Attachment")
-			att.Name = "CardAnchor"
-			att.Parent = cap
-		end
-		local bottom = pad:GetAttribute("CardBottom") or 6.7
-		local k = pad:GetAttribute("CardScale") or 1
-		local h = ((mode == "offer") and (compact and 2.2 or 3.3) or (compact and 1.5 or 1.9)) * (compact and k or 1)
-		att.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, bottom + h / 2, 0)).Position)
-		P.card(att, st, compact, k)
-		if mode == "offer" and st.need and st.tier > 1 then needTag(att, st.need, h, compact, compact and k or 1) end
+		hangCard(pad, cap, PC, st, compact)
 		if mode == "offer" and st.tier >= 3 then elitePillar(cap, ring, PC, top, prevState ~= ("Tier" .. st.tier), st.tier) end
 	end
 	pad:SetAttribute("State", mode == "offer" and ("Tier" .. st.tier) or (mode:sub(1, 1):upper() .. mode:sub(2)))
+	pad:SetAttribute("StateKey", key)
 end
 
 ------------------------------------------------------------------ 排的显隐 + F3 升起演出（S1）
