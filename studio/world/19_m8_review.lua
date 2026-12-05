@@ -1,8 +1,10 @@
 --[[
 	Orbit Roll · M8 拾取物验收台（Workspace.OrbitWorld._M8Review）
-	摆在星鲲新版验收台 _M7ReviewB（z = 800 / 960）南边的天上，z = 1080、高 70，正面朝 −Z：
-	  大号（3 倍）一排：光球 x = −150、幸运药水 −125、鲲鳞 −100；
-	  原大（1 倍，光球直径 6）一排：光球 −70、药水 −60、鲲鳞 −50、被抢走变灰的光球 −40；
+	12-03 搬到地面验收区（用户：M8 搬到地面）：M2·M3 台（_M23Review）东边，自带甲板 x 34.5–181、z 306–338（顶面 −0.02，西端压进 M23 甲板 0.5），
+	z = 322，正面朝 −Z，每件离甲板 3 格悬浮：
+	  大号（3 倍）一排：光球 x = 51、幸运药水 76、鲲鳞 101；
+	  原大（1 倍，光球直径 6）一排：光球 131、药水 141、鲲鳞 151、被抢走变灰的光球 161；
+	  甲板东端 x ≈ 172 是去 M7 星鲲观景台的传送点（20_review_area 建）。
 	  UI 图标（PK.viewport）放在 ScreenGui 里用，世界里的 SurfaceGui 在 Edit 里不显示 ViewportFrame，所以这里不摆图标板。
 	Play 里客户端脚本 PickupReviewAnim 让它们自转、浮动。验收通过、用户说删再删。
 ]]
@@ -18,6 +20,9 @@ local old = root:FindFirstChild("_M8Review")
 if old then old:Destroy() end
 local m = B.model("_M8Review")
 m.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+local DX, Z = 201, 322
+B.box(V(146.5, 1, 32), CFrame.new(107.75, -0.52, Z), { Name = "Deck", Color = hex("2A2F55") }, m)
+B.deco(B.box(V(146.9, 0.2, 32.4), CFrame.new(107.75, -0.2, Z), { Name = "DeckEdge", Color = hex("B46BFF"), Material = Enum.Material.Neon, Transparency = 0.4 }, m))
 
 local function label(pos, text, sub)
 	local a = B.box(V(0.4, 0.4, 0.4), CFrame.new(pos), { Name = "LabelAnchor", Transparency = 1 }, m)
@@ -50,7 +55,8 @@ local SPOTS = {
 	{ id = "orb", k = 1, x = -40, taken = true },
 }
 for i, s in ipairs(SPOTS) do
-	local base = CFrame.new(s.x, 70, 1080)
+	local y = 3 + 4.5 * s.k
+	local base = CFrame.new(s.x + DX, y, Z)
 	local p = PK.build(s.id, { scale = s.k })
 	p.Name = string.format("%s_x%d%s", p.Name, s.k, s.taken and "_taken" or "")
 	p:SetAttribute("Base", base)
@@ -58,7 +64,7 @@ for i, s in ipairs(SPOTS) do
 	if s.taken then PK.setTaken(p) end
 	p.Parent = m
 	local n = NAMES[s.id]
-	label(V(s.x, 70 + 5.5 * s.k + 2, 1080), s.taken and "TAKEN" or n[1], s.taken and "被抢走（变灰）" or (n[2] .. " ×" .. s.k))
+	label(V(s.x + DX, y + 5.5 * s.k + 2, Z), s.taken and "TAKEN" or n[1], s.taken and "被抢走（变灰）" or (n[2] .. " ×" .. s.k))
 end
 
 local anim = Instance.new("Script")

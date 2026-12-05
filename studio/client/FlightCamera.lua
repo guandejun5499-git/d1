@@ -10,11 +10,13 @@ local O=require(game.ReplicatedStorage.OrbitShared.Orbits)
 	  - orbit entry blends over 2 s from the chase to the wide orbit shot; the return blends once (1.6 s) from the orbit
 	    shot into the landing ride-along, which stays level beside the rocket all the way down;
 	  - show.boostKick (FS.boost) swings the camera back and widens the FOV once.
+	  - 12-04 F10: during the level-2 teaser segment the shot comes from show.teaserCam (Level2Teaser).
+	  - 12-04 A8: show.arriveKick (entering a planet's flyby / orbit) narrows the FOV by up to 8° and releases it.
 ]]
 local View={}
 View.__index=View
 local DIR_RATE=2.5 -- chase direction easing (1/s)
-local BLEND={orbit=2.0,chase=1.0,land=1.6,flyby=1.2}
+local BLEND={orbit=2.0,chase=1.0,land=1.6,flyby=1.2,teaser=1.2}
 local BLEND_DEFAULT=.8
 local function smooth(x) x=math.clamp(x,0,1) return x*x*(3-2*x) end
 function View.new(camera,frame,pad)
@@ -61,7 +63,12 @@ function View:ideal(show)
 		local D,radial=seg.dir,seg.radial
 		local across=D:Cross(radial).Unit
 		return "flyby",r+(-D*(46-12*u)+radial*12+across*16)*s,r+(D*24-radial*8)*s,8
-	elseif seg.type=="orbit" then
+	elseif seg.type=="teaser" and show.teaserCam then
+		-- F10 level-2 teaser (12-04): Level2Teaser writes the shot every frame (over the shoulder toward the wormhole,
+		-- long-lens push-in, back to the rocket); the camera only cross-fades into it and out of it
+		local c=show.teaserCam
+		return "teaser",c.eye,c.look,c.fov-60
+	elseif seg.type=="orbit" or seg.type=="teaser" then
 		local b=O.bodies[seg.body]
 		local normal=b.v:Cross(b.u).Unit
 		local radial=(r-b.c).Unit
@@ -108,6 +115,8 @@ function View:flight(show,dt)
 	local kick=show.boostKick or 0
 	local bump=kick>0 and math.sin(math.pi*(1-kick)) or 0
 	if bump>0 then eye-=self.dir*(16*O.S*bump) fovAdd+=12*bump end
+	local ak=show.arriveKick or 0 -- A8：进入一颗星时视野收一下（≤ 8°），收完放回
+	if ak>0 then fovAdd-=8*math.sin(math.pi*(1-ak)) end
 	if not self.fov then self.fov=self.camera.FieldOfView end
 	if mode~=self.mode then
 		-- cross-fade from wherever the camera is now, measured from the rocket

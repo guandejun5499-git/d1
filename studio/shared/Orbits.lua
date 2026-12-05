@@ -108,6 +108,18 @@ end
 -- 由近到远的顺序（航线、图鉴、解锁都按这个顺序）
 O.order = { "moon", "mars", "jupiter", "saturn", "uranus", "neptune" }
 
+-- 12-04 A8 空气透视：越远的星越暗、越偏星云蓝紫（解锁后也保持，近星暖、远星冷）。
+-- O.DEPTH = 亮度系数；O.depthColor(key) = 解锁后的本体颜色（VertexColor）；锁定态再乘 LOCK_DIM
+O.DEPTH = { moon = 1, mars = 0.92, jupiter = 0.86, saturn = 0.78, uranus = 0.7, neptune = 0.62 }
+O.LOCK_DIM = 0.8
+O.HAZE = Color3.fromHex("8E9BFF") -- 远星外面那层淡蓝紫雾
+function O.depth(key) return O.DEPTH[key] or 1 end
+function O.depthColor(key)
+	local k = O.depth(key)
+	local cool = 1 - k -- 越远越偏蓝紫：红绿压得多、蓝压得少
+	return Color3.new(k * (1 - 0.1 * cool), k * (1 - 0.05 * cool), math.min(1, k * (1 + 0.35 * cool)))
+end
+
 -- 玩家（MaxDest = maxDest）是否已经发现了这颗星（key 可以是 "wormhole"）；HUD 航线、星球图标用
 function O.visible(key, maxDest)
 	return (maxDest or 0) >= (O.REVEAL[key] or 0)

@@ -10,6 +10,10 @@
 	  6 片彩虹焰瓣、4 道彩虹激波环、喷口辉光、彩虹星火、彩虹拖尾；颜色由客户端 RainbowFX 流动）。
 	尾焰三色：基础 橙 / 涡轮 蓝 / 等离子 紫（Web Demo FLAME_COL）。
 	K.setScale(rocket, s)：飞行中放大（Roblox 定为 1.5）；尾焰会按当前缩放重算。
+	K.setWings(rocket, folded, dur?)：太阳翼（第 4 档燃料舱的 SolarWing）折起 / 展开（12-04 A1）。
+	  回收接住时折起再合支架，离台时展开；组装舱、台上待发射、图鉴 / 卡片保持展开（建出来就是展开的）。
+	  folded = true / false（或 0–1），dur 秒（默认 0 = 立刻）；只动客户端本地，多次调用以最后一次为准。
+	K.hasWings(rocket) / K.wingsFolded(rocket)：有没有太阳翼 / 现在是不是折起（折到一半以上算折起）。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -288,6 +292,68 @@ end
 
 function K.place(rocket, cf)
 	rocket:PivotTo(cf)
+end
+
+------------------------------------------------------------------ 太阳翼折叠（12-04 A1）
+-- 翼根（肩部舱座 + 旋转关节）不动，桁架臂以外的部分绕关节中心沿舱体竖向折起 84°，同时绕翼展方向转 72°
+-- （翼板原本前倾 18°，合起来平贴机身侧面，不像鳍一样立着；留 6° 外倾，翼尖让开头锥的环形节点，不插进机身）。
+-- 折叠程度存在每个 SolarWing 模型的属性 Fold（0 展开 / 1 折起）；变换按肩座算，火箭平移 / 缩放后照样能折。
+K.WING_KEEP = { Shoulder = true, ShoulderTrim = true, Bolt = true, StatusSlit = true, Joint = true, JointRing = true }
+K.WING_ANGLE = math.rad(84)
+K.WING_TWIST = math.rad(72)
+K.WING_DIR = 1 -- 1 = 往上折（沿机身向上），-1 = 往下折
+
+local function wings(rocket)
+	local list = {}
+	for _, d in ipairs(rocket:GetDescendants()) do
+		if d:IsA("Model") and d.Name == "SolarWing" and d:FindFirstChild("Shoulder") then table.insert(list, d) end
+	end
+	return list
+end
+
+local function foldTo(w, f)
+	local cur = w:GetAttribute("Fold") or 0
+	if math.abs(f - cur) < 1e-4 then return end
+	local sh = w.Shoulder
+	local hinge = sh.CFrame * CFrame.new(sh.Size.X * 0.7, 0, 0) -- 关节中心（肩座中心往外 0.49 × 缩放）
+	local function pose(x) return hinge * CFrame.Angles(0, 0, K.WING_DIR * K.WING_ANGLE * x) * CFrame.Angles(K.WING_DIR * K.WING_TWIST * x, 0, 0) * hinge:Inverse() end
+	local rot = pose(f) * pose(cur):Inverse()
+	for _, p in ipairs(w:GetDescendants()) do
+		if p:IsA("BasePart") and not K.WING_KEEP[p.Name] then p.CFrame = rot * p.CFrame end
+	end
+	w:SetAttribute("Fold", f)
+end
+
+function K.hasWings(rocket)
+	return #wings(rocket) > 0
+end
+
+function K.wingsFolded(rocket)
+	local w = wings(rocket)[1]
+	return w ~= nil and (w:GetAttribute("Fold") or 0) > 0.5
+end
+
+function K.setWings(rocket, folded, dur)
+	local list = wings(rocket)
+	if #list == 0 then return end
+	local goal = (folded == true and 1) or (folded == false and 0) or math.clamp(tonumber(folded) or 0, 0, 1)
+	local token = (rocket:GetAttribute("WingToken") or 0) + 1
+	rocket:SetAttribute("WingToken", token)
+	if not dur or dur <= 0 then
+		for _, w in ipairs(list) do foldTo(w, goal) end
+		return
+	end
+	local from = list[1]:GetAttribute("Fold") or 0
+	task.spawn(function()
+		local t0 = os.clock()
+		while rocket.Parent and rocket:GetAttribute("WingToken") == token do
+			local x = math.clamp((os.clock() - t0) / dur, 0, 1)
+			local f = from + (goal - from) * x * x * (3 - 2 * x)
+			for _, w in ipairs(list) do if w.Parent then foldTo(w, f) end end
+			if x >= 1 then break end
+			task.wait()
+		end
+	end)
 end
 
 return K

@@ -8,6 +8,8 @@
 	  rollsRobux = true：下一级只能用 Robux（3 → 4），胶囊变白色「R$ 价格」（rollsPrice 填 R$ 价；没给就写「R$ +1 PAD」）。
 	  luckLevel：幸运等级 1–6（不给就按倍率 1 / 1.25 / 1.5 / 2 / 2.5 / 3 推算），画 5 个等级圆点；台数画 4 个圆点，第 4 个是 Robux 绿圈。
 	12-01 成品：三叶草 / 骰子图标（同 UIStyle.R.ICONS）、等级圆点、全息扫描线、青色边框呼吸（PulseFX，客户端 RocketFX 驱动）。
+12-03 用户（游玩时字太小 / 背后的 Frame 板删掉）：牌高 2.6 → 3.0；删掉 Frame 霓虹板，边框改成牌面上一圈 4 px 青色圆角细线（RB.border，
+  三块展示牌共用同一画法）；每行只剩图标 + 标题 + 数值两行大字 + 价格胶囊，等级圆点去掉。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -17,15 +19,18 @@ local V = Vector3.new
 local CS = game:GetService("CollectionService")
 
 local RB = {}
-RB.W, RB.H, RB.BOTTOM, RB.TILT = 6.8, 2.6, 1.0, math.rad(20)
+RB.W, RB.H, RB.BOTTOM, RB.TILT = 6.8, 3.0, 1.0, math.rad(20)
 RB.ICONS = { -- 同 UIStyle.R.ICONS（12-01 上传）
 	clover = "rbxassetid://132692447178804",
 	dice = "rbxassetid://128843909697900",
 }
 RB.LUCK_STEPS = { 1, 1.25, 1.5, 2, 2.5, 3 }
--- 点击命中件（面板本地坐标；SurfaceGui 正面的左边 = 本地 +X）：胶囊在行宽 62–97%，幸运行 / 台数行各自的竖直中心
-RB.HIT_X = -1.88
-RB.HIT_Y = { LuckButton = 0.32, RollsButton = -0.72 }
+-- 行布局（牌面比例）：两行的顶 / 行高；胶囊在行内 66–97% 宽、20–80% 高
+RB.ROW_Y = { Luck = 0.19, Rolls = 0.6 }
+RB.ROW_H = 0.385
+-- 点击命中件（面板本地坐标；SurfaceGui 正面的左边 = 本地 +X）：盖在两个胶囊中心
+RB.HIT_X = RB.W * (0.5 - (0.03 + 0.94 * 0.815))
+RB.HIT_Y = { LuckButton = RB.H * (0.5 - (RB.ROW_Y.Luck + RB.ROW_H * 0.5)), RollsButton = RB.H * (0.5 - (RB.ROW_Y.Rolls + RB.ROW_H * 0.5)) }
 RB.CLICK_DIST = 40
 local CYAN, GREEN, RED, SLATE = hex("4FD8FF"), hex("3BD85C"), hex("FF5E5E"), hex("5A6080")
 
@@ -58,27 +63,27 @@ local function mult(x)
 	return (string.format("%.2f", x or 1):gsub("0+$", ""):gsub("%.$", "")) .. "x"
 end
 
-local function upgradeRow(root, name, y, title, icon, dots)
-	local row = new("Frame", { Name = name, Position = UDim2.fromScale(0.03, y), Size = UDim2.fromScale(0.94, 0.37), BackgroundColor3 = hex("14385E"), BackgroundTransparency = 0.08, ZIndex = 2 }, root)
+-- 三块展示牌（Roll 升级 / 概率 / Catcher）共用的边框：牌面内一圈 4 px 青色圆角细线（12-03 替代背后的 Frame 霓虹板）
+function RB.border(root)
+	local bd = new("Frame", { Name = "Border", Position = UDim2.new(0, 5, 0, 5), Size = UDim2.new(1, -10, 1, -10), BackgroundTransparency = 1, ZIndex = 1 }, root)
+	new("UICorner", { CornerRadius = UDim.new(0, 12) }, bd)
+	new("UIStroke", { Color = CYAN, Thickness = 4 }, bd)
+	return bd
+end
+
+local function upgradeRow(root, name, title, icon)
+	local row = new("Frame", { Name = name, Position = UDim2.fromScale(0.03, RB.ROW_Y[name]), Size = UDim2.fromScale(0.94, RB.ROW_H), BackgroundColor3 = hex("14385E"), BackgroundTransparency = 0.08, ZIndex = 2 }, root)
 	new("UICorner", { CornerRadius = UDim.new(0.18, 0) }, row)
 	new("UIStroke", { Color = hex("2C6FA0"), Thickness = 2 }, row)
 	local img = new("ImageLabel", { Name = "Icon", BackgroundTransparency = 1, Image = RB.ICONS[icon], Position = UDim2.fromScale(0.015, 0.1), Size = UDim2.fromScale(0.14, 0.8), ZIndex = 3 }, row)
 	new("UIAspectRatioConstraint", { AspectRatio = 1 }, img)
-	txt(row, "Title", title, UDim2.fromScale(0.17, 0.04), UDim2.fromScale(0.3, 0.28), hex("BFEFFF"))
-	txt(row, "Value", "1 → 2", UDim2.fromScale(0.17, 0.32), UDim2.fromScale(0.42, 0.4), Color3.new(1, 1, 1))
-	local dotRow = new("Frame", { Name = "Dots", BackgroundTransparency = 1, Position = UDim2.fromScale(0.17, 0.75), Size = UDim2.fromScale(0.3, 0.18), ZIndex = 3 }, row)
-	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0.04, 0), VerticalAlignment = Enum.VerticalAlignment.Center }, dotRow)
-	for i = 1, dots do
-		local d = new("Frame", { Name = "Dot" .. i, Size = UDim2.fromScale(0.15, 1), BackgroundColor3 = hex("1E2350"), ZIndex = 4 }, dotRow)
-		new("UIAspectRatioConstraint", { AspectRatio = 1 }, d)
-		new("UICorner", { CornerRadius = UDim.new(1, 0) }, d)
-		new("UIStroke", { Name = "Ring", Color = hex("7CF29A"), Thickness = 1.5 }, d)
-	end
-	local pill = new("Frame", { Name = "Pill", Position = UDim2.fromScale(0.62, 0.2), Size = UDim2.fromScale(0.35, 0.56), BackgroundColor3 = GREEN, ZIndex = 3 }, row)
+	txt(row, "Title", title, UDim2.fromScale(0.17, 0.08), UDim2.fromScale(0.47, 0.34), hex("BFEFFF"))
+	txt(row, "Value", "1 → 2", UDim2.fromScale(0.17, 0.42), UDim2.fromScale(0.47, 0.5), Color3.new(1, 1, 1))
+	local pill = new("Frame", { Name = "Pill", Position = UDim2.fromScale(0.66, 0.2), Size = UDim2.fromScale(0.31, 0.6), BackgroundColor3 = GREEN, ZIndex = 3 }, row)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
 	new("UIStroke", { Name = "Edge", Color = hex("101326"), Thickness = 2 }, pill)
 	txt(pill, "Price", "800", UDim2.fromScale(0.08, 0.12), UDim2.fromScale(0.84, 0.76), Color3.new(1, 1, 1), Enum.TextXAlignment.Center, 4)
-	local need = new("Frame", { Name = "Need", Position = UDim2.fromScale(0.6, 0.6), Size = UDim2.fromScale(0.39, 0.32), BackgroundColor3 = hex("2A0E0E"), Visible = false, ZIndex = 3 }, row)
+	local need = new("Frame", { Name = "Need", Position = UDim2.fromScale(0.62, 0.62), Size = UDim2.fromScale(0.37, 0.32), BackgroundColor3 = hex("2A0E0E"), Visible = false, ZIndex = 3 }, row)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, need)
 	new("UIStroke", { Color = RED, Thickness = 1.5 }, need)
 	txt(need, "Text", "NEED 0", UDim2.fromScale(0.06, 0.14), UDim2.fromScale(0.48, 0.72), hex("FFB3B3"), Enum.TextXAlignment.Left, 4)
@@ -97,19 +102,15 @@ function RB.build(cf, parent, opts)
 	B.box(V(0.45, RB.BOTTOM + 0.2, 0.45), cf * CFrame.new(0, (RB.BOTTOM + 0.2) / 2, 0.5), { Name = "Post", Color = C.graphite2 }, m)
 	local center = cf * CFrame.new(0, RB.BOTTOM + RB.H / 2 * math.cos(RB.TILT), RB.H / 2 * math.sin(RB.TILT)) * CFrame.Angles(RB.TILT, 0, 0)
 	local board = B.box(V(RB.W, RB.H, 0.2), center, { Name = "Board", Color = hex("0E2A4A") }, m)
-	local frame = B.box(V(RB.W + 0.2, RB.H + 0.2, 0.12), center * CFrame.new(0, 0, 0.08), { Name = "Frame", Color = CYAN, Material = Enum.Material.Neon, Transparency = 0.3 }, m)
-	frame:SetAttribute("PulseBase", 0.25) -- 青边呼吸（客户端 RocketFX 按 PulseFX 标签驱动透明度）
-	frame:SetAttribute("PulseAmp", 0.45)
-	frame:SetAttribute("PulseSpeed", 2)
-	CS:AddTag(frame, "PulseFX")
 	if not opts.lite then
 		local sg = new("SurfaceGui", { Name = "Upgrades", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
 			PixelsPerStud = 70, LightInfluence = 0 }, board)
 		local root = new("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, sg)
-		-- 12-03 用户：全息扫描线（蓝色条纹底）去掉
-		txt(root, "Title", "ROLL UPGRADES", UDim2.fromScale(0.05, 0.02), UDim2.fromScale(0.9, 0.17), hex("9FF3FF"), Enum.TextXAlignment.Center)
-		upgradeRow(root, "Luck", 0.2, "LUCK", "clover", 5)
-		upgradeRow(root, "Rolls", 0.6, "PADS", "dice", 4)
+		-- 12-03 用户：全息扫描线（蓝色条纹底）去掉；背后的 Frame 板去掉，边框画在牌面上
+		RB.border(root)
+		txt(root, "Title", "ROLL UPGRADES", UDim2.fromScale(0.05, 0.025), UDim2.fromScale(0.9, 0.15), hex("9FF3FF"), Enum.TextXAlignment.Center)
+		upgradeRow(root, "Luck", "LUCK", "clover")
+		upgradeRow(root, "Rolls", "PADS", "dice")
 		RB.set(m, { luck = 1, luckNext = 1.25, luckPrice = 800, rolls = 1, rollsNext = 2, rollsPrice = 5000 })
 	end
 	for _, x in ipairs(m:GetDescendants()) do
@@ -118,7 +119,7 @@ function RB.build(cf, parent, opts)
 	-- 12-03 用户：价格胶囊直接点击升级。每个胶囊前面一块透明命中件 + ClickDetector（逻辑在服务器接 MouseClick）
 	if not opts.lite then
 		for name, y in pairs(RB.HIT_Y) do
-			local hit = B.box(V(2.4, 0.78, 0.1), center * CFrame.new(RB.HIT_X, y, -0.16), { Name = name, Transparency = 1 }, m)
+			local hit = B.box(V(2.2, 0.9, 0.1), center * CFrame.new(RB.HIT_X, y, -0.16), { Name = name, Transparency = 1 }, m)
 			hit.CanCollide, hit.CanTouch, hit.CanQuery = false, false, true
 			local cd = Instance.new("ClickDetector")
 			cd.MaxActivationDistance = RB.CLICK_DIST
@@ -131,6 +132,7 @@ function RB.build(cf, parent, opts)
 end
 
 local function setDots(row, filled, robuxLast)
+	if not row:FindFirstChild("Dots") then return end -- 12-03 起牌面不画等级圆点
 	for _, d in ipairs(row.Dots:GetChildren()) do
 		local i = tonumber(d.Name:match("%d+"))
 		if i then
@@ -145,8 +147,8 @@ end
 local function setPill(row, maxed, price, need, robux)
 	local pill, needF = row.Pill, row.Need
 	needF.Visible = need ~= nil and not maxed and not robux
-	pill.Position = needF.Visible and UDim2.fromScale(0.62, 0.06) or UDim2.fromScale(0.62, 0.2)
-	pill.Size = needF.Visible and UDim2.fromScale(0.35, 0.5) or UDim2.fromScale(0.35, 0.56)
+	pill.Position = needF.Visible and UDim2.fromScale(0.66, 0.06) or UDim2.fromScale(0.66, 0.2)
+	pill.Size = needF.Visible and UDim2.fromScale(0.31, 0.52) or UDim2.fromScale(0.31, 0.6)
 	if maxed then
 		pill.BackgroundColor3, pill.Price.Text, pill.Price.TextColor3 = SLATE, "MAX", hex("D2D6E2")
 	elseif robux then

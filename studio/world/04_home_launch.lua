@@ -91,8 +91,8 @@ local function build(K, LITE)
 	for _, x in ipairs({ -2.2, 2.2 }) do
 		B.box(Vector3.new(0.5, 4.2, 0.5), FB * CFrame.new(x, 2.1, 0), { Name = "Post", Color = C.graphite }, fb)
 	end
-	B.box(Vector3.new(5.6, 3.0, 0.4), FB * CFrame.new(0, 5.2, 0), { Name = "Frame", Color = C.frameL1 }, fb)
-	B.box(Vector3.new(5.1, 2.5, 0.1), FB * CFrame.new(0, 5.2, -0.22), { Name = "Panel", Color = C.graphite2 }, fb)
+	-- 12-03 用户：背后的 Frame 厚板删掉，面板加大到 CA.PANEL（6.0 × 2.6），边框画在牌面上（CatchArms.updateBoard）
+	B.box(CA.PANEL, FB * CFrame.new(0, 5.2, -0.22), { Name = "Panel", Color = C.graphite2 }, fb)
 	B.box(Vector3.new(3.6, 0.6, 0.45), FB * CFrame.new(0, 3.35, -0.05), { Name = "UpgradeButton", Color = C.orange }, fb)
 	CA.updateBoard(fb, level) -- 框色、文字、按钮随等级变化（满级显示「已满级」）
 

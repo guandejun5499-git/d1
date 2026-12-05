@@ -12,7 +12,11 @@
 	  early 太早：支架提前空合一下、弹回半开，火箭落台弹一下（0.42 s）+ 扬尘，再夹紧
 	  crash 没接住：支架保持张开，交给 CrashShow（第 17 项）
 	C.prepare(launchArea, rocket, result, streak) → c；c:land(u, dur, rocket)（降落段每帧）；c:touchdown()（落地那一帧）
-	C.fitClose(catchArms, rocket)：火箭停在台上时不夹进火箭的最小合拢角
+	  12-04 L4：接住得很晚（离落地不到 0.12 s，或「接住」回包在落地帧之后才到）时，降落段里的合拢没播完；
+	  touchdown 对非 crash 结果会检查 Pose，没合到 closeTo 就在 0.12 s 内补合。touchdown 对同一结果只跑一次
+	  （先按 crash 跑、之后逻辑确认是晚到的接住、把 result 改掉再调一次，这种是允许的）。
+	  12-04 太阳翼：火箭带太阳翼（RocketKit.setWings）时，「接住」那一刻先折翼 0.2 s（C.FOLD），支架再合；合拢角按折起后的样子量。
+	C.fitClose(catchArms, rocket)：火箭停在台上时夹爪刚好贴住火箭的合拢角（可小于 0，最多 C.MIN_POSE；张开就碰到返回 1）
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -20,10 +24,12 @@ local CA = require(script.Parent.CatchArms)
 local Z = require(script.Parent.CatchZone)
 local FX = require(script.Parent.ShowFX)
 local VS = require(script.Parent.VisitorShow)
+local RK = require(script.Parent.RocketKit)
 
 local V = Vector3.new
 local C = {}
 C.CATCH_BEFORE = { perfect = 0.22, great = 0.55, early = 1.35 } -- 「接住」比落地提前多少秒（换成降落段进度）
+C.FOLD = 0.2 -- 太阳翼折起用时；有翼且没折时支架晚这么久再合
 local GOLD, BLUE, CYAN = B.hex("FFCC33"), B.hex("7CC0FF"), B.hex("BFE9FF")
 
 local function clamp01(x) return math.clamp(x, 0, 1) end
@@ -32,37 +38,57 @@ local function smooth(x)
 	return x * x * (3 - 2 * x)
 end
 
--- 不夹进火箭的最小合拢角（0 = 标准夹紧；巨型燃料舱约 0.2）
+-- 合拢角：从张开往里合，合到夹爪刚好贴住火箭为止（12-04 A1：原来只从 0 往外找，窄火箭在 0 位留缝、看起来没合上）。
+-- 0 = 设计合拢位；可以小于 0（继续往里夹，最多 C.MIN_POSE）；张开时就碰到（例如 T4 太阳翼）返回 1。
+C.MIN_POSE = -0.6
 function C.fitClose(arms, rocket)
 	if not (arms and rocket) then return 0 end
-	local saved = {}
+	-- 只量火箭的实体件：尾焰（Flame）、飞行特效（FlightFX：喷口光球等）和看不见的件不算（12-04：落地那一刻点着的反推尾焰会把爪子撑开 ~0.27）
+	local saved, solid = {}, {}
+	local flame, fx = rocket:FindFirstChild("Flame"), rocket:FindFirstChild("FlightFX")
 	for _, d in ipairs(rocket:GetDescendants()) do
 		if d:IsA("BasePart") then
 			saved[d] = d.CanQuery
 			d.CanQuery = true
+			if d.Transparency < 0.95 and d.Material ~= Enum.Material.ForceField and not (flame and d:IsDescendantOf(flame)) and not (fx and d:IsDescendantOf(fx)) then
+				table.insert(solid, d)
+			end
 		end
 	end
 	local op = OverlapParams.new()
 	op.FilterType = Enum.RaycastFilterType.Include
-	op.FilterDescendantsInstances = { rocket }
+	op.FilterDescendantsInstances = solid
 	local parts = {}
 	local base = arms:FindFirstChild("Base")
 	for _, d in ipairs(arms:GetDescendants()) do
 		if d:IsA("BasePart") and d.Transparency < 0.95 and not (base and d:IsDescendantOf(base)) then table.insert(parts, d) end
 	end
-	local pose0 = arms:GetAttribute("Pose") or 0
-	local best = 0
-	for a = 0, 1.01, 0.1 do
+	local function hit(a)
 		CA.setPose(arms, a)
-		local hit = false
 		for _, p in ipairs(parts) do
-			if #workspace:GetPartsInPart(p, op) > 0 then
-				hit = true
+			if #workspace:GetPartsInPart(p, op) > 0 then return true end
+		end
+		return false
+	end
+	local pose0 = arms:GetAttribute("Pose") or 0
+	local best = C.MIN_POSE
+	if hit(1) then
+		best = 1
+	else
+		local free = 1
+		for a = 0.9, C.MIN_POSE - 1e-6, -0.1 do
+			if hit(a) then
+				-- 在 [a, free] 之间二分，找刚好不碰的角度
+				local lo, hi = a, free
+				for _ = 1, 5 do
+					local mid = (lo + hi) / 2
+					if hit(mid) then lo = mid else hi = mid end
+				end
+				best = hi
 				break
 			end
+			free = a
 		end
-		best = a
-		if not hit then break end
 	end
 	CA.setPose(arms, pose0)
 	for p, v in pairs(saved) do p.CanQuery = v end
@@ -102,6 +128,25 @@ function C.prepare(area, rocket, result, streak, scale0)
 	return setmetatable(S, { __index = C })
 end
 
+-- 合拢角：按火箭落在台上的姿态和落地后的比例算（临时把火箭缩回原尺寸、放到落位、折起太阳翼再算，算完复原）；
+-- 有没折的太阳翼就开始折（C.FOLD 秒），S.foldDelay = 支架要晚多久合；夹口一小撮火花
+local function computeClose(S)
+	local cf = S.rocket:GetPivot()
+	local s = S.rocket:GetScale()
+	local resize = S.scale0 and math.abs(s - S.scale0) > 1e-3
+	local wings = RK.hasWings(S.rocket) and not RK.wingsFolded(S.rocket)
+	if resize then S.rocket:ScaleTo(S.scale0) end
+	S.rocket:PivotTo(CFrame.new(S.deck) * (cf - cf.Position))
+	if wings then RK.setWings(S.rocket, true) end
+	S.closeTo = C.fitClose(S.arms, S.rocket)
+	if wings then RK.setWings(S.rocket, false) end
+	if resize then S.rocket:ScaleTo(s) end
+	S.rocket:PivotTo(cf)
+	S.foldDelay = wings and C.FOLD or 0
+	if wings then RK.setWings(S.rocket, true, C.FOLD) end
+	for _, p in ipairs(clawPoints(S.arms, S.deck)) do FX.sparks(p, 10, 0.5) end
+end
+
 -- 降落段每帧：u = 段进度，dur = 段时长
 function C.land(S, u, dur)
 	local base = S.rocket:GetPivot().Y - S.deck.Y
@@ -125,23 +170,12 @@ function C.land(S, u, dur)
 		local lead = S.inputLead or C.CATCH_BEFORE[S.result]
 		if lead then
 			local uc = 1 - lead / dur
-			if u >= uc and not S.closeTo then
-				-- 合拢角：按火箭落在台上的姿态和落地后的比例算（临时把火箭缩回原尺寸、放到落位再算，算完复原）
-				local cf = S.rocket:GetPivot()
-				local s = S.rocket:GetScale()
-				local resize = S.scale0 and math.abs(s - S.scale0) > 1e-3
-				if resize then S.rocket:ScaleTo(S.scale0) end
-				S.rocket:PivotTo(CFrame.new(S.deck) * (cf - cf.Position))
-				S.closeTo = C.fitClose(S.arms, S.rocket)
-				if resize then S.rocket:ScaleTo(s) end
-				S.rocket:PivotTo(cf)
-				local pts = clawPoints(S.arms, S.deck)
-				for _, p in ipairs(pts) do FX.sparks(p, 10, 0.5) end
-			end
-			local k = smooth((u - uc) * dur / 0.12)
+			if u >= uc and not S.closeTo then computeClose(S) end
+			local tc = (u - uc) * dur - (S.foldDelay or 0) -- 有太阳翼：先折翼，再合
+			local k = smooth(tc / 0.12)
 			local pose = (1 - k) * 1 + k * (S.closeTo or 0)
 			if S.result == "early" then -- 空合：夹空后弹回半开，火箭落下来再夹
-				pose = pose + smooth(((u - uc) * dur - 0.3) / 0.3) * (0.7 - (S.closeTo or 0))
+				pose = pose + smooth((tc - 0.3) / 0.3) * (0.7 - (S.closeTo or 0))
 			end
 			CA.setPose(S.arms, pose)
 		else
@@ -201,13 +235,35 @@ local function arc(S, a, b, dur)
 end
 
 function C.touchdown(S)
-	if S.zone then Z.set(S.zone, { visible = false }) end
 	local deck, r = S.deck, S.result
+	if S.touched == r then return end -- 防重：同一结果只跑一次
+	local first = S.touched == nil
+	S.touched = r
+	if S.zone then Z.set(S.zone, { visible = false }) end
+	-- 12-04 L4 补合：接得太晚，降落段的 0.12 s 合拢没播完（或根本没开始），这里从当前 Pose 合到 closeTo
+	if S.arms and r ~= "crash" and r ~= "early" then
+		if not S.closeTo then computeClose(S) end
+		local from, to = S.arms:GetAttribute("Pose") or 1, S.closeTo
+		if math.abs(from - to) > 1e-3 then
+			task.spawn(function()
+				if RK.hasWings(S.rocket) and S.foldDelay and S.foldDelay > 0 then task.wait(S.foldDelay) end -- 先等太阳翼折好
+				from = S.arms:GetAttribute("Pose") or from
+				local t0 = os.clock()
+				while os.clock() - t0 < 0.12 do
+					CA.setPose(S.arms, from + (to - from) * smooth((os.clock() - t0) / 0.12))
+					task.wait()
+				end
+				CA.setPose(S.arms, to)
+			end)
+		end
+	end
 	local pts = clawPoints(S.arms, deck)
-	-- 落地的尘土一圈
-	for i = 0, 9 do
-		local a = i / 10 * math.pi * 2
-		FX.puff(deck + V(math.cos(a) * 3, 0.4, math.sin(a) * 3), 2, B.hex("D6D9EA"), 9, 3.2, { life = 1.3, influence = 1, t0 = 0.3, spread = 40 })
+	-- 落地的尘土一圈（晚到的接住第二次调用时不再扬一次）
+	if first then
+		for i = 0, 9 do
+			local a = i / 10 * math.pi * 2
+			FX.puff(deck + V(math.cos(a) * 3, 0.4, math.sin(a) * 3), 2, B.hex("D6D9EA"), 9, 3.2, { life = 1.3, influence = 1, t0 = 0.3, spread = 40 })
+		end
 	end
 	if r == "perfect" then
 		local n = S.streak

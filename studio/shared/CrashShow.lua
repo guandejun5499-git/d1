@@ -22,6 +22,13 @@
 	  2.2–3.0  组装舱射出青色牵引光束，碎片一块块被吸进舱里；3.0–3.6 舱里焊花 + 闪光（重新组装）
 	  3.7–4.9  部件从舱里沿高弧线一件件飞回发射台、卡位火花，最后青色爆闪
 	两种都和原来一样阻塞约 5.4 s，结束后火箭直立在台上、支架合拢。没有 RobotKit 时退回无人机。
+	F6 多机器人（12-04，用户：装备几个机器人就有几个一起修）：opts.robots = { id1, id2, … }（逻辑按稀有度高在前传，最多 5 只，多的忽略）；
+	  兼容旧的 opts.robot（单个 ID 或列表）。这里还会按稀有度再排一次（同稀有度保持传入顺序）。
+	  稀有度最高的那只做主修位：1.8 倍，站玩家一侧、火箭半高，绕火箭转 60°，光束最粗、火花最多；
+	  第 2 只 1.45 倍站左侧（−75°、火箭 0.35 高），第 3 只站右侧（+75°、0.8 高），离火箭 7.5（避开支架立柱），第 4 / 5 只站火箭背后两侧（±150°、0.5 / 0.7 高），
+	  各自小幅左右摆、光束细一些；
+	  各只出发 / 开光束 / 庆祝 / 飞回错开 0.12 s（4–5 只时 0.08 s），光束扫的相位也错开；修理段仍是 2.9–4.5 s，总长不变。
+	  每只都优先从本玩家同 ID 的跟随模型位置飞出（同 ID 有两只就各取一只），结束换回跟随模型。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -29,6 +36,7 @@ local FX = require(script.Parent.ShowFX)
 local VS = require(script.Parent.VisitorShow)
 local CA = require(script.Parent.CatchArms)
 local CatchShow = require(script.Parent.CatchShow)
+local RK = require(script.Parent.RocketKit)
 local CS = game:GetService("CollectionService")
 local RobotKit = script.Parent:FindFirstChild("RobotKit") and require(script.Parent.RobotKit)
 
@@ -137,12 +145,12 @@ end
 
 ------------------------------------------------------------------ F6 机器人维修 / 回舱重组 用到的小工具
 -- 本玩家正在跟随的同款机器人（逻辑 RobotFollow 生成在 workspace._RobotFollow，名字 Robot_<玩家名>_<序号>）
-local function followCopy(id)
+local function followCopy(id, used)
 	local f = workspace:FindFirstChild("_RobotFollow")
 	local lp = game:GetService("Players").LocalPlayer
 	if not (f and lp) then return nil end
 	for _, m in ipairs(f:GetChildren()) do
-		if m:GetAttribute("RobotId") == id and string.find(m.Name, "_" .. lp.Name .. "_", 1, true) then return m end
+		if m:GetAttribute("RobotId") == id and string.find(m.Name, "_" .. lp.Name .. "_", 1, true) and not (used and used[m]) then return m end
 	end
 	return nil
 end
@@ -193,21 +201,45 @@ function X.play(area, rocket, opts)
 	local from = opts.droneFrom or ((bay and bay:GetPivot().Position or deck + V(30, 0, 20)) + V(0, 26, 0))
 	local at = deck + V(0, h + 8, 0)
 	-- F6：维修方式
-	local mode = (opts.robot and RobotKit) and "robot" or (opts.rebuild and "rebuild") or "drone"
-	local robot, copy, copyState, rcolor, rrar, rfrom, side
+	local ids = (type(opts.robots) == "table" and #opts.robots > 0 and opts.robots)
+		or (type(opts.robot) == "table" and opts.robot) or (opts.robot and { opts.robot }) or {}
+	local mode = (#ids > 0 and RobotKit) and "robot" or (opts.rebuild and "rebuild") or "drone"
+	local bots, side = {}, nil
 	local R_ORBIT = 6.5
+	-- 槽位：a0 = 相对玩家一侧的角度，k = 火箭高度比例，sw = 修理时的摆动 / 转动角度，sc = 缩放
+	local SLOTS = {
+		{ a0 = 0, k = 0.55, sw = math.pi / 3, sc = 1.8, r = R_ORBIT, main = true },
+		{ a0 = -math.rad(75), k = 0.35, sw = math.rad(18), sc = 1.45, r = R_ORBIT + 1 },
+		{ a0 = math.rad(75), k = 0.8, sw = math.rad(18), sc = 1.45, r = R_ORBIT + 1 },
+		{ a0 = math.rad(150), k = 0.5, sw = math.rad(14), sc = 1.3, r = R_ORBIT + 1 },
+		{ a0 = -math.rad(150), k = 0.7, sw = math.rad(14), sc = 1.3, r = R_ORBIT + 1 },
+	}
 	if mode == "robot" then
-		rcolor, rrar = rarityColor(opts.robot)
-		copy = followCopy(opts.robot)
+		local list = {}
+		for i, id in ipairs(ids) do
+			if i > #SLOTS then break end
+			local col, rar = rarityColor(id)
+			table.insert(list, { id = id, color = col, rar = rar, order = i })
+		end
+		table.sort(list, function(a, b) if a.rar ~= b.rar then return a.rar > b.rar end return a.order < b.order end)
 		local lp = game:GetService("Players").LocalPlayer
 		local root = lp and lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
-		rfrom = (copy and copy:GetPivot().Position) or opts.robotFrom or (root and root.Position + V(3, 3, 3)) or from
-		side = (rfrom - deck) * V(1, 0, 1)
+		local used = {}
+		for i, b in ipairs(list) do
+			b.slot = SLOTS[i]
+			b.delay = (i - 1) * (#list > 3 and 0.08 or 0.12) -- 4–5 只时错开缩小，尾巴不超过 0.32 s
+			b.copy = followCopy(b.id, used)
+			if b.copy then used[b.copy] = true end
+			b.from = (b.copy and b.copy:GetPivot().Position) or opts.robotFrom or (root and root.Position + V(3, 3, 3)) or from
+			b.nextWeld = 0
+			bots[i] = b
+		end
+		side = (bots[1].from - deck) * V(1, 0, 1)
 		side = side.Magnitude > 0.5 and side.Unit or V(1, 0, 0)
 	end
-	local function station(a)
-		local d = CFrame.Angles(0, a, 0):VectorToWorldSpace(side)
-		return deck + d * R_ORBIT + V(0, h * 0.55, 0)
+	local function station(a, b)
+		local d = CFrame.Angles(0, b.slot.a0 + a, 0):VectorToWorldSpace(side)
+		return deck + d * b.slot.r + V(0, h * b.slot.k, 0)
 	end
 	local bayP = (bay and bay:GetPivot().Position or from - V(0, 20, 0)) + V(0, 5, 0)
 	local REPAIR0 = mode == "rebuild" and 3.7 or 2.9 -- 部件开始飞回
@@ -325,81 +357,98 @@ function X.play(area, rocket, opts)
 			drone:PivotTo(face * CFrame.Angles(math.rad(-10) * (1 - u) + math.rad(8) * away, 0, 0))
 			if t >= 5.2 then drone:Destroy() drone = nil break end
 		end
-		-- F6 机器人维修
+		-- F6 机器人维修（1–5 只，主修位 = 稀有度最高）
 		if mode == "robot" then
-			if t >= 2.2 and not robot and t < 5.4 then
-				local ok, r = pcall(function() return RobotKit.build(opts.robot) end)
-				if ok then
-					r:ScaleTo(1.8) -- 进 DataModel 前缩放（SpinFX 进场时才记相对位置）
-					r:PivotTo(CFrame.new(rfrom))
-					r.Parent = folder()
-					robot = r
-					if copy then copyState = hideModel(copy) end
-					FX.sparks(rfrom, 12, 0.5, { Color3.new(1, 1, 1), rcolor })
-				else
-					mode = "drone"
+			for i, b in ipairs(bots) do
+				local tb = t - b.delay -- 这只的本地时间
+				if tb >= 2.2 and not b.model and not b.gone then
+					local ok, r = pcall(function() return RobotKit.build(b.id) end)
+					if ok then
+						r:ScaleTo(b.slot.sc) -- 进 DataModel 前缩放（SpinFX 进场时才记相对位置）
+						r:PivotTo(CFrame.new(b.from))
+						r.Parent = folder()
+						b.model = r
+						if b.copy then b.state = hideModel(b.copy) end
+						FX.sparks(b.from, b.slot.main and 12 or 7, 0.5, { Color3.new(1, 1, 1), b.color })
+					else
+						b.gone = true
+					end
+				end
+				local robot = b.model
+				if robot then
+					local sw = b.slot.sw
+					local p
+					local a = 0
+					if tb < 2.9 then
+						local u = smooth((tb - 2.2) / 0.7)
+						p = b.from:Lerp(station(0, b), u) + V(0, math.sin(u * math.pi) * 4, 0)
+					elseif tb < 4.5 then
+						if b.slot.main then
+							a = smooth((tb - 2.9) / 1.6) * sw
+						else
+							a = math.sin((tb - 2.9) * 2.4 + i) * sw
+						end
+						p = station(a, b) + V(0, math.sin(t * 3 + i * 1.7) * 0.3, 0)
+					else
+						a = b.slot.main and sw or 0
+						if tb < 4.9 then
+							p = station(a, b)
+						else
+							local back = (b.copy and b.copy.Parent and b.copy:GetPivot().Position) or b.from
+							local u = smooth((tb - 4.9) / 0.5)
+							p = station(a, b):Lerp(back, u) + V(0, math.sin(u * math.pi) * 3, 0)
+						end
+					end
+					local look = V(deck.X, p.Y, deck.Z)
+					local face = CFrame.lookAt(p, look + (p - look).Unit * -0.001 + V(0.0001, 0, 0))
+					if tb >= 4.5 and tb < 4.9 then face *= CFrame.Angles(0, smooth((tb - 4.5) / 0.4) * math.pi * 2, 0) end
+					robot:PivotTo(face)
+					-- 修复光束：工具头 → 火箭上下扫（各只相位错开）
+					if tb >= 2.9 and tb < 4.5 then
+						local tipA = robot:FindFirstChild("ToolTip", true)
+						if not b.beam then
+							local an = anchorPart("RobotRepairBeam")
+							local a1 = Instance.new("Attachment")
+							a1.Parent = an
+							local bm = Instance.new("Beam")
+							bm.Attachment0 = tipA
+							bm.Attachment1 = a1
+							bm.Color = ColorSequence.new(Color3.new(1, 1, 1), b.color)
+							if b.slot.main then bm.Width0, bm.Width1 = 0.35, 2.6 else bm.Width0, bm.Width1 = 0.25, 1.5 end
+							bm.LightEmission, bm.LightInfluence = 1, 0
+							bm.FaceCamera = true
+							bm.Parent = an
+							b.beam = { part = an, beam = bm }
+						end
+						local ph = (tb - 2.9) * (b.slot.main and 5 or 6.5) + (i - 1) * 2.1
+						local yy = deck.Y + h * (0.12 + 0.76 * (0.5 + 0.5 * math.sin(ph)))
+						b.beam.part.CFrame = CFrame.new(deck.X, yy, deck.Z) + (p - V(deck.X, p.Y, deck.Z)).Unit * 1.2
+						b.beam.beam.Transparency = NumberSequence.new((b.slot.main and 0.25 or 0.35) + math.sin(t * 24 + i) * 0.08)
+						if now >= b.nextWeld then
+							b.nextWeld = now + (b.slot.main and 0.07 or 0.11)
+							FX.sparks(b.beam.part.Position, b.slot.main and 5 or 3, b.slot.main and 0.5 or 0.35, b.rar >= 4 and RAINBOW or { Color3.new(1, 1, 1), b.color })
+						end
+					elseif b.beam then
+						b.beam.part:Destroy()
+						b.beam = nil
+					end
+					if tb >= 4.5 and not b.cheered then
+						b.cheered = true
+						FX.sparks(p, b.slot.main and 20 or 10, b.slot.main and 0.7 or 0.5, b.rar >= 4 and RAINBOW or { Color3.new(1, 1, 1), b.color })
+					end
+					if tb >= 5.4 then
+						robot:Destroy()
+						b.model = nil
+						b.gone = true
+						if b.copy then showModel(b.copy, b.state) b.copy = nil end
+					end
 				end
 			end
-			if robot then
-				local axisY = deck.Y + h * 0.55
-				local p, look
-				local a = 0
-				if t < 2.9 then
-					local u = smooth((t - 2.2) / 0.7)
-					p = rfrom:Lerp(station(0), u) + V(0, math.sin(u * math.pi) * 4, 0)
-				elseif t < 4.5 then
-					a = smooth((t - 2.9) / 1.6) * math.pi * 2 / 3
-					p = station(a) + V(0, math.sin(t * 3) * 0.3, 0)
-				elseif t < 4.9 then
-					a = math.pi * 2 / 3
-					p = station(a)
-				else
-					a = math.pi * 2 / 3
-					local back = (copy and copy.Parent and copy:GetPivot().Position) or rfrom
-					local u = smooth((t - 4.9) / 0.5)
-					p = station(a):Lerp(back, u) + V(0, math.sin(u * math.pi) * 3, 0)
-				end
-				look = V(deck.X, p.Y, deck.Z)
-				local face = CFrame.lookAt(p, look + (p - look).Unit * -0.001 + V(0.0001, 0, 0))
-				if t >= 4.5 and t < 4.9 then face *= CFrame.Angles(0, smooth((t - 4.5) / 0.4) * math.pi * 2, 0) end
-				robot:PivotTo(face)
-				-- 修复光束：工具头 → 火箭上下扫
-				if t >= 2.9 and t < 4.5 then
-					local tipA = robot:FindFirstChild("ToolTip", true)
-					if not beam then
-						local an = anchorPart("RobotRepairBeam")
-						local a1 = Instance.new("Attachment")
-						a1.Parent = an
-						local bm = Instance.new("Beam")
-						bm.Attachment0 = tipA
-						bm.Attachment1 = a1
-						bm.Color = ColorSequence.new(Color3.new(1, 1, 1), rcolor)
-						bm.Width0, bm.Width1 = 0.35, 2.6
-						bm.LightEmission, bm.LightInfluence = 1, 0
-						bm.FaceCamera = true
-						bm.Parent = an
-						beam = { part = an, beam = bm }
-					end
-					local yy = deck.Y + h * (0.12 + 0.76 * (0.5 + 0.5 * math.sin((t - 2.9) * 5)))
-					beam.part.CFrame = CFrame.new(deck.X, yy, deck.Z) + (p - V(deck.X, p.Y, deck.Z)).Unit * 1.2
-					beam.beam.Transparency = NumberSequence.new(0.25 + math.sin(t * 24) * 0.08)
-					if now >= nextWeld then
-						nextWeld = now + 0.07
-						FX.sparks(beam.part.Position, 5, 0.5, rrar >= 4 and RAINBOW or { Color3.new(1, 1, 1), rcolor })
-					end
-				elseif beam then
-					beam.part:Destroy()
-					beam = nil
-				end
-				if t >= 4.5 and not robot:GetAttribute("Cheered") then
-					robot:SetAttribute("Cheered", true)
-					FX.sparks(p, 20, 0.7, rrar >= 4 and RAINBOW or { Color3.new(1, 1, 1), rcolor })
-				end
-				if t >= 5.4 then
-					robot:Destroy()
-					robot = nil
-					if copy then showModel(copy, copyState) copy = nil end
-				end
+			-- 一只都建不出来（2.9 s 前全部失败）：退回无人机
+			if t < 2.9 then
+				local alive = false
+				for _, b in ipairs(bots) do alive = alive or not b.gone end
+				if not alive then mode = "drone" end
 			end
 		end
 		-- F6 回舱重组：牵引光束 + 碎片吸进组装舱 + 舱内焊花
@@ -529,14 +578,18 @@ function X.play(area, rocket, opts)
 				end
 			end
 		end
-		if t > 5.4 then break end
+		local tEnd = 5.4 + ((mode == "robot" and #bots > 1) and bots[#bots].delay or 0)
+		if t > tEnd then break end
 		task.wait()
 	end
 	if drone then drone:Destroy() end
 	if beam then beam.part:Destroy() end
 	if tractor then tractor.part:Destroy() end
-	if robot then robot:Destroy() end
-	if copy then showModel(copy, copyState) end
+	for _, b in ipairs(bots) do
+		if b.beam then b.beam.part:Destroy() end
+		if b.model then b.model:Destroy() end
+		if b.copy then showModel(b.copy, b.state) end
+	end
 	for _, g in ipairs(groups) do
 		g.cf = g.home
 		place(g)
@@ -554,8 +607,12 @@ function X.play(area, rocket, opts)
 			if d:IsA("BasePart") then d.LocalTransparencyModifier = 0 end
 		end
 	end
-	-- 修好后回收支架合拢（按火箭实际宽度）
+	-- 修好后回收支架合拢（按火箭实际宽度）；带太阳翼的先折翼（12-04，和正常接住后一样折着停在台上）
 	local arms = area:FindFirstChild("CatchArms")
+	if RK.hasWings(rocket) and not RK.wingsFolded(rocket) then
+		RK.setWings(rocket, true, CatchShow.FOLD)
+		task.wait(CatchShow.FOLD)
+	end
 	if arms then
 		local from = arms:GetAttribute("Pose") or 1
 		local to = CatchShow.fitClose(arms, rocket)

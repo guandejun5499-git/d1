@@ -3,7 +3,7 @@
 	Web Demo 同款三人，站在发射台（家园本地 (0, −26)）周围、面朝发射台：
 	  Visitor_Leo  (−3, −38)  肤 C68A5A · 蓝衣 3EA0FF · 黑裤 1B1D2B · 黄帽 FFCC33（塔架右前方）
 	  Visitor_Mia  (12, −32)  肤 F1C9A5 · 绿衣 3BD85C · 蓝裤 3A4580 · 粉帽 FF5E7A
-	  Visitor_Sam  (−17, −14) 肤 8D5A3B · 紫衣 A46BFF · 藏青裤 2A3156 · 白帽 FFFFFF（出生点一侧）
+	  Visitor_Sam  (−10.5, −18.5) 肤 8D5A3B · 紫衣 A46BFF · 藏青裤 2A3156 · 白帽 FFFFFF（出生点一侧；12-04 从 (−17, −14) 挪近，离发射台约 13，和另外两人一样）
 	（Web 坐标 ×1.3 后按 11-25 发射区外移到 (0, −26) 调过，避开塔架和升级牌。）
 	标准 R15 体型（和玩家角色一样大，高约 5.5），HumanoidDescription 生成后把 AnimationConstraint 关节换成 Motor6D；
 	只有 HumanoidRootPart 锚定，其余部件靠 Motor6D 挂着：客户端 VisitorShow 改根部 CFrame + 关节 Transform 做动作
@@ -26,7 +26,7 @@ local PAD = V(0, 0, -26)
 local PEOPLE = {
 	{ name = "Visitor_Leo", x = -3, z = -38, skin = "C68A5A", shirt = "3EA0FF", pants = "1B1D2B", hat = "FFCC33" },
 	{ name = "Visitor_Mia", x = 12, z = -32, skin = "F1C9A5", shirt = "3BD85C", pants = "3A4580", hat = "FF5E7A" },
-	{ name = "Visitor_Sam", x = -17, z = -14, skin = "8D5A3B", shirt = "A46BFF", pants = "2A3156", hat = "FFFFFF" },
+	{ name = "Visitor_Sam", x = -10.5, z = -18.5, skin = "8D5A3B", shirt = "A46BFF", pants = "2A3156", hat = "FFFFFF" },
 }
 local SHIRT_PARTS = { UpperTorso = true, LowerTorso = false, LeftUpperArm = true, RightUpperArm = true, LeftLowerArm = true, RightLowerArm = true }
 local PANTS_PARTS = { LowerTorso = true, LeftUpperLeg = true, RightUpperLeg = true, LeftLowerLeg = true, RightLowerLeg = true }

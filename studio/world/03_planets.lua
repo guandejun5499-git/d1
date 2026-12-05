@@ -359,13 +359,24 @@ local function lockParts(m, C, R, visR)
 	img.Parent = bb
 end
 
+-- 12-04 A8 空气透视：远星外面一层很淡的蓝紫雾（在护盾里面，不盖护盾和锁图标）；月球没有
+local function haze(m, C, R, key)
+	local k = O.depth(key)
+	if k >= 1 then return end
+	ball(R * 2.12, C, { Name = "DepthHaze", Color = O.HAZE, Material = Enum.Material.Neon, Transparency = 1 - (1 - k) * 0.22,
+		CastShadow = false, CanQuery = false }, m)
+end
+
 -- 木星：贴图本体（Body，JupiterReveal 仍按 Body 取色）+ 四层特效 + 锁定件
 local function buildJupiter()
 	local ju = O.bodies.jupiter
 	local C, R = ju.c, ju.r
 	local n = Vector3.new(-math.sin(0.12), math.cos(0.12), 0)
-	local dim = Color3.new(0.74, 0.72, 0.8)
+	-- 12-04 A8：锁定暗色 × 空气透视（JupiterReveal 解锁时整体提亮 1.4 倍，深度感保留）
+	local dc = O.depthColor("jupiter")
+	local dim = Color3.new(0.74 / 0.86 * dc.R, 0.72 / 0.86 * dc.G, math.min(1, 0.8 / 0.86 * dc.B))
 	texBall("Body", axisCF(C, n, JUP_YAW), R * 2, TEX.jupiter, dim, jupM)
+	haze(jupM, C, R, "jupiter")
 	-- 大红斑：正对家园（家园在下方仰望，原来的「南半球侧面」从家园看在边缘上），红色椭圆贴在星面；
 	-- 名字沿用 RedSpot / RedSpotCore，JupiterReveal 按名字取色（锁定偏暗 → 解锁变鲜）
 	local toward = (HOME - C).Unit
@@ -424,8 +435,11 @@ local function buildPlanet(def)
 	m.Name = def.model
 	m:SetAttribute("Locked", true)
 	m.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
-	local dim = Color3.new(def.dim, def.dim, def.dim * 1.06)
+	-- 12-04 A8：锁定暗色 = 深度色 × LOCK_DIM（PlanetReveal 解锁时回到深度色）；外面一层淡蓝紫雾
+	local dc = O.depthColor(def.key)
+	local dim = Color3.new(dc.R * O.LOCK_DIM, dc.G * O.LOCK_DIM, dc.B * O.LOCK_DIM)
 	texBall("Body", axisCF(C, n), R * 2, TEX[def.key], dim, m)
+	haze(m, C, R, def.key)
 	local toward = (HOME - C).Unit
 	local visR = R * 1.21
 	local rcf = axisCF(C, n)
@@ -552,7 +566,7 @@ local function buildPlanet(def)
 	for i = 0, N - 1 do
 		local a = (i + 0.5) / N * math.pi * 2
 		local p = O.pt(b, a)
-		part({ Name = "OrbitDash", Size = Vector3.new(0.6, 0.6, 4.2), CFrame = CFrame.lookAt(p, p + O.tan(b, a)), Color = hex("B9B0E6"), Material = Enum.Material.Neon, Transparency = 0.7 }, m)
+		part({ Name = "OrbitDash", Size = Vector3.new(0.6, 0.6, 4.2), CFrame = CFrame.lookAt(p, p + O.tan(b, a)), Color = hex("B9B0E6"), Material = Enum.Material.Neon, Transparency = 0.7 + 0.3 * (1 - O.depth(def.key)) }, m) -- 远星虚线更淡（A8）
 	end
 	lockLabel(m, C, R, visR, def.title, needText(def.key))
 	PFX.setLocked(m, true)
@@ -635,6 +649,56 @@ if wm then
 end
 local tr = planets:FindFirstChild("TransferRoute") -- 月球 → 木星旧航线虚线，跟木星一起出现
 if tr then tr:SetAttribute("RevealAt", O.REVEAL.jupiter) end
+-- 12-04 A8 星际尘带：沿 6 星航线（月球 → … → 海王星 → 虫洞）铺 3 条很淡的星尘带，从家园看像一条斜穿天空的旋臂。
+-- 每条是一串面朝家园的柔光片（透明薄板 + 引擎 BackgroundGlow 贴花，边缘是软的；Neon 圆片试过，边缘太硬像一串气泡），
+-- Catmull-Rom 穿过各星中心，放在星球后方 1.25–1.4 倍距离、按视线垂直方向错开；
+-- 不打 RevealAt：一开始就有，只是天空纹理；常驻（Persistent）
+do
+	local dm = Instance.new("Model")
+	dm.Name = "DustBands"
+	local pts = {}
+	for _, key in ipairs(O.order) do table.insert(pts, O.bodies[key].c) end
+	table.insert(pts, O.wormhole.c)
+	local function cr(i, u) -- Catmull-Rom，端点重复
+		local p0, p1 = pts[math.max(1, i - 1)], pts[i]
+		local p2, p3 = pts[math.min(#pts, i + 1)], pts[math.min(#pts, i + 2)]
+		local u2, u3 = u * u, u * u * u
+		return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3)
+	end
+	local BANDS = {
+		{ push = 1.25, off = 0.0, w = 1.0, col = hex("8E9BFF"), t = 0.93 },
+		{ push = 1.32, off = 0.07, w = 0.75, col = hex("6FD3FF"), t = 0.95 },
+		{ push = 1.4, off = -0.06, w = 0.85, col = hex("C59BFF"), t = 0.95 },
+	}
+	local PER = 9 -- 每段（相邻两星之间）几片
+	for bi, bd in ipairs(BANDS) do
+		local n = 0
+		for i = 1, #pts - 1 do
+			for j = 0, PER - 1 do
+				local u = j / PER
+				local p = cr(i, u)
+				local a = cr(i, math.min(1, u + 0.05)) - p
+				local toHome = (O.HOME - p).Unit
+				local side = a.Magnitude > 1e-3 and a.Unit:Cross(toHome) or Vector3.xAxis
+				side = side.Magnitude > 1e-3 and side.Unit or Vector3.xAxis
+				local dist = (p - O.HOME).Magnitude
+				local q = O.HOME + (p - O.HOME) * bd.push + side * dist * bd.off * math.sin(n * 0.7 + bi)
+				local dq = (q - O.HOME).Magnitude
+				local dia = math.min(2000, dq * 0.256 * bd.w * (0.8 + 0.4 * math.sin(n * 1.3 + bi * 2))) -- 零件上限 2048
+				local sp = part({ Name = "Dust", Size = Vector3.new(dia, dia, 0.2), CFrame = CFrame.lookAt(q, O.HOME), Transparency = 1 }, dm)
+				local dc = Instance.new("Decal")
+				dc.Texture = "rbxasset://textures/ui/InGameMenu/BackgroundGlow.png"
+				dc.Face = Enum.NormalId.Front
+				dc.Color3 = bd.col
+				dc.Transparency = 0.2 + (bd.t - 0.93 + 0.03 * math.sin(n * 2.1 + bi)) * 3
+				dc.Parent = sp
+				n += 1
+			end
+		end
+	end
+	dm.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	dm.Parent = planets
+end
 SH:Destroy()
 
 planets.Parent = root

@@ -11,6 +11,7 @@
 ]]
 
 local B = require(script.Parent.BuildLib)
+local RBD = require(script.Parent.RollBoard) -- 展示牌共用边框（RBD.border）
 local hex = B.hex
 local C = B.C
 local V = Vector3.new
@@ -660,7 +661,11 @@ end
 --   UpgradeButton 变成盖在价格胶囊前面的透明命中件，带 ClickDetector（满级 MaxActivationDistance = 0），逻辑在服务器接 MouseClick。
 local BOARD = { bg = hex("0E2A4A"), row = hex("14385E"), rowEdge = hex("2C6FA0"), title = hex("9FF3FF"), sub = hex("BFEFFF"),
 	cyan = hex("4FD8FF"), slate = hex("5A6080"), ink = hex("101326"), dotOff = hex("1E2350"), dotOn = hex("7CF29A") }
-A.PILL = { u0 = 0.62, u1 = 0.97, v0 = 0.24 + 0.7 * 0.25, v1 = 0.24 + 0.7 * 0.75 } -- 价格胶囊在面板上的位置（比例）
+-- 12-03 用户（游玩时字太小 / 背后的 Frame 板删掉 / 边框和 Roll 牌一样窄）：删掉 B04 的 Frame 厚板，面板 5.1 × 2.5 → 6.0 × 2.6，
+--   边框用 RollBoard.border（牌面细线）；行内只剩等级徽章 + 名字（去掉「CATCHER」后缀）+「+100 → +250」大字 + 价格胶囊，
+--   等级圆点和分成百分比不再写在牌上。
+A.PANEL = Vector3.new(6.0, 2.6, 0.1)
+A.PILL = { u0 = 0.03 + 0.94 * 0.68, u1 = 0.03 + 0.94 * 0.97, v0 = 0.24 + 0.7 * 0.22, v1 = 0.24 + 0.7 * 0.78 } -- 价格胶囊在面板上的位置（比例）
 
 local function ui(class, props, parent)
 	local o = Instance.new(class)
@@ -675,10 +680,8 @@ local function label(parent, name, text, pos, size, color, align, z)
 	ui("UIStroke", { Color = BOARD.ink, Thickness = 2 }, t)
 	return t
 end
-local function catchText(bonus, share)
-	local t = "+" .. A.fmtCost(bonus or 0)
-	if share then t ..= (" +%d%%"):format(math.floor(share * 100 + 0.5)) end
-	return t
+local function catchText(bonus)
+	return "+" .. A.fmtCost(bonus or 0)
 end
 
 function A.updateBoard(board, level, info)
@@ -686,45 +689,31 @@ function A.updateBoard(board, level, info)
 	local maxed = d.nextName == nil
 	local lvl = A.LEVELS[math.clamp(level, 1, #A.LEVELS)]
 	local frame = board:FindFirstChild("Frame")
-	if frame then
-		frame.Color, frame.Material, frame.Transparency = BOARD.cyan, NEON, 0.3
-		frame:SetAttribute("PulseBase", 0.25)
-		frame:SetAttribute("PulseAmp", 0.45)
-		frame:SetAttribute("PulseSpeed", 2)
-		CS:AddTag(frame, "PulseFX")
-	end
+	if frame then frame:Destroy() end -- 12-03 用户：背后的 Frame 板删掉（旧场景里还有就顺手删）
 	local panel = board:FindFirstChild("Panel")
 	if panel then
-		panel.Color = BOARD.bg
+		panel.Color, panel.Size = BOARD.bg, A.PANEL
 		for _, g in ipairs(panel:GetChildren()) do
 			if g:IsA("SurfaceGui") then g:Destroy() end
 		end
 		local sg = ui("SurfaceGui", { Name = "Upgrades", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
 			PixelsPerStud = 70, LightInfluence = 0 }, panel)
 		local root = ui("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, sg)
-		label(root, "Title", "CATCHER", UDim2.fromScale(0.05, 0.03), UDim2.fromScale(0.9, 0.17), BOARD.title, Enum.TextXAlignment.Center)
+		RBD.border(root)
+		label(root, "Title", "CATCHER", UDim2.fromScale(0.05, 0.04), UDim2.fromScale(0.9, 0.16), BOARD.title, Enum.TextXAlignment.Center)
 		local row = ui("Frame", { Name = "Row", Position = UDim2.fromScale(0.03, 0.24), Size = UDim2.fromScale(0.94, 0.7),
 			BackgroundColor3 = BOARD.row, BackgroundTransparency = 0.08, ZIndex = 2 }, root)
 		ui("UICorner", { CornerRadius = UDim.new(0.14, 0) }, row)
 		ui("UIStroke", { Color = BOARD.rowEdge, Thickness = 2 }, row)
 		-- 等级徽章：圆底描边用当前等级色
-		local badge = ui("Frame", { Name = "Badge", Position = UDim2.fromScale(0.02, 0.14), Size = UDim2.fromScale(0.16, 0.56), BackgroundColor3 = hex("0B2038"), ZIndex = 3 }, row)
+		local badge = ui("Frame", { Name = "Badge", Position = UDim2.fromScale(0.025, 0.14), Size = UDim2.fromScale(0.15, 0.72), BackgroundColor3 = hex("0B2038"), ZIndex = 3 }, row)
 		ui("UIAspectRatioConstraint", { AspectRatio = 1 }, badge)
 		ui("UICorner", { CornerRadius = UDim.new(1, 0) }, badge)
 		ui("UIStroke", { Color = lvl.color, Thickness = 3 }, badge)
 		label(badge, "Lv", "LV" .. level, UDim2.fromScale(0.12, 0.22), UDim2.fromScale(0.76, 0.56), Color3.new(1, 1, 1), Enum.TextXAlignment.Center, 4)
-		label(row, "Name", string.upper(d.name or ""), UDim2.fromScale(0.2, 0.06), UDim2.fromScale(0.4, 0.24), BOARD.sub)
-		local value = maxed and ("CATCH " .. catchText(d.bonus, d.share))
-			or ("CATCH " .. catchText(d.bonus, d.share) .. " → " .. catchText(d.nextBonus, d.nextShare))
-		label(row, "Value", value, UDim2.fromScale(0.2, 0.34), UDim2.fromScale(0.4, 0.3), Color3.new(1, 1, 1))
-		local dots = ui("Frame", { Name = "Dots", BackgroundTransparency = 1, Position = UDim2.fromScale(0.2, 0.72), Size = UDim2.fromScale(0.36, 0.16), ZIndex = 3 }, row)
-		ui("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0.04, 0), VerticalAlignment = Enum.VerticalAlignment.Center }, dots)
-		for i = 1, #A.LEVELS do
-			local dot = ui("Frame", { Name = "Dot" .. i, Size = UDim2.fromScale(0.13, 1), BackgroundColor3 = i <= level and BOARD.dotOn or BOARD.dotOff, ZIndex = 4 }, dots)
-			ui("UIAspectRatioConstraint", { AspectRatio = 1 }, dot)
-			ui("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
-			ui("UIStroke", { Color = BOARD.dotOn, Thickness = 1.5 }, dot)
-		end
+		label(row, "Name", (string.upper(d.name or ""):gsub("%s*CATCHER$", "")), UDim2.fromScale(0.2, 0.08), UDim2.fromScale(0.46, 0.34), BOARD.sub)
+		local value = maxed and catchText(d.bonus) or (catchText(d.bonus) .. " → " .. catchText(d.nextBonus))
+		label(row, "Value", value, UDim2.fromScale(0.2, 0.44), UDim2.fromScale(0.46, 0.46), Color3.new(1, 1, 1))
 		local P = A.PILL
 		local pill = ui("Frame", { Name = "Pill", Position = UDim2.fromScale(P.u0, P.v0), Size = UDim2.fromScale(P.u1 - P.u0, P.v1 - P.v0),
 			BackgroundColor3 = maxed and BOARD.slate or A.BUY_GREEN, ZIndex = 5 }, root)

@@ -8,6 +8,8 @@
 	12-03 用户「展示牌保持一致、简洁明了」：外观统一成 RollBoard / Catcher 牌同款——深蓝面板 + 青色霓虹边框呼吸（PulseFX）、
 	  居中标题「CHANCES」、一块圆角行底里五档（色点 + 档名 + 进度条 + 百分比），底部一行三叶草「LUCK 1.25x」。纯公示，没有按钮。
 	  节点名不变（Root / Luck / Row1–5 / Bar.Fill / Pct），OB.set 改成递归查找。
+	12-03 用户（游玩时字太小 / 背后的 Frame 板删掉）：牌高 3.0 → 3.4；去掉 Frame 霓虹板，边框用 RollBoard.border（牌面细线）；
+	  进度条去掉，每档一行只剩色点 + 档名 + 百分比，字放大。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -25,13 +27,13 @@ OB.TIERS = {
 }
 OB.DEFAULT = { 0.488, 0.32, 0.13, 0.05, 0.012 }
 OB.TILT = math.rad(20)
-OB.W, OB.H, OB.BOTTOM = 5.6, 3.0, 1.0
+OB.W, OB.H, OB.BOTTOM = 5.6, 3.4, 1.0
 
 local RAINBOW = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, hex("FF5E7A")), ColorSequenceKeypoint.new(0.2, hex("FFB33D")), ColorSequenceKeypoint.new(0.4, hex("FFE45C")),
 	ColorSequenceKeypoint.new(0.6, hex("3BD85C")), ColorSequenceKeypoint.new(0.8, hex("4F8BFF")), ColorSequenceKeypoint.new(1, hex("A46BFF")),
 })
-local CS = game:GetService("CollectionService")
+local RBD = require(script.Parent.RollBoard)
 local CLOVER = "rbxassetid://132692447178804" -- 同 RollBoard.ICONS.clover
 
 local function new(class, props, parent)
@@ -63,41 +65,32 @@ function OB.build(cf, parent, opts)
 	B.box(V(0.35, OB.BOTTOM + 0.2, 0.35), cf * CFrame.new(0, (OB.BOTTOM + 0.2) / 2, 0.5), { Name = "Post", Color = C.graphite2 }, m)
 	local center = cf * CFrame.new(0, OB.BOTTOM + OB.H / 2 * math.cos(OB.TILT), OB.H / 2 * math.sin(OB.TILT)) * CFrame.Angles(OB.TILT, 0, 0)
 	local board = B.box(V(OB.W, OB.H, 0.2), center, { Name = "Board", Color = hex("0E2A4A") }, m)
-	local frame = B.box(V(OB.W + 0.2, OB.H + 0.2, 0.12), center * CFrame.new(0, 0, 0.08), { Name = "Frame", Color = hex("4FD8FF"), Material = Enum.Material.Neon, Transparency = 0.3 }, m)
-	frame:SetAttribute("PulseBase", 0.25) -- 和 RollBoard 同款青边呼吸
-	frame:SetAttribute("PulseAmp", 0.45)
-	frame:SetAttribute("PulseSpeed", 2)
-	CS:AddTag(frame, "PulseFX")
 	if not opts.lite then
 		local sg = new("SurfaceGui", { Name = "Odds", Face = Enum.NormalId.Front, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
 			PixelsPerStud = 70, LightInfluence = 0 }, board)
 		local root = new("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, sg)
-		txt(root, "Title", "CHANCES", UDim2.fromScale(0.05, 0.02), UDim2.fromScale(0.9, 0.15), hex("9FF3FF"), Enum.TextXAlignment.Center)
-		local list = new("Frame", { Name = "List", Position = UDim2.fromScale(0.03, 0.19), Size = UDim2.fromScale(0.94, 0.64), BackgroundColor3 = hex("14385E"), BackgroundTransparency = 0.08, ZIndex = 2 }, root)
+		RBD.border(root)
+		txt(root, "Title", "CHANCES", UDim2.fromScale(0.05, 0.025), UDim2.fromScale(0.9, 0.13), hex("9FF3FF"), Enum.TextXAlignment.Center)
+		local list = new("Frame", { Name = "List", Position = UDim2.fromScale(0.04, 0.165), Size = UDim2.fromScale(0.92, 0.68), BackgroundColor3 = hex("14385E"), BackgroundTransparency = 0.08, ZIndex = 2 }, root)
 		new("UICorner", { CornerRadius = UDim.new(0.08, 0) }, list)
 		new("UIStroke", { Color = hex("2C6FA0"), Thickness = 2 }, list)
 		for i, t in ipairs(OB.TIERS) do
-			local row = new("Frame", { Name = "Row" .. i, Position = UDim2.fromScale(0.03, 0.04 + (i - 1) * 0.186), Size = UDim2.fromScale(0.94, 0.17), BackgroundTransparency = 1, ZIndex = 3 }, list)
-			local dot = new("Frame", { Name = "Dot", Position = UDim2.fromScale(0, 0.2), Size = UDim2.fromScale(0.06, 0.6), BackgroundColor3 = t.rainbow and Color3.new(1, 1, 1) or t.color, ZIndex = 4 }, row)
+			local row = new("Frame", { Name = "Row" .. i, Position = UDim2.fromScale(0.04, 0.03 + (i - 1) * 0.19), Size = UDim2.fromScale(0.92, 0.18), BackgroundTransparency = 1, ZIndex = 3 }, list)
+			local dot = new("Frame", { Name = "Dot", Position = UDim2.fromScale(0, 0.18), Size = UDim2.fromScale(0.1, 0.64), BackgroundColor3 = t.rainbow and Color3.new(1, 1, 1) or t.color, ZIndex = 4 }, row)
 			new("UIAspectRatioConstraint", { AspectRatio = 1 }, dot)
 			new("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
 			new("UIStroke", { Color = hex("101326"), Thickness = 1.5 }, dot)
 			if t.rainbow then new("UIGradient", { Color = RAINBOW, Rotation = 45 }, dot) end
-			txt(row, "Name", t.name, UDim2.fromScale(0.07, 0.02), UDim2.fromScale(0.3, 0.96), Color3.new(1, 1, 1), nil, 4)
-			local bar = new("Frame", { Name = "Bar", Position = UDim2.fromScale(0.39, 0.3), Size = UDim2.fromScale(0.38, 0.4), BackgroundColor3 = hex("0B1F38"), ZIndex = 4 }, row)
-			new("UICorner", { CornerRadius = UDim.new(1, 0) }, bar)
-			local fill = new("Frame", { Name = "Fill", Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = t.rainbow and Color3.new(1, 1, 1) or t.color, ZIndex = 5 }, bar)
-			new("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
-			if t.rainbow then new("UIGradient", { Color = RAINBOW }, fill) end
-			txt(row, "Pct", "0%", UDim2.fromScale(0.79, 0.02), UDim2.fromScale(0.21, 0.96), t.rainbow and hex("FFB347") or t.color, Enum.TextXAlignment.Right, 4)
+			txt(row, "Name", t.name, UDim2.fromScale(0.08, 0), UDim2.fromScale(0.55, 1), Color3.new(1, 1, 1), nil, 4)
+			txt(row, "Pct", "0%", UDim2.fromScale(0.6, 0), UDim2.fromScale(0.4, 1), t.rainbow and hex("FFB347") or t.color, Enum.TextXAlignment.Right, 4)
 		end
 		-- 底部一行：三叶草 + LUCK 倍率（和 RollBoard 幸运行同一个图标）
-		local foot = new("Frame", { Name = "LuckLine", Position = UDim2.fromScale(0.2, 0.855), Size = UDim2.fromScale(0.6, 0.12), BackgroundTransparency = 1 }, root)
+		local foot = new("Frame", { Name = "LuckLine", Position = UDim2.fromScale(0.15, 0.855), Size = UDim2.fromScale(0.7, 0.12), BackgroundTransparency = 1 }, root)
 		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0.02, 0) }, foot)
 		local icon = new("ImageLabel", { Name = "Icon", BackgroundTransparency = 1, Image = CLOVER, Size = UDim2.fromScale(0.15, 1), ZIndex = 3, LayoutOrder = 1 }, foot)
 		new("UIAspectRatioConstraint", { AspectRatio = 1 }, icon)
-		local luck = txt(foot, "Luck", "LUCK 1x", UDim2.new(), UDim2.fromScale(0.62, 0.9), hex("7CF29A"))
+		local luck = txt(foot, "Luck", "LUCK 1x", UDim2.new(), UDim2.fromScale(0.6, 1), hex("7CF29A"))
 		luck.LayoutOrder = 2
 		OB.set(m, OB.DEFAULT, 1)
 	end
@@ -118,8 +111,8 @@ function OB.set(sign, odds, luck)
 		local row = root:FindFirstChild("Row" .. i, true)
 		local p = odds and odds[i] or 0
 		if row then
-			local fill = row.Bar.Fill
-			fill.Size = UDim2.fromScale(math.clamp(p / 0.6, p > 0 and 0.04 or 0, 1), 1)
+			local bar = row:FindFirstChild("Bar") -- 12-03 起不画进度条
+			if bar then bar.Fill.Size = UDim2.fromScale(math.clamp(p / 0.6, p > 0 and 0.04 or 0, 1), 1) end
 			row.Pct.Text = string.format("%.1f%%", p * 100)
 		end
 	end

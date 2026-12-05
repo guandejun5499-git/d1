@@ -25,8 +25,10 @@
 	    穿门方向（cleanup 还原）；返航从最后一圈的速度平滑接到台上空竖直下降。
 	  每道门（掠过门在 gate 时刻、绕圈门在一圈结束）都和服务器时刻对齐，调用方每帧 runTo(t − t0) 即可。
 	  段类型 show.segment.type：ascent / flyby / transfer / orbit / return / land（带 .body；flyby 段另有 G / dir / radial，
-	    最后一圈 orbit 段 final = true）；show.velocity 当前速度向量、show.warp 跃迁 0–1、show.boostKick 助推 0–1。
+	    最后一圈 orbit 段 final = true）；show.velocity 当前速度向量、show.warp 跃迁 0–1、show.boostKick 助推 0–1、show.arriveKick 进入一颗星的减速冲击 1 → 0（A8）。
 	  show:boost(i)：掠过门 PERFECT 时逻辑调（纯表现，不改门时刻），见 FS.boost；show:boostEntry()：入轨门 PERFECT，只播特效。
+	  F10（12-04）：plan.teaser = { body, start, finish } 时最后一圈后插 teaser 段（Level2Teaser 播，镜头写 show.teaserCam），
+	    返航从 teaser.finish 开始；逻辑只需排 plan，不用另外调。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -37,6 +39,7 @@ local FX = require(script.Parent.ShowFX)
 local CA = require(script.Parent.CatchArms)
 local CatchShow = require(script.Parent.CatchShow)
 local Sound = require(script.Parent.SoundBank)
+local Teaser = require(script.Parent.Level2Teaser)
 local CS = game:GetService("CollectionService")
 
 local V = Vector3.new
@@ -69,6 +72,8 @@ local function modelOf(key) return key:sub(1, 1):upper() .. key:sub(2) end
 local FLY_SHARE = 0.6 -- 掠过门之间没有转场时间时，掠过窗口里贴着星球擦过的部分，其余给星间跃迁（有转场时整个窗口都是擦过）
 local WARP_SPEED = 240 -- 转场速度超过这个（studs/s）开始出跃迁光线，WARP_FULL 时最满
 local WARP_FULL = 700
+local WARP_STAR = 140 -- 星点拉丝起始速度（A8）
+local ARRIVE_TIME = 0.8 -- 进入一颗星（转场 → 掠过 / 绕行）的减速冲击：镜头读 show.arriveKick 收一下视野（A8）
 local TURN_MAX = 220 -- 火箭转向最快（度 / 秒）
 
 ------------------------------------------------------------------ 拖尾 / 光球
@@ -177,6 +182,24 @@ function FS.attach(rocket)
 	wp.Transparency = NumberSequence.new({ NSK(0, 1), NSK(0.15, 0.35), NSK(0.8, 0.5), NSK(1, 1) })
 	wp.Parent = wd
 	H.warp, H.warpDisc = wp, wd
+	-- 星点拉丝（A8）：同一块薄板再喷一层细小的星点，压成细长线；比跃迁光线更早出现（WARP_STAR 起），转场一开始就有速度感
+	local st = Instance.new("ParticleEmitter")
+	st.Name = "StarStreak"
+	st.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	st.Color = ColorSequence.new(B.hex("D8ECFF"))
+	st.LightEmission, st.LightInfluence = 1, 0
+	st.Shape = Enum.ParticleEmitterShape.Box
+	st.EmissionDirection = Enum.NormalId.Bottom
+	st.Orientation = Enum.ParticleOrientation.VelocityParallel
+	st.LockedToPart = true
+	st.Rate = 0
+	st.Lifetime = NumberRange.new(0.3, 0.45)
+	st.Speed = NumberRange.new(180, 240)
+	st.Size = NumberSequence.new({ NSK(0, 0.45), NSK(1, 0.2) })
+	st.Squash = NumberSequence.new(5)
+	st.Transparency = NumberSequence.new({ NSK(0, 1), NSK(0.2, 0.2), NSK(1, 1) })
+	st.Parent = wd
+	H.stars = st
 	-- 助推破风锥（F2）：罩在机头外的 ForceField 圆锥，尖朝前；FS.at 按助推衰减淡出
 	local sh = B.cone(9 * s, 12 * s, anchor.CFrame, { Name = "BoostShock", Material = Enum.Material.ForceField, Color = BOOST,
 		Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }, folder)
@@ -351,6 +374,16 @@ local function planRoute(S, plan, t0, padTop, fromPad)
 	-- 返航：从最后一圈的速度平滑接到台上空、竖直往下（降落段的速度）；降落（时刻同服务器：landStart、duration）
 	local last = anchors[#anchors]
 	local lastEnd = last.t0 + last.dur
+	-- F10 关卡 2 预告（12-04，和逻辑商定）：plan.teaser = { body, start, finish }，最后一圈结束后插一段，火箭沿最后一圈的
+	-- 轨道照原角速度继续绕，镜头和特效交给 Level2Teaser；返航从 teaser.finish 开始（landStart / duration 逻辑已顺延）
+	local tz = plan.teaser
+	if tz and last.type == "orbit" and tz.finish and tz.finish - t0 > lastEnd + 0.1 then
+		local b, lapDur = O.bodies[last.body], math.max(last.dur, 0.1)
+		local tsg = { type = "teaser", body = last.body, teaser = tz.body, t0 = lastEnd, dur = tz.finish - t0 - lastEnd }
+		tsg.pos = function(u) return O.pt(b, b.a0 + math.pi * 2 * (u * tsg.dur / lapDur)) end
+		table.insert(segs, tsg)
+		last, lastEnd = tsg, tsg.t0 + tsg.dur
+	end
 	local hover = padTop + V(0, 45 * S13, 0)
 	local landDur = math.max(plan.duration - plan.landStart, 0.1)
 	local landV = (hover - padTop).Magnitude / landDur * (S.opts.live and 1 or 2.2)
@@ -383,7 +416,8 @@ function FS.prepare(rocket, padCF, legs, opts)
 				local gate = m and m:FindFirstChild("OrbitGate")
 				if gate and not S.gatePivots[gate] then
 					S.gatePivots[gate] = gate:GetPivot()
-					gate:PivotTo(CFrame.lookAt(sg.G, sg.G + sg.dir, sg.radial))
+					G.setKind(gate, "skim") -- M10（12-04）：途经星的门换成掠过门样式并侧倾，cleanup 还原
+					gate:PivotTo(CFrame.lookAt(sg.G, sg.G + sg.dir, sg.radial) * CFrame.Angles(0, G.SKIM_TILT, 0))
 				end
 			end
 		end
@@ -450,9 +484,11 @@ function FS.prepare(rocket, padCF, legs, opts)
 			local b = O.bodies[sg.body]
 			ev(sg.t0, function() Sound.play("flyby", nil, 0.9 + 0.08 * (i % 4)) end)
 			ev(sg.gate, function()
-				-- 门已转到正对穿门方向：环的轴 = 飞行方向
-				local side = sg.dir:Cross(sg.radial).Unit
-				local gcf = CFrame.fromMatrix(sg.G, side, sg.dir)
+				-- 门已转到正对穿门方向并侧倾 G.SKIM_TILT（M10）：闪光环的轴跟门的轴一致
+				local axis = CFrame.fromAxisAngle(sg.radial.Unit, G.SKIM_TILT):VectorToWorldSpace(sg.dir)
+				local side = axis:Cross(sg.radial).Unit
+				local gcf = CFrame.fromMatrix(sg.G, side, axis)
+				Sound.play("skim", nil, 0.95 + 0.05 * (i % 3))
 				local c = S.fever and Color3.new(1, 1, 1) or FLYBY
 				FX.ring(gcf, b.gateR * 0.9, b.gateR * 1.8, c, 0.45, { width = 0.6, height = 0.25 })
 				FX.sparks(sg.G, 18, 1, { Color3.new(1, 1, 1), S.fever and RAINBOW[(i % #RAINBOW) + 1] or FLYBY })
@@ -635,13 +671,38 @@ function FS.at(S, t)
 	elseif sg.type == "land" then centreWeight = 0 end
 	local centreOffset = .5 * (S.rocket:GetAttribute("Height") or 0) * S.rocket:GetScale() * centreWeight
 	S.rocket:PivotTo(q + p - q.UpVector * centreOffset)
+	-- A8：从转场 / 上升进入一颗星的掠过 / 绕行段 → 减速冲击（只在自己的飞行里出冲击波，镜头读 show.arriveKick）
+	local prev = S.segment
+	if prev and prev ~= sg and (prev.type == "transfer" or prev.type == "ascent") and (sg.type == "flyby" or sg.type == "orbit") then
+		S.arriveT = t
+		if S.opts.worldFever ~= false and dir.Magnitude > 1e-3 then
+			local d = dir.Unit
+			local side = d:Cross(math.abs(d.Y) < 0.95 and Vector3.yAxis or Vector3.xAxis).Unit
+			local sc = S.rocket:GetScale()
+			FX.ring(CFrame.fromMatrix(p + d * 10 * sc, side, d), 4 * sc, 42 * sc, B.hex("D8ECFF"), 0.75, { width = 1.4 * sc, height = 0.2, t0 = 0.35, grow = 0.5 })
+		end
+	end
+	S.arriveKick = S.arriveT and clamp01(1 - (t - S.arriveT) / ARRIVE_TIME) or 0
 	S.position, S.segment, S.progress = p, sg, u
+	-- F10 关卡 2 预告：只在自己的飞行里播（邻居 worldFever = false 不播）
+	if sg.type == "teaser" and S.opts.worldFever ~= false then
+		if not S.teaser then S.teaser = Teaser.new(S, sg) end
+		if not S.teaser.closed then S.teaser:at(t - sg.t0) end
+	elseif S.teaser and not S.teaser.closed then
+		S.teaser:close()
+	end
 	if S.catchShow and sg.type == "land" then
 		S.catchShow:land(u, sg.dur)
 	elseif S.catch and not S.catchShow then
 		local pose
 		if sg.type == "ascent" and S.opts.fromPad then pose = smooth(u / 0.06) end
-		if sg.type == "land" then pose = 1 - smooth((u - 0.86) / 0.14) * (1 - S.catchClosed) end
+		if sg.type == "land" then
+			pose = 1 - smooth((u - 0.86) / 0.14) * (1 - S.catchClosed)
+			if u >= 0.8 and not S.wingsFolded and RK.hasWings(S.rocket) then -- 12-04：先折太阳翼再合（演示路径）
+				S.wingsFolded = true
+				RK.setWings(S.rocket, true, 0.2)
+			end
+		end
 		if pose then CA.setPose(S.catch, pose) end
 	end
 	-- 喷口光球跟着喷口
@@ -659,6 +720,8 @@ function FS.at(S, t)
 		S.boostKick = kick
 		w = math.max(w, kick)
 		H.warp.Rate = 260 * w
+		local ws = (sg.type == "transfer" or sg.type == "return") and clamp01((v - WARP_STAR) / (WARP_FULL - WARP_STAR)) or 0
+		H.stars.Rate = 140 * math.max(ws, kick)
 		if kick > 0 or H.shock.Transparency < 1 then
 			local d = (dir.Magnitude > 1e-3) and dir.Unit or q.UpVector
 			local side = d:Cross(math.abs(d.Y) < 0.95 and Vector3.yAxis or Vector3.xAxis).Unit
@@ -676,7 +739,7 @@ function FS.at(S, t)
 				S:flame(kick == 0 and 1 or want, S.flameState[2], S.flameState[3])
 			end
 		end
-		if w > 0 and dir.Magnitude > 1e-3 then
+		if (w > 0 or H.stars.Rate > 0) and dir.Magnitude > 1e-3 then
 			local d = dir.Unit
 			local side = d:Cross(math.abs(d.Y) < 0.95 and Vector3.yAxis or Vector3.xAxis).Unit
 			H.warpDisc.CFrame = CFrame.fromMatrix(p + d * (34 * sc), side, d)
@@ -707,6 +770,7 @@ function FS.play(S)
 end
 
 function FS.cleanup(S)
+	if S.teaser then Teaser.cleanup(S.teaser) end
 	if S.fever and S.opts.worldFever ~= false then
 		for _, sg in ipairs(S.segs) do
 			if sg.body then setOrbitFever(S, sg.body, false) end
@@ -714,7 +778,10 @@ function FS.cleanup(S)
 	end
 	if S.gatePivots then
 		for gate, cf in pairs(S.gatePivots) do
-			if gate.Parent then gate:PivotTo(cf) end
+			if gate.Parent then
+				G.setKind(gate, nil)
+				gate:PivotTo(cf)
+			end
 		end
 		S.gatePivots = nil
 	end

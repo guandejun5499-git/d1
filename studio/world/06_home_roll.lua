@@ -26,8 +26,9 @@ local RBD = require(SH.RollBoard)
 -- 要建的家园：0 = 玩家自家（全量），1–5 = 邻居（简化版 LITE：保留轮廓和主色，去掉细节件、文字牌和点光源）
 local TARGETS = { 0, 1, 2, 3, 4, 5 }
 
--- 邻居简化版：部件台一律摆待机态（环灯暗、无悬浮部件、无价格卡），删掉虚线环、名牌和概率牌
-local LITE_DROP = { Dash = true, SlotPlate = true, OddsSign = true }
+-- 邻居简化版：部件台一律摆待机态（环灯暗、无悬浮部件、无价格卡），删掉虚线环和名牌
+-- 12-04 A2：概率牌保留（和右边的升级牌一样只剩无字底板），按钮两侧左右对称
+local LITE_DROP = { Dash = true, SlotPlate = true }
 
 local function build(K, LITE)
 	local HOME_COLOR = B.homeColor(K)
@@ -81,9 +82,10 @@ local function build(K, LITE)
 	bl.Parent = button
 
 	-- 概率公示牌（Roll 按钮旁始终公示；五档 + 当前总幸运，运行时由逻辑调用 OddsBoard.set 刷新）
-	OB.build(L(8.6, 0, 11.7), m, { lite = LITE })
+	-- 12-04 A2：两块牌和按钮底盘（Ø4.6）之间的空隙左右都是 1.6（原来左 0.9 / 右 2.3）
+	OB.build(L(9.3, 0, 11.7), m, { lite = LITE })
 	-- S2 Roll 升级全息牌（按钮右手边，后仰斜面板；运行时由逻辑调用 RollBoard.set 刷新）
-	RBD.build(L(-5.4, 0, 11.7), m, { lite = LITE })
+	RBD.build(L(-4.7, 0, 11.7), m, { lite = LITE })
 
 	if LITE then B.lite(m, LITE_DROP) end
 	m.Parent = folder

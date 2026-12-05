@@ -158,6 +158,10 @@ function ES.at(S, t)
 				local freq = 16 + 22 * u
 				ang = math.sin((t - ES.SHAKE0) * freq) * amp
 				if e.burst - t < 0.25 then hop = math.sin((e.burst - t) / 0.25 * math.pi) * 0.35 end
+				if live() and t >= (e.nextShake or 0) then -- 12-04 F13：摇晃咔嗒声，越晃越密、越高
+					Sound.play("eggShake", nil, 1 + 0.3 * u)
+					e.nextShake = t + 0.32 - 0.16 * u
+				end
 			end
 			e.egg:PivotTo(e.home * CF(0, y + hop, 0) * CFrame.Angles(0, 0, ang) * CFrame.Angles(ang * 0.4, 0, 0))
 			-- 裂纹：0.45 → 0，最后 0.4 s 变成稀有度色
@@ -273,9 +277,9 @@ local function pop(S, e, i, t)
 	FX.ring(CF(e.base.Position + V(0, 0.08, 0)), 1, 7 + e.rarity, rc, 0.7, { width = 0.45, grow = 1.2 })
 	FX.sparks(pc, 30 + e.rarity * 8, 1, { Color3.new(1, 1, 1), rc })
 	FX.shake(pc, 0.2 + 0.15 * e.rarity, 0.2)
-	if live() then
-		Sound.play("reveal", nil, 0.9 + 0.1 * e.rarity)
-		Sound.play("shard", nil, 1)
+	if live() then -- 12-04 F13：碎裂 + 按档位升调的出货音
+		Sound.play("eggCrack")
+		Sound.play("eggReveal" .. math.clamp(e.rarity, 1, 4))
 	end
 	if e.rarity >= 2 then
 		local host = anchor("EggColumn", e.base)
@@ -296,7 +300,7 @@ local function pop(S, e, i, t)
 		screenFlash(Color3.new(1, 1, 1))
 		FX.shake(pc, 0.8, 0.4)
 		FX.ring(CF(e.base.Position + V(0, 0.12, 0)), 2, 16, hex("FFD050"), 1.1, { width = 0.6, grow = 1.5 })
-		if live() then Sound.chord("unlock") Sound.play("super", nil, 1.2) end
+		if live() then Sound.play("legendary") Sound.play("super", nil, 1.2) end
 		-- 金色放射光芒：竖在蛋后面、面朝观众，慢转
 		local cf = CFrame.lookAt(pc + V(0, 1.6, 0), pc + V(0, 1.6, 0) + S.stage.LookVector) * CF(0, 0, 0.8)
 		local host = anchor("LegendRays", cf)

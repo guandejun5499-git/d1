@@ -3,9 +3,9 @@
 	出生点 (0, −6.5)：青色圆环 + 指向发射台（−Z）的箭头，纯装饰不碰撞（SpawnLocation 本体在 02 里设为透明薄片）。
 	三个店铺 (−30, −18 / 0 / 18)，正面朝家园中心（+X）——S3 成品（12-01，原画 A-C4；按 1 倍搭好后整店 ScaleTo 1.6，底板 12.2）：
 	  Shop_1 机器人蛋台：双层圆台 + 青色光圈 + 光柱 + 展示蛋（子 Model「EggSpin」，属性 EggKey，默认 moon；慢转 + 上下浮）
-	    + 右侧传说机器人全息（带扫描线）+ 紫色圆弧拱门；招牌「ROBOT EGGS」+ 第二行金币蛋价（Economy.EGGS[1].price）
-	  Shop_2 Robux 礼包台：矮圆台 + 大金礼盒（子 Model「Gift」，轻弹跳）+ 彩虹丝带 + 白蝴蝶结 + 星芒；招牌「R$ GIFT」/「4 PASSES」
-	  Shop_3 回收站：白色大回收桶 + 绿腰带 + 绿光投料口（星点）+ 正面三箭头循环标；招牌「SELL PARTS」；F8 挂点 Attachment「SellMouth」（投料口上方）
+	    + 右侧传说机器人全息（带扫描线）+ 紫色圆弧拱门；招牌「ROBOT EGGS」
+	  Shop_2 Robux 礼包台：矮圆台 + 大金礼盒（子 Model「Gift」，轻弹跳）+ 彩虹丝带 + 白蝴蝶结 + 星芒；招牌「SHOP」
+	  Shop_3 回收站：白色大回收桶 + 绿腰带 + 绿光投料口（星点）+ 正面三箭头循环标；招牌「SELL」；F8 挂点 Attachment「SellMouth」（投料口上方）
 	  每店 Base 上挂 Attachment「ShopPrompt」（正面中间、离地 2.5），Model 属性 ShopKind = eggs / gift / sell，逻辑在这里接 E 交互；
 	  头顶大招牌 = Base 上 Attachment「HintAnchor」里的 BillboardGui「ShopSign」（Card.Title / Card.Sub.Price，逻辑可改字）。
 	  动效全在客户端 RocketFX：SpinFX + SpinFollowParent + BobAmp / BobSpeed（蛋、礼盒），PulseFX（光圈、光柱、全息、投料口），RainbowFX（丝带）。
@@ -283,9 +283,10 @@ local function build(K, LITE)
 
 	-- 种类、建造函数、底边颜色、招牌高度（缩放后的世界高度）、招牌字
 	local KINDS = {
-		{ "eggs", eggStand, VIOLET, 14.8, "ROBOT EGGS", { coin = EGG_PRICE } },
-		{ "gift", giftStand, GOLD, 12.6, "R$ GIFT", "4 PASSES" },
-		{ "sell", recycler, GREEN, 11.4, "SELL PARTS" },
+		-- 12-03 用户：店名改成 SELL / SHOP / ROBOT EGGS，第二行描述（蛋价、4 PASSES）去掉
+		{ "eggs", eggStand, VIOLET, 14.8, "ROBOT EGGS" },
+		{ "gift", giftStand, GOLD, 12.6, "SHOP" },
+		{ "sell", recycler, GREEN, 11.4, "SELL" },
 	}
 	for i, z in ipairs({ -18, 0, 18 }) do
 		local K = KINDS[i]

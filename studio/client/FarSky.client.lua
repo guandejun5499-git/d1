@@ -10,15 +10,25 @@
 	发现时 2.5 s 淡入（LocalTransparencyModifier 1 → 0），再把关掉的东西恢复成别的脚本最后设的值。
 	隐藏期间新加进模型的东西（解锁特效等）也会被藏起来；远星是 Persistent 模型，进服后才串流下来，用 ChildAdded 接住。
 	HUD 航线 / 星球图标和「解锁本星系所有星球」公告是逻辑会话的 UI，用 Orbits.visible(key, MaxDest) 判断。
+	12-04 A8 精修：
+	- 发现时刻：进服 6 s 后才发生的发现（落地结算 / 飞行中靠近），每颗新星先亮成一颗星芒（发光球 + 十字光条，朝向镜头），
+	  0.5 s 后星球开始淡入，同时出一圈扩散光环 + planetUnlock 音（每档一次）。进服读存档时的显示不放这段。
+	- 轨道虚线远近（月球除外）：已显示的星，镜头离星心 < 轨道半径 × 3 时虚线全亮，> × 10 时再淡一半（LocalTransparencyModifier 0 → 0.5），每 0.25 s 更新。
 ]]
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
 local player = Players.LocalPlayer
 local SH = game.ReplicatedStorage:WaitForChild("OrbitShared")
 local O = require(SH:WaitForChild("Orbits"))
+local FX = require(SH:WaitForChild("ShowFX"))
+local Bank = require(SH:WaitForChild("SoundBank"))
 local planets = workspace:WaitForChild("OrbitWorld"):WaitForChild("Planets")
 
 local FADE = 2.5
+local START = os.clock()
+local LIVE_AFTER = 6 -- 进服这么久之后的发现才放「发现时刻」
+local DELAY = 0.5 -- 星芒亮起后星球开始淡入的延迟
+local ICE = Color3.fromHex("D8ECFF")
 local TOGGLE = { "ParticleEmitter", "Beam", "Trail", "PointLight", "SpotLight", "SurfaceLight", "BillboardGui", "SurfaceGui", "Highlight" }
 
 -- 每一档（RevealAt = 1、2）一组：{ shown, fading（开始时刻）, hidden = { [实例] = 别的脚本想要的值 }, conns }
@@ -95,11 +105,87 @@ local function finish(t)
 	t.hidden = {}
 end
 
+-- 发现时刻：星芒（发光球 + 两条十字光条，每帧朝向镜头）→ 收成星球；光环从星球边缘扩出去
+local function part(name, size, color, parent)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Size = size
+	p.Parent = parent
+	return p
+end
+
+local function flare(c, r)
+	local f = Instance.new("Folder")
+	f.Name = "_DiscoverFX"
+	f.Archivable = false
+	f.Parent = workspace
+	local ball = part("Flare", Vector3.one, ICE, f)
+	ball.Shape = Enum.PartType.Ball
+	local bars = { part("RayA", Vector3.one, ICE, f), part("RayB", Vector3.one, ICE, f) }
+	local t0, DUR = os.clock(), 2.2
+	local conn
+	conn = Run.RenderStepped:Connect(function()
+		local t = os.clock() - t0
+		local cam = workspace.CurrentCamera
+		if t >= DUR or not cam then
+			conn:Disconnect()
+			f:Destroy()
+			return
+		end
+		-- 0–0.35 s 亮起放大，0.35–DUR 收小淡出（星球同时在淡入）
+		local up = math.clamp(t / 0.35, 0, 1)
+		local down = math.clamp((t - 0.35) / (DUR - 0.35), 0, 1)
+		local k = (1 - (1 - up) ^ 3) * (1 - down * down)
+		local toCam = (cam.CFrame.Position - c).Unit
+		local right = toCam:Cross(Vector3.yAxis)
+		if right.Magnitude < 0.01 then right = Vector3.xAxis end
+		right = right.Unit
+		local upV = right:Cross(toCam).Unit
+		local fc = CFrame.fromMatrix(c + toCam * r * 1.05, right, upV)
+		ball.Size = Vector3.one * math.max(0.1, r * (0.25 + 0.75 * k))
+		ball.CFrame = fc
+		ball.Transparency = 1 - k * 0.9
+		local len, th = r * (1.2 + 3.3 * k), math.max(0.2, r * 0.05 * k)
+		bars[1].Size, bars[1].CFrame = Vector3.new(len, th, th), fc * CFrame.Angles(0, 0, math.rad(12 + 20 * t))
+		bars[2].Size, bars[2].CFrame = Vector3.new(len * 0.7, th, th), fc * CFrame.Angles(0, 0, math.rad(102 + 20 * t))
+		bars[1].Transparency, bars[2].Transparency = 1 - k * 0.85, 1 - k * 0.85
+	end)
+	task.delay(DELAY, function()
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		local toCam = (cam.CFrame.Position - c).Unit
+		local right = toCam:Cross(Vector3.yAxis)
+		right = (right.Magnitude < 0.01 and Vector3.xAxis or right.Unit)
+		local ring = FX.ring(CFrame.fromMatrix(c, right, toCam), r * 1.1, r * 2.8, ICE, 1.4, { width = r * 0.1, grow = 0.6, t0 = 0.25 })
+		if ring then ring.Name = "DiscoverRing" end
+	end)
+end
+
+local function discover(n)
+	local first = true
+	local function one(c, r)
+		flare(c, r)
+		if first then
+			first = false
+			Bank.play(n <= 1 and "planetUnlock1" or "planetUnlock3")
+		end
+	end
+	for key, b in pairs(O.bodies) do
+		if b.revealAt == n then one(b.c, b.r) end
+	end
+	if O.wormhole.revealAt == n then one(O.wormhole.c, O.wormhole.r) end
+end
+
 local function reveal(n)
 	local t = tier(n)
 	if t.shown then return end
 	t.shown = true
-	t.fading = os.clock()
+	local live = os.clock() - START > LIVE_AFTER and next(t.hidden) ~= nil
+	t.fading = os.clock() + (live and DELAY or 0)
+	if live then discover(n) end
 end
 
 for _, m in ipairs(planets:GetChildren()) do hideModel(m) end
@@ -111,9 +197,43 @@ player:GetAttributeChangedSignal("MaxDest"):Connect(function()
 	end
 end)
 
+-- 轨道虚线远近（已显示、不在淡入中的星）
+local dashes = {} -- [model] = { OrbitDash parts }
+local function tierBusy(m)
+	local n = m:GetAttribute("RevealAt")
+	local t = n and tiers[n]
+	return t ~= nil and (not t.shown or t.fading ~= nil)
+end
+local lastDash = 0
+local function updateDashes(cam)
+	local pos = cam.CFrame.Position
+	for key, b in pairs(O.bodies) do
+		local m = planets:FindFirstChild(key:sub(1, 1):upper() .. key:sub(2))
+		if m and key ~= "moon" and not tierBusy(m) then -- 月球是首飞的指引，虚线保持全亮
+			local list = dashes[m]
+			if not list or #list == 0 then
+				list = {}
+				for _, d in ipairs(m:GetDescendants()) do
+					if d.Name == "OrbitDash" and d:IsA("BasePart") then table.insert(list, d) end
+				end
+				dashes[m] = list
+			end
+			local x = math.clamp(((pos - b.c).Magnitude / b.orbit - 3) / 7, 0, 1)
+			local want = 0.5 * x * x * (3 - 2 * x)
+			for _, d in ipairs(list) do
+				if math.abs(d.LocalTransparencyModifier - want) > 0.02 then d.LocalTransparencyModifier = want end
+			end
+		end
+	end
+end
+
 -- 靠近「上一颗」星就发现：RevealAt = n 看 O.order[n]
 Run.RenderStepped:Connect(function()
 	local cam = workspace.CurrentCamera
+	if cam and os.clock() - lastDash > 0.25 then
+		lastDash = os.clock()
+		updateDashes(cam)
+	end
 	for n, t in pairs(tiers) do
 		if t.fading then
 			local u = math.clamp((os.clock() - t.fading) / FADE, 0, 1)

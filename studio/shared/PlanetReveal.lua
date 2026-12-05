@@ -28,6 +28,8 @@ local O = require(script.Parent.Orbits)
 local G = require(script.Parent.OrbitGate)
 local FX = require(script.Parent.ShowFX)
 local PFX = require(script.Parent.PlanetFX)
+local Sound = require(script.Parent.SoundBank)
+local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
 
@@ -37,6 +39,8 @@ local NSK = NumberSequenceKeypoint.new
 local PR = {}
 PR.KEYS = { mars = "Mars", saturn = "Saturn", uranus = "Uranus", neptune = "Neptune" }
 PR.DUR = 6
+PR.SOUND = { mars = "planetUnlock1", saturn = "planetUnlock2", uranus = "planetUnlock3", neptune = "planetUnlock4" } -- 12-04 F13
+local function sfx(name, ratio) if RunService:IsRunning() then Sound.play(name, nil, ratio) end end
 local T_CRACK, T_BURST, T_SIG, T_SIG_END = 1.8, 2.35, 2.35, 5.5
 local LAVENDER, GOLD = hex("B8A8FF"), hex("FFE680")
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
@@ -124,7 +128,7 @@ end
 -- u：0 锁定 → 1 解锁（星体亮度、轨道虚线）；flash：额外过亮（恢复全彩时先冲高一下）
 local function applyColors(st, u, flash)
 	if st.mesh then
-		local c = st.vc0:Lerp(Color3.new(1, 1, 1), u)
+		local c = st.vc0:Lerp(O.depthColor(st.key), u) -- 12-04 A8：解锁后回到「深度色」（远星偏暗偏蓝紫），不是纯白
 		local k = 1 + (flash or 0)
 		st.mesh.VertexColor = V(c.R * k, c.G * k, c.B * k)
 	end
@@ -481,6 +485,7 @@ function PR.at(S, t)
 			if st.shield then st.shield.Color = Color3.new(1, 1, 1) end
 			screenFlash(LAVENDER, 0.35, 0.5)
 			FX.shake(S.view, 0.4, 0.3)
+			sfx("lock", 0.8)
 		end
 	end
 	if S.stage == 1 then
@@ -515,6 +520,7 @@ function PR.at(S, t)
 			FX.ring(face, S.r * 0.9, S.r * 1.5, LAVENDER, 1.5, { width = S.r * 0.1, height = 1 })
 			screenFlash(hex("FFE8C0"), 0.9, 0.7)
 			FX.shake(S.view, 0.8, 0.5)
+			sfx(PR.SOUND[S.key] or "unlock")
 			setLockParts(st, false)
 			setGate(st, "normal")
 		end

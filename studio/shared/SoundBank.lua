@@ -12,20 +12,63 @@ local cues={
 	lock={impact,1.8,.44}, perfect={tickSample,1.5,.48}, crash={blast,.8,.55},
 	streakEnd={75541012837733,1.6,.28}, row={tickSample,1.3,.32}, claim={135483737426662,1.8,.40},
 	unlock={81435732851200,1,.50}, flyby={9119379402,1.3,.4}, kick={137721550021975,.64,.3}, snare={101273489328917,1.6,.23}, arpeggio={tickSample,1.4,.2},
+	-- 12-04 F13 (M2): placeholder variants of the samples above (speed / volume only). Swap real assets in here later; names stay.
+	-- {id, speed, volume = per-cue ceiling, max copies started within 0.5 s (only where given)}
+	eggShake={impact,2.2,.30,3}, eggCrack={9119992547,1.2,.42,3},
+	eggReveal1={81435732851200,.9,.40,2}, eggReveal2={81435732851200,1,.44,2}, eggReveal3={81435732851200,1.12,.48,2}, eggReveal4={81435732851200,1.25,.52,2},
+	sell={135483737426662,2.1,.36,3}, padRise={9119992547,.7,.30,2},
+	kunCall={92777055952573,.35,.55,1}, kunHorn={81435732851200,.5,.55,1}, skim={9119379402,1.6,.38,2},
+	planetUnlock1={81435732851200,.8,.50,1}, planetUnlock2={81435732851200,.9,.50,1}, planetUnlock3={81435732851200,1,.50,1}, planetUnlock4={81435732851200,1.1,.50,1},
+	legendary={81435732851200,1.5,.55,1}, robuxOk={135483737426662,1.5,.45,1},
 }
 local Bank={}
+-- 12-04 anti-clipping: every cue goes through one SoundGroup with a compressor, each cue has a copy limit,
+-- and the summed volume of one-shots started in the last 0.5 s is held under MIX_LIMIT (new sounds are scaled down, never cut).
+Bank.MIX_LIMIT=1.6
+local group
+local live={}
+local function mixGroup()
+	if group and group.Parent then return group end
+	group=SoundService:FindFirstChild("OrbitSFX")
+	if not group then
+		group=Instance.new("SoundGroup")
+		group.Name="OrbitSFX"
+		group.Volume=1
+		local c=Instance.new("CompressorSoundEffect")
+		c.Threshold=-14 c.Ratio=4 c.Attack=.01 c.Release=.15 c.GainMakeup=0
+		c.Parent=group
+		group.Parent=SoundService
+	end
+	return group
+end
+function Bank.has(name) return cues[name]~=nil end
 function Bank.play(name,parent,ratio,looped)
 	local cue=cues[name]
+	if not cue then warn("SoundBank: unknown cue "..tostring(name)) return nil end
+	local now=os.clock()
+	local same,total=0,0
+	for i=#live,1,-1 do
+		local l=live[i]
+		if now>l.t or not l.s.Parent then table.remove(live,i)
+		else total+=l.v if l.n==name then same+=1 end end
+	end
+	if not looped and cue[4] and same>=cue[4] then return nil end
+	local v=cue[3]
+	if not looped and total+v>Bank.MIX_LIMIT then v*=math.max(.25,(Bank.MIX_LIMIT-total)/v) end
 	local s=Instance.new("Sound")
 	s.Name="Orbit_"..name
 	s.SoundId="rbxassetid://"..cue[1]
-	s.Volume=cue[3]
+	s.Volume=v
 	s.PlaybackSpeed=cue[2]*(ratio or 1)
 	s.RollOffMaxDistance=130
 	s.Looped=looped==true
+	s.SoundGroup=mixGroup()
 	s.Parent=parent or SoundService
 	s:Play()
-	if not looped then Debris:AddItem(s,4) end
+	if not looped then
+		Debris:AddItem(s,4)
+		table.insert(live,{s=s,n=name,v=v,t=now+.5})
+	end
 	return s
 end
 function Bank.chord(name)
