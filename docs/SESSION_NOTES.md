@@ -928,3 +928,4 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 ## 12-05 · M2 会话记录
 
 - **12-05 升级牌买不起（用户定，逻辑转告）**：Roll Upgrades 页保留不删；金币不够时点幸运 / 点位 / CATCHER 按钮，飘「NEED x MORE COINS」并弹出对应升级页提示买金币；两页简化（更小，突出图标和购买按钮），逻辑方案待用户确认。完成后由 Codex 提交推送各分支并处理 PR。
+- **12-05 [逻辑] Roll 全息随机揭晓接线**：WorkshopView 到 `settleAt` 就开放购买，光柱后台淡完再 cleanup；新一次 Roll 先收掉上一轮。HomeSession 的 rollReady 改成 1.4 s。Play 里 4 台、12 台、买完再 Roll 都通过（落定约 2.2 s，无残留）；史诗 / 传说用假结果跑过（4 台 3.3 s、12 台 6.1 s 落定）。Studio 未保存，未提交。

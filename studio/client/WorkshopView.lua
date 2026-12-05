@@ -635,6 +635,15 @@ function View:staging()
 	AB.setStatus(self.bay,reason and "staging" or "ready",count)
 end
 -- Every built pad shows its offer (pads beyond the current offers stay idle until the next roll)
+-- The beams of the last roll reveal (fading after settleAt): run them to the end and clean up
+function View:finishRoll()
+	local show=self.rollShow
+	if not show then return end
+	self.rollShow=nil
+	show:runTo(show.duration)
+	show:cleanup()
+end
+-- keepPads (12-05): right after a roll reveal RollReveal has set the pads itself, only the boards are refreshed
 function View:offers()
 	local w=self.data
 	for i,slot in Parts.SLOTS do
@@ -709,29 +718,29 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	elseif op=="roll" then
 		self.animating=true
 		self:controls()
+		self:finishRoll() -- the last roll's beams may still be fading: finish and clean them first so nothing is left
 		sound.play("roll",self.rollPart)
-		-- RollReveal (art) reveals the front row; back rows switch straight to their offers in self:offers()
-		local front={}
-		-- Art F4: RollReveal takes tiers 1–5. Tiers 1–3 squeeze the show into 1.2 s; an epic / legendary pull
-		-- plays in real time (show.duration) so the build-up and hold stay visible
-		local top=0
-		for _,s in Parts.SLOTS do
-			front[s]=w.offers[s] and w.offers[s][1]
-			if front[s] then top=math.max(top,front[s]) end
-		end
-		local show=RR.prepare(self.rollArea,front,{homeColor=self.color})
-		local len=if top>=4 then show.duration else 1.2
+		-- 12-05 (art, random hologram reveal): every row turns at once (w.offers, back rows too), in real time. Buying
+		-- opens at show.settleAt (all pads settled, price cards out); the beams fade on in the background to show.duration.
+		local show=RR.prepare(self.rollArea,w.offers,{homeColor=self.color})
+		self.rollShow=show
 		local start=os.clock()
 		repeat
-			show:runTo(math.min(1,(os.clock()-start)/len)*show.duration)
+			show:runTo(math.min(os.clock()-start,show.duration))
 			Run.RenderStepped:Wait()
-		until os.clock()-start>=len
-		show:runTo(show.duration)
-		show:cleanup()
+		until os.clock()-start>=show.settleAt
+		show:runTo(math.min(os.clock()-start,show.duration))
 		sound.chord("reveal")
-		self:offers()
+		self:offers() -- 12-05: PartPad.setState is idempotent (art), so pads RollReveal already settled keep their part and bump
 		self:staging()
 		self.animating=false
+		task.spawn(function()
+			while self.rollShow==show and os.clock()-start<show.duration do
+				show:runTo(os.clock()-start)
+				Run.RenderStepped:Wait()
+			end
+			if self.rollShow==show then self:finishRoll() end
+		end)
 		-- 12-01: no result panel, the parts wait on their pads; the first legendary of each slot gets a callout
 		local legend
 		for _,s in Parts.SLOTS do

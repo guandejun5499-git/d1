@@ -169,7 +169,7 @@ return function(home,index)
 		if assembling then
 			s.phase="assembly"
 			s.ready=now()+8.4
-		elseif op=="roll" then s.rollReady=now()+1.2
+		elseif op=="roll" then s.rollReady=now()+1.4 -- 12-05: just under the shortest RollReveal settleAt (1.5 s); the client opens buying at settleAt
 		elseif op=="upgrade" or op=="testLevel" then showArms(data.workshop.level) end
 		if Robots.OPS[op] then showRobots(player,data) end
 		player.leaderstats.Coins.Value=data.coins

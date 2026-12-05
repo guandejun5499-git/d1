@@ -1203,6 +1203,20 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
 - `WorkshopView.lua`：`PAGE_SIZE.roll = {.42, .56, 390}`，`PAGE_SIZE.upgrade = {.26, .56, 390}`；两页的副标题改短。打开逻辑没变：点场景升级牌，买不起才开对应页。
 - 图标：幸运 / 点位用 `R.ICONS.clover` / `dice`，和场景 RollBoard 上 LuckButton / RollsButton 的 Icon 是同一个资源；CATCHER 用和 FrameBoard 一样的 LV 徽章（深蓝底 0B2038、灰描边）。
 
+### [逻辑] Roll 全息随机揭晓接线（12-05，美术 RollReveal 改版）
+
+- `WorkshopView:update` 的 roll 分支：`RR.prepare(rollArea, w.offers, {homeColor})` 后按真实时间 `runTo`，到 `show.settleAt`（最后一台落定 + 0.3 s）就放开购买：`offers(true)`（只刷价格卡，不重建台子，免得冲掉落定的弹跳）、`staging()`、`animating = false`；光柱在后台继续跑到 `show.duration` 再 `finishRoll()`。
+- 新增 `View:finishRoll()`：`runTo(duration)` + `cleanup()`。新一次 roll 开始前先调用它，上一轮还在淡的光柱直接收掉。`View:offers(keepPads)`：传 true 时跳过台子重建。
+- `HomeSession`：`rollReady = now() + 1.4`（原 1.2），比最短的 settleAt（只开 1 台、基础档，1.5 s）略短。开放购买以客户端的 settleAt 为准，服务器不会在客户端已开放时拒绝。客户端在 `animating` 时本来就不让再 Roll，这里只防直接发 remote。
+- 美术同时把 `PartPad.setState` 改成幂等（StateKey 属性）：状态相同就不动；只有价格 / NEED 变化时只换卡；所以 settleAt 时 `offers()` 不会冲掉落定效果。`RR.cleanup` 不改台子状态。
+- Play 实测：
+  - 前排 4 台和 12 台（点位 3 级，档位 1–2），从收到 roll 快照到能买都是 2.2–2.26 s。
+  - 落定 2.2 s 时买一件，1 s 后买件演出结束；3.2 s 再 Roll，上一轮光柱被收干净。淡完后 `_ShowFX` 只剩常驻的 JupiterRings，每台 Display 都是 1 个。
+  - 史诗 / 传说用假结果直接跑 RollReveal：前排 4 台 settleAt 3.30 / duration 5.80，12 台混合 6.12 / 8.62，cleanup 后无残留。
+  - 控制台只有已知的 203785492 和 DataStore 提示。
+  - 全息亮度和落定那一下要人眼看。
+- 注意：buy 分支的 `RR.buy` 会让出线程。绕过客户端直接连发 buy + roll remote 时，两个 update 会交错（买件分支收尾的 `offers()` 打断揭晓）。正常操作碰不到，因为 `animating` 期间 Roll 提示和按钮都关着。
+
 ## 29. [美术] M2 美术收口（12-04，总控确认美术制作项全部交付；L7 全量测试期间 Studio 由逻辑独占）
 
 ### 29.1 交付状态
