@@ -10,6 +10,10 @@
 	  节点名不变（Root / Luck / Row1–5 / Bar.Fill / Pct），OB.set 改成递归查找。
 	12-03 用户（游玩时字太小 / 背后的 Frame 板删掉）：牌高 3.0 → 3.4；去掉 Frame 霓虹板，边框用 RollBoard.border（牌面细线）；
 	  进度条去掉，每档一行只剩色点 + 档名 + 百分比，字放大。
+	12-05 用户批（总控转）：未开放的档不再显示 0.0%。OB.set(sign, odds, luck, locks)：locks[i] = 星名（"MARS" / "JUPITER" / "SATURN"，
+	  未发现的星传 "???"）时第 i 行换成「锁图标 + REACH MARS」，色点变暗、档名变灰；locks 不传或 locks[i] = nil 照常显示百分比。
+	  锁图标用 Frame 拼（不上传贴图）；锁定件在 set 时按需补建（场景里已建好的牌不用重建），REACH 字号固定，各行一致。
+	  精英 / 史诗 / 传说三档全锁（locks[3..5] 都有值，幸运还没有作用的档）时，底部 LUCK 行连三叶草一起变灰。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -53,6 +57,34 @@ local function txt(parent, name, text, pos, size, color, align, z)
 	return t
 end
 
+-- 锁定行：右侧「锁图标 + REACH 星名」，字号固定（各行一致；SurfaceGui 按 PixelsPerStud 70，行高约 29 px）
+local LOCK_COL, LOCK_NAME = hex("AAB8D0"), hex("8794AE")
+OB.REACH_SIZE = 22
+local function lockIcon(parent, color)
+	local ic = new("Frame", { Name = "LockIcon", BackgroundTransparency = 1, Size = UDim2.new(0, OB.REACH_SIZE, 0, OB.REACH_SIZE), LayoutOrder = 1, ZIndex = 4 }, parent)
+	local sh = new("Frame", { Name = "Shackle", BackgroundTransparency = 1, Position = UDim2.fromScale(0.24, 0.02), Size = UDim2.fromScale(0.52, 0.62), ZIndex = 4 }, ic)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, sh)
+	new("UIStroke", { Color = color, Thickness = 2.5 }, sh)
+	local body = new("Frame", { Name = "Body", BackgroundColor3 = color, Position = UDim2.fromScale(0.1, 0.42), Size = UDim2.fromScale(0.8, 0.56), ZIndex = 5 }, ic)
+	new("UICorner", { CornerRadius = UDim.new(0.25, 0) }, body)
+	new("UIStroke", { Color = hex("101326"), Thickness = 1.5 }, body)
+	local hole = new("Frame", { Name = "Hole", BackgroundColor3 = hex("101326"), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.22, 0.38), ZIndex = 6 }, body)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, hole)
+	return ic
+end
+local function lockRow(row)
+	local lk = row:FindFirstChild("Lock")
+	if lk then return lk end
+	lk = new("Frame", { Name = "Lock", BackgroundTransparency = 1, Position = UDim2.fromScale(0.36, 0), Size = UDim2.fromScale(0.64, 1), Visible = false, ZIndex = 4 }, row)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, lk)
+	lockIcon(lk, LOCK_COL)
+	local t = new("TextLabel", { Name = "Reach", BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0),
+		Text = "REACH ???", Font = Enum.Font.FredokaOne, TextColor3 = LOCK_COL, TextSize = OB.REACH_SIZE, LayoutOrder = 2, ZIndex = 4 }, lk)
+	new("UIStroke", { Color = hex("101326"), Thickness = 2 }, t)
+	return lk
+end
+
 local function luckText(luck)
 	local s = string.format("%.2f", luck or 1):gsub("0+$", ""):gsub("%.$", "")
 	return s .. "x"
@@ -83,6 +115,7 @@ function OB.build(cf, parent, opts)
 			if t.rainbow then new("UIGradient", { Color = RAINBOW, Rotation = 45 }, dot) end
 			txt(row, "Name", t.name, UDim2.fromScale(0.08, 0), UDim2.fromScale(0.55, 1), Color3.new(1, 1, 1), nil, 4)
 			txt(row, "Pct", "0%", UDim2.fromScale(0.6, 0), UDim2.fromScale(0.4, 1), t.rainbow and hex("FFB347") or t.color, Enum.TextXAlignment.Right, 4)
+			lockRow(row)
 		end
 		-- 底部一行：三叶草 + LUCK 倍率（和 RollBoard 幸运行同一个图标）
 		local foot = new("Frame", { Name = "LuckLine", Position = UDim2.fromScale(0.15, 0.855), Size = UDim2.fromScale(0.7, 0.12), BackgroundTransparency = 1 }, root)
@@ -102,18 +135,38 @@ function OB.build(cf, parent, opts)
 	return m
 end
 
-function OB.set(sign, odds, luck)
+function OB.set(sign, odds, luck, locks)
 	local root = sign and sign:FindFirstChild("Root", true)
 	if not root then return end
 	local luckLbl = root:FindFirstChild("Luck", true)
-	if luckLbl then luckLbl.Text = "LUCK " .. luckText(luck) end
-	for i = 1, #OB.TIERS do
+	local luckOff = locks ~= nil and locks[3] ~= nil and locks[4] ~= nil and locks[5] ~= nil -- 幸运只作用于精英以上，三档全锁 = 幸运暂时没用
+	if luckLbl then
+		luckLbl.Text = "LUCK " .. luckText(luck)
+		luckLbl.TextColor3 = luckOff and LOCK_NAME or hex("7CF29A")
+		local icon = luckLbl.Parent:FindFirstChild("Icon")
+		if icon then
+			icon.ImageColor3 = luckOff and hex("8A93A6") or Color3.new(1, 1, 1)
+			icon.ImageTransparency = luckOff and 0.35 or 0
+		end
+	end
+	for i, t in ipairs(OB.TIERS) do
 		local row = root:FindFirstChild("Row" .. i, true)
 		local p = odds and odds[i] or 0
 		if row then
 			local bar = row:FindFirstChild("Bar") -- 12-03 起不画进度条
 			if bar then bar.Fill.Size = UDim2.fromScale(math.clamp(p / 0.6, p > 0 and 0.04 or 0, 1), 1) end
+			local reach = locks and locks[i]
+			local lk = (reach or row:FindFirstChild("Lock")) and lockRow(row)
+			if lk then
+				lk.Visible = reach ~= nil
+				if reach then lk.Reach.Text = "REACH " .. tostring(reach) end
+			end
+			row.Pct.Visible = reach == nil
 			row.Pct.Text = string.format("%.1f%%", p * 100)
+			local nm = row:FindFirstChild("Name") -- 注意：row.Name 是实例名属性，不是子节点
+			if nm then nm.TextColor3 = reach and LOCK_NAME or Color3.new(1, 1, 1) end
+			local dot = row:FindFirstChild("Dot")
+			if dot then dot.BackgroundTransparency = reach and 0.6 or 0 end
 		end
 	end
 end

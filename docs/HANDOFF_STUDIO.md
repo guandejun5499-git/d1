@@ -1283,3 +1283,13 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
   - 落定时买件，约 1 s 后提示恢复；3 s 再 Roll，没有残留。
   - 控制台干净。
 - 注意：buy 分支的 `RR.buy` 会让出线程。绕过客户端直接连发 buy + roll remote 时，两个 update 会交错（买件分支收尾的 `offers()` 打断揭晓）。正常操作碰不到，因为 `animating` 期间 Roll 提示和按钮都关着。
+- **12-05 [美术] CHANCES 牌锁定档位**（用户批，总控转；逻辑主导接线）：`OddsBoard.lua` 10236 B / 哈希 639265155，和 Studio 一致。
+  - `OB.set(sign, odds, luck, locks)`：`locks[i]` 为星名（"MARS" / "JUPITER" / "SATURN"，未发现传 "???"）时，第 i 行换成「锁图标 + REACH 星名」，色点透明 0.6、档名灰 8794AE。locks 不传或为 nil 时照常显示百分比。
+  - 锁图标用 Frame 拼（锁梁 = 圆角描边框，锁身 = 圆角块 + 锁孔），不上传贴图。REACH 字号固定 22 px（PixelsPerStud 70，行高约 29 px），颜色 AAB8D0，各行一致。
+  - 锁定件 `Row<i>.Lock` 在 set 时按需补建，场景里已经建好的 6 块牌不用重跑 B06。牌子的外观和节点名都不变。
+  - Edit 预览：旧牌克隆、新建牌、解锁后恢复三种都看过，没有重叠，字没溢出。
+  - 说明（逻辑确认）：Edit 里 Home_1–5 的牌是 lite；运行时 FirstFlight.server 会把 Home_0 的完整 RollArea 克隆给每位主人自己的家园。邻居家园由 HarborView 的 Build.lite 删掉 SurfaceGui，本来就没有牌面，不用补建。锁定档位：3 精英 = MARS，4 史诗 = JUPITER，5 传说 = SATURN（按 E.TIER_GATE），星名按看牌玩家的发现进度，没发现传 "???"；逻辑 Play 已验证（maxDest 0–4 逐级解锁、落地当场刷新）。
+- **12-05 [美术] 锁定追加两处**（总控追加、用户授权；逻辑传数据）：
+  - `OddsBoard` 10801 B / 哈希 835344492：`locks[3..5]` 都有值时，底部 LUCK 文字变 8794AE，三叶草 ImageColor3 8A93A6、半透明 0.35；有一档开放就恢复成 7CF29A。
+  - `RollBoard` 11088 B / 哈希 1459411473：`RB.set` 的 `v.luckLock`（星名）有值时，LUCK 胶囊变 SLATE 灰、写「REACH MARS」，NEED / GET COINS 隐藏，Value 只写当前倍率。点击由逻辑在服务器挡（ClickDetector 距离 0，拒绝 upgradeLuck）。
+  - 两处都已同步 Studio，Edit 克隆预览看过（全锁 / 精英开放两种状态）。

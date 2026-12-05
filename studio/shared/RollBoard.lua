@@ -10,6 +10,8 @@
 	12-01 成品：三叶草 / 骰子图标（同 UIStyle.R.ICONS）、等级圆点、全息扫描线、青色边框呼吸（PulseFX，客户端 RocketFX 驱动）。
 12-03 用户（游玩时字太小 / 背后的 Frame 板删掉）：牌高 2.6 → 3.0；删掉 Frame 霓虹板，边框改成牌面上一圈 4 px 青色圆角细线（RB.border，
   三块展示牌共用同一画法）；每行只剩图标 + 标题 + 数值两行大字 + 价格胶囊，等级圆点去掉。
+12-05 用户批（总控转，逻辑传数据）：v.luckLock = 星名（"MARS"，未发现传 "???"）时幸运升级锁住（没到过火星，升幸运没有收益）——
+  LUCK 胶囊变 MAX 同款灰色、写「REACH MARS」，不显示 NEED / GET COINS；数值只写当前倍率（「1x」）。nil 照旧。点击由逻辑在服务器挡。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -144,12 +146,14 @@ local function setDots(row, filled, robuxLast)
 	end
 end
 
-local function setPill(row, maxed, price, need, robux)
+local function setPill(row, maxed, price, need, robux, lock)
 	local pill, needF = row.Pill, row.Need
-	needF.Visible = need ~= nil and not maxed and not robux
+	needF.Visible = need ~= nil and not maxed and not robux and not lock
 	pill.Position = needF.Visible and UDim2.fromScale(0.66, 0.06) or UDim2.fromScale(0.66, 0.2)
 	pill.Size = needF.Visible and UDim2.fromScale(0.31, 0.52) or UDim2.fromScale(0.31, 0.6)
-	if maxed then
+	if lock then
+		pill.BackgroundColor3, pill.Price.Text, pill.Price.TextColor3 = SLATE, "REACH " .. tostring(lock), hex("D2D6E2")
+	elseif maxed then
 		pill.BackgroundColor3, pill.Price.Text, pill.Price.TextColor3 = SLATE, "MAX", hex("D2D6E2")
 	elseif robux then
 		pill.BackgroundColor3, pill.Price.TextColor3 = Color3.new(1, 1, 1), hex("0E2A12")
@@ -168,14 +172,14 @@ function RB.set(board, v)
 	if not root or not v then return end
 	local lr, rr = root:FindFirstChild("Luck"), root:FindFirstChild("Rolls")
 	if lr then
-		lr.Value.Text = v.luckNext and (mult(v.luck) .. " → " .. mult(v.luckNext)) or mult(v.luck)
+		lr.Value.Text = (v.luckNext and not v.luckLock) and (mult(v.luck) .. " → " .. mult(v.luckNext)) or mult(v.luck)
 		local lv = v.luckLevel
 		if not lv then
 			lv = 1
 			for i, s in ipairs(RB.LUCK_STEPS) do if (v.luck or 1) >= s - 1e-6 then lv = i end end
 		end
 		setDots(lr, lv - 1, false)
-		setPill(lr, v.luckNext == nil, v.luckPrice, v.luckNeed, false)
+		setPill(lr, v.luckNext == nil, v.luckPrice, v.luckNeed, false, v.luckLock)
 	end
 	if rr then
 		rr.Value.Text = v.rollsNext and (tostring(v.rolls) .. " → " .. tostring(v.rollsNext)) or tostring(v.rolls)

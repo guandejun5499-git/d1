@@ -937,3 +937,5 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-05 [美术] Roll 揭晓逻辑接线 + Play 通过**；PartPad.setState 改成幂等（同状态不重建，只有价格变了就只换卡），已同步 Studio。待总控 / 用户人眼验收。
 - **12-05 [逻辑] PartPad 幂等回归**：Play 通过。Roll、改金币、升级幸运都不重建台子，买件只重建那一台，买完再 Roll 无残留，8 台约 2.0 s 能买。删掉 WorkshopView 里残留的 keepPads 注释。Studio 未保存，未提交。
 - **12-05 [美术] PartPad 幂等版逻辑回归通过**（Play）：Roll 后改金币、升级，台子的 Display 都不重建；买件只重建买的那一台；再 Roll 无残留；控制台干净。WorkshopView 落定时已改回普通 offers()。
+- **12-05 [美术] CHANCES 牌锁定档位**：未开放的档不再显示 0.0%，改成锁图标 +「REACH MARS / JUPITER / SATURN / ???」，色点和档名变暗。`OddsBoard.set` 加 locks 参数，兼容旧调用，已同步 Studio、在 Edit 里预览过。待逻辑接线、在 Play 里验证。
+- **12-05 [美术] 锁定追加**：CHANCES 牌高档全锁时 LUCK 行变灰；ROLL UPGRADES 的 LUCK 按钮没到火星时变灰色「REACH MARS」。已同步 Studio，等逻辑在 Play 看 maxDest 1 / 2。CHANCES 锁定档位本身逻辑已 Play 通过。
