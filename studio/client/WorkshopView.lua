@@ -643,7 +643,6 @@ function View:finishRoll()
 	show:runTo(show.duration)
 	show:cleanup()
 end
--- keepPads (12-05): right after a roll reveal RollReveal has set the pads itself, only the boards are refreshed
 function View:offers()
 	local w=self.data
 	for i,slot in Parts.SLOTS do
