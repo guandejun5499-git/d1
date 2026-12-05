@@ -935,3 +935,5 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-05 [美术] Roll 揭晓改成随机滚动**：去掉光球，每座台轮换青色 / 稀有度色的 Neon 全息部件，越转越慢，按稀有度从低到高逐台停下，然后接原有的稀有度揭晓。后排一起转，基础 / 高级不升光柱，新增 `show.settleAt` 供逻辑开放购买。已同步 Studio，Edit 逐帧比对落定瞬间全息和真部件对齐（位置差 ≤ 0.0002）。待逻辑接线、在 Play 里验证。Studio 未保存。
 - **12-05 [逻辑] Roll 全息随机揭晓接线**：WorkshopView 到 `settleAt` 就开放购买，光柱后台淡完再 cleanup；新一次 Roll 先收掉上一轮。HomeSession 的 rollReady 改成 1.4 s。Play 里 4 台、12 台、买完再 Roll 都通过（落定约 2.2 s，无残留）；史诗 / 传说用假结果跑过（4 台 3.3 s、12 台 6.1 s 落定）。Studio 未保存，未提交。
 - **12-05 [美术] Roll 揭晓逻辑接线 + Play 通过**；PartPad.setState 改成幂等（同状态不重建，只有价格变了就只换卡），已同步 Studio。待总控 / 用户人眼验收。
+- **12-05 [逻辑] PartPad 幂等回归**：Play 通过。Roll、改金币、升级幸运都不重建台子，买件只重建那一台，买完再 Roll 无残留，8 台约 2.0 s 能买。删掉 WorkshopView 里残留的 keepPads 注释。Studio 未保存，未提交。
+- **12-05 [美术] PartPad 幂等版逻辑回归通过**（Play）：Roll 后改金币、升级，台子的 Display 都不重建；买件只重建买的那一台；再 Roll 无残留；控制台干净。WorkshopView 落定时已改回普通 offers()。

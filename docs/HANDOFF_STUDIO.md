@@ -1276,4 +1276,10 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
   - 史诗 / 传说用假结果直接跑 RollReveal：前排 4 台 settleAt 3.30 / duration 5.80，12 台混合 6.12 / 8.62，cleanup 后无残留。
   - 控制台只有已知的 203785492 和 DataStore 提示。
   - 全息亮度和落定那一下要人眼看。
+- PartPad 幂等版（34879/891899513）同步后在 Play 里回归：
+  - 8 台 Roll 约 2.0 s 能买。
+  - 光柱淡完、改金币（1000 / 100000）、升级幸运，都不重建任何台子（Display 实例不变）。
+  - 买件只重建买的那一台。
+  - 落定时买件，约 1 s 后提示恢复；3 s 再 Roll，没有残留。
+  - 控制台干净。
 - 注意：buy 分支的 `RR.buy` 会让出线程。绕过客户端直接连发 buy + roll remote 时，两个 update 会交错（买件分支收尾的 `offers()` 打断揭晓）。正常操作碰不到，因为 `animating` 期间 Roll 提示和按钮都关着。
