@@ -11,11 +11,7 @@ local createSession=require(script.Parent.HomeSession)
 local KunEvent=require(script.Parent.KunEvent)
 local Monetization=require(script.Parent.Monetization)
 local homes=workspace:WaitForChild("OrbitWorld"):WaitForChild("Homes")
--- Review stands remain available in Edit mode, outside the replicated play scene.
-for _,name in {"_PartsReview","_P0Review","_PaidBrackets","_DroneReview"} do
-	local stand=homes.Parent:FindFirstChild(name)
-	if stand then stand.Parent=game.ServerStorage end
-end
+-- 12-03: review stands stay in the play scene (user: every review stand reachable in Play; art docs/验收台整理方案.md)
 local assigned,slots={},{} 
 local now=function() return workspace:GetServerTimeNow() end
 

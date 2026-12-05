@@ -39,7 +39,7 @@ return function(Robots,W,E)
 	denied("equip",d.robots[2].uid)
 	denied("equip","nope")
 	apply("unequip",d.robots[1].uid)
-	assert(#d.equipped==0 and Robots.bonus(d).coin==0 and Robots.repairer(d)==nil)
+	assert(#d.equipped==0 and Robots.bonus(d).coin==0 and #Robots.repairer(d)==0)
 	denied("unequip",d.robots[1].uid)
 	-- Jupiter arrival: second slot and the Jupiter egg; the Robux pass adds a third
 	d.maxDest=3
@@ -53,12 +53,14 @@ return function(Robots,W,E)
 	assert(#d.equipped==3) -- slots full: the new robot stays in the bag
 	-- losing the pass keeps the first two equipped ones active
 	assert(#Robots.active(d)==2 and #Robots.view(d).equipped==2)
-	-- repairer: highest rarity among the equipped
+	-- repairers (12-04): every equipped robot, highest rarity first
 	d.robots={{id="moon_2",uid="a"},{id="jupiter_1",uid="b"},{id="moon_4",uid="c"},{id="neptune_3",uid="d"}}
 	d.equipped={"a","b"}
-	assert(Robots.repairer(d)=="moon_2")
+	local rep=Robots.repairer(d)
+	assert(#rep==2 and rep[1]=="moon_2" and rep[2]=="jupiter_1")
 	d.equipped={"b","c"}
-	assert(Robots.repairer(d)=="moon_4")
+	rep=Robots.repairer(d)
+	assert(#rep==2 and rep[1]=="moon_4" and rep[2]=="jupiter_1")
 	local b=Robots.bonus(d)
 	assert(math.abs(b.coin-(.08+.25))<1e-9 and math.abs(b.luck-.25)<1e-9)
 	-- skipping the egg guide

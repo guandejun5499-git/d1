@@ -66,6 +66,9 @@ function T.where(key, maxDest) return if T.seen(key, maxDest) then T.planet(key)
 T.GALAXY = { "ALL PLANETS DISCOVERED!", "Look up · Jupiter and the outer planets are in the sky now" }
 function T.part(slot, tier) return T.PART[slot] and T.PART[slot][tier] or "?" end
 function T.robot(id) return T.ROBOT[id] or tostring(id) end
+-- 12-04: crash receipt, one row per repairing robot with its coin bonus ("Bunny Fixer" / "+10%")
+T.REPAIR_ROW = "+%d%%"
+T.REPAIR_NOTE = "Every equipped robot helps repair and adds its coin bonus"
 -- "moon_rich" → "MOON TYCOON"
 function T.model(id)
 	local planet, kind = string.match(id, "^(%a+)_(%a+)$")

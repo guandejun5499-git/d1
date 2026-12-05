@@ -1,6 +1,6 @@
 --[[
 	KunEvent · 星鲲巡游调度与抢夺判定（ServerScriptService.KunEvent，T11）
-	全服每 4 分钟一次：提前 20 s 发 kunWarn(id, startAt)，到点发 kunStart(id, seed, startAt)，结束发 kunEnd(id, 最多的玩家名, 颗数)。
+	全服：开服后第 9 分钟（K.first）第一次，之后每 4 分钟（K.every）一次（12-04 L7）；提前 20 s 发 kunWarn(id, startAt, personal, seed)（seed 给美术 KunShow 的异兆 / 影过，12-04），到点发 kunStart(id, seed, startAt)，结束发 kunEnd(id, 最多的玩家名, 颗数)。
 	新玩家保底：进服 8 分钟后还没抢到过光球，下一次飞行时给他单独来一次（只发给他）；到 10 分钟还没飞就直接预告。
 	抢光球：客户端发 kunClaim(stamp, id, orbId)。服务器检查事件和光球存在、光球此刻亮着、时间戳合理、没被抢走，
 	再问玩家的家园会话（正在飞、光球所在的星在这趟航线上），通过后广播 kunTaken(id, orbId, userId)。先到先得。
@@ -36,7 +36,7 @@ local function create(owner, lead)
 	local seed = rng:NextInteger(1, 2 ^ 30)
 	local ev = { id = serial, seed = seed, startAt = now() + lead, orbs = Kun.orbs(seed), taken = {}, counts = {}, owner = owner }
 	events[ev.id] = ev
-	send(ev, "kunWarn", ev.id, ev.startAt, owner ~= nil)
+	send(ev, "kunWarn", ev.id, ev.startAt, owner ~= nil, ev.seed)
 	return ev
 end
 
@@ -49,7 +49,7 @@ end
 
 local function step()
 	local t = now()
-	nextGlobal = nextGlobal or t + K.every
+	nextGlobal = nextGlobal or t + K.first
 	if t >= nextGlobal - K.warn then
 		create(nil, nextGlobal - t)
 		nextGlobal += K.every

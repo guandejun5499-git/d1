@@ -3,7 +3,7 @@
 	M2 方案 4.4 / 逻辑清单 T8：已拥有 = ViewportFrame 彩色模型、缓慢自转；未拥有 = 同一个 ViewportFrame 压成黑剪影。
 	模型来自美术 RobotKit.build(id) / EggKit.build(id)；模块不在时返回 nil，调用方退回图标。
 	ModelView.new(parent, kind, id, opts) → ViewportFrame 或 nil
-		kind = "robot" | "egg"；opts.dark = 黑剪影；opts.spin = false 不转（3/4 侧面定格）
+		kind = "robot" | "egg"；opts.dark = 黑剪影；opts.spin = false 不转（3/4 侧面定格）；opts.zoom 推近（默认 1 = 包围球贴边）
 	每个 id 只建一次模型（缓存模板，之后 Clone）；所有在显示的 ViewportFrame 共用一个 RenderStepped，没有了就断开。
 ]]
 local Run = game:GetService("RunService")
@@ -80,7 +80,7 @@ function M.new(parent, kind, id, opts)
 	camera.Parent = vp
 	vp.CurrentCamera = camera
 	Instance.new("UIAspectRatioConstraint").Parent = vp
-	local s = { camera = camera, center = t.center, radius = t.radius, distance = t.radius / math.sin(math.rad(FOV / 2)) * 1.02,
+	local s = { camera = camera, center = t.center, radius = t.radius, distance = t.radius / math.sin(math.rad(FOV / 2)) * 1.02 / (opts.zoom or 1),
 		angle = if opts.spin == false then -0.45 else math.random() * 0.6 - 0.3 }
 	place(s)
 	vp.Parent = parent

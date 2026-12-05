@@ -5,6 +5,7 @@
 	HUD：左侧入口栏（U14）、增益图标（U18）、引导 / 提示气泡 + 箭头（U20）、下一站进度。
 ]]
 local Run=game:GetService("RunService")
+local Tween=game:GetService("TweenService")
 local Players=game:GetService("Players")
 local shared=game.ReplicatedStorage.OrbitShared
 local Parts=require(shared.PartPad)
@@ -31,6 +32,8 @@ local PR=shared:FindFirstChild("PlanetReveal") and require(shared.PlanetReveal)
 local CatchUpgrade=shared:FindFirstChild("CatchUpgrade") and require(shared.CatchUpgrade)
 -- F5 egg-opening show (art, 12-02): play({stand, egg, robots, onReveal}) blocks ~4.4 s (1) / 5.3 s (3) and takes the camera
 local EggShow=shared:FindFirstChild("EggShow") and require(shared.EggShow)
+-- 12-03: art F8 sell show (optional)
+local SellShow=shared:FindFirstChild("SellShow") and require(shared.SellShow)
 
 local View={}
 View.__index=View
@@ -57,13 +60,63 @@ local function label(parent,text,size,color,props)
 	for k,v in props or {} do l[k]=v end
 	return l
 end
+-- 12-04 (spec 3.3): on touch screens a button gets an invisible TouchPad so its tap area is at least 44 × 44 screen px (the
+-- panel's PhoneScale shrinks small buttons below that); the pad runs the same fn and hides when the button is big enough
+local UIS=game:GetService("UserInputService")
+local TOUCH=44
+local function scaleOf(inst)
+	local s=1
+	while inst do
+		local u=inst:FindFirstChildWhichIsA("UIScale")
+		if u then s*=u.Scale end
+		inst=inst.Parent
+	end
+	return s
+end
+local function addPad(b,fn)
+	local pad=new("TextButton",{Name="TouchPad",Text="",BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
+		ZIndex=b.ZIndex+10},b)
+	local function fit()
+		local s,a=scaleOf(b),b.AbsoluteSize
+		local dx,dy=math.max(0,TOUCH-a.X),math.max(0,TOUCH-a.Y)
+		pad.Visible=a.X>0 and (dx>0 or dy>0)
+		pad.Size=UDim2.new(1,math.ceil(dx/s),1,math.ceil(dy/s))
+	end
+	fit()
+	b:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	pad.Activated:Connect(fn)
+	-- the pad takes the touch, so it plays the button's own press feedback (UIStyle R.button: its UIScale to 0.94, Back out to 1)
+	local press=b:FindFirstChildOfClass("UIScale")
+	if press then
+		local function touch(i) return i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1 end
+		pad.InputBegan:Connect(function(i) if touch(i) then Tween:Create(press,TweenInfo.new(.08,Enum.EasingStyle.Quad),{Scale=.94}):Play() end end)
+		pad.InputEnded:Connect(function(i) if touch(i) then Tween:Create(press,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play() end end)
+	end
+end
+local function tap(b,fn)
+	b.Activated:Connect(fn)
+	if UIS.TouchEnabled then addPad(b,fn) return end
+	-- a laptop that is touched later (LastInputTypeChanged) or a device that turns touch on later (TouchEnabled, the
+	-- Studio device emulator only fires this one): the pad is added then, buttons built once (panel close X) included
+	local cs,done={},false
+	local function stop() for _,c in cs do c:Disconnect() end end
+	local function arm()
+		if done then return end
+		done=true
+		stop()
+		if b.Parent then addPad(b,fn) end
+	end
+	cs[1]=UIS.LastInputTypeChanged:Connect(function(t) if t==Enum.UserInputType.Touch then arm() end end)
+	cs[2]=UIS:GetPropertyChangedSignal("TouchEnabled"):Connect(function() if UIS.TouchEnabled then arm() end end)
+	b.Destroying:Connect(stop)
+end
 -- A Roblox-style pill button; fn runs only while enabled
 local function button(parent,text,tone,fn,opts)
 	opts=opts or {}
 	local b=new("TextButton",{Text=text,Size=opts.size or UDim2.fromOffset(150,44),ZIndex=(if parent:IsA("GuiObject") then parent.ZIndex else 1)+1},parent)
 	if opts.props then for k,v in opts.props do b[k]=v end end
 	local ctl=R.button(b,opts.enabled==false and "slate" or tone,{icon=opts.icon,maxText=opts.maxText or 24})
-	if fn and opts.enabled~=false then b.Activated:Connect(fn) end
+	if fn and opts.enabled~=false then tap(b,fn) end
 	return b,ctl
 end
 local function billboard(part,name,size)
@@ -95,6 +148,17 @@ function View.new(ctx)
 		click(rollBoard:WaitForChild("LuckButton",10),function() self:boardBuy("upgradeLuck") end)
 		click(rollBoard:WaitForChild("RollsButton",10),function() self:boardBuy("upgradeRolls") end)
 	end
+	-- L7 (12-04): other homes' boards (other players, empty and NPC homes) only answer their owner, so no hand cursor
+	-- on them here. Local only; the server's distance changes for that home are pushed back to 0.
+	local function mute(cd)
+		if not cd:IsA("ClickDetector") or cd:IsDescendantOf(self.home) then return end
+		cd.MaxActivationDistance=0
+		cd:GetPropertyChangedSignal("MaxActivationDistance"):Connect(function()
+			if cd.MaxActivationDistance~=0 then cd.MaxActivationDistance=0 end
+		end)
+	end
+	for _,d in self.home.Parent:GetDescendants() do mute(d) end
+	self.home.Parent.DescendantAdded:Connect(mute)
 	-- One buy prompt per part pad: row 1 is PartPad_<i>, back rows (art S1) are PartPad_<i>_<k> when they exist
 	self.padPrompts={}
 	for i,slot in Parts.SLOTS do
@@ -127,6 +191,8 @@ function View.new(ctx)
 		return p,part
 	end
 	self.sellPrompt=shop("sell","RECYCLE","sell")
+	-- 12-03: art F11 PotionAura shows the potion timer under the coin counter, so the U18 potion icon stays hidden then
+	self.potionAura=script.Parent:FindFirstChild("PotionAura")~=nil
 	self.eggPrompt,self.eggPart=shop("eggs","HATCH","egg")
 	self.giftPrompt=shop("gift","SHOP","shop")
 	self.oddsSign=self.rollArea:FindFirstChild("OddsSign")
@@ -171,7 +237,7 @@ function View.new(ctx)
 	self.panelTitle=p.title
 	self.panelSub=label(self.panel,"",15,style.muted,{Name="Subtitle",Size=UDim2.new(.6,0,0,18),TextWrapped=false,ZIndex=7})
 	self.body=new("Frame",{Name="Body",Position=UDim2.fromOffset(16,62),Size=UDim2.new(1,-32,1,-78),BackgroundTransparency=1,Visible=false,ZIndex=6},self.panel)
-	p.close.Activated:Connect(function() self:close() self.tell(self:hint()) end)
+	tap(p.close,function() self:close() self.tell(self:hint()) end)
 	local scroll=new("ScrollingFrame",{Name="Contents",Position=UDim2.fromOffset(14,58),Size=UDim2.new(1,-28,1,-70),ScrollBarThickness=6,
 		BackgroundTransparency=1,BorderSizePixel=0,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=6},self.panel)
 	new("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},scroll)
@@ -224,11 +290,16 @@ function View:controls()
 	local free=idle and self.flights.Value>0
 	for _,t in self.tiles do t.Visible=free==true end
 	if not free and self.indexView.open and not self.busy then self.indexView:close() end
+	-- 12-04: the status line shows through the see-through panels, so it hides while a panel or the index is open
+	local status=self.gui:FindFirstChild("Status")
+	if status then status.Visible=not self.mode and not self.indexView.open end
+	-- 12-04 (L2 phone fit): the touch thumbstick and jump button sit over the panels' bottom-right buttons, so they hide while a panel is open
+	game:GetService("UserInputService").ModalEnabled=self.mode~=nil or self.indexView.open==true
 	self.progress.Visible=free==true
 	if self.testButton then self.testButton.Visible=idle==true and not self.gui.Action.Visible end
 	-- U18: the potion shows its minutes left; passes show while owned
 	local potion=self.ctx and self.ctx.potionUntil and self.ctx.potionUntil-os.time()
-	self.boostIcons.potion.frame.Visible=potion~=nil and potion>0
+	self.boostIcons.potion.frame.Visible=potion~=nil and potion>0 and not self.potionAura
 	if potion and potion>0 then self.boostIcons.potion.text.Text=("%d:%02d"):format(potion//60,potion%60) end
 	self.boostIcons.money2.frame.Visible=self.passes~=nil and self.passes.money2==true
 	self.boostIcons.luck2.frame.Visible=self.passes~=nil and self.passes.luck2==true
@@ -300,9 +371,82 @@ function View:boardBuy(op)
 	end
 	self:command(op)
 end
+-- 12-03: the HUD coin counter keeps the old number from the sell command until the F8 show has flown the coins in
+function View:holdCoins(on)
+	if self.balance then self.balance:SetAttribute("CoinHold",if on then true else nil) end
+	if not on then self:slide(false) end -- L3: the recycle panel comes back when the coins have landed (or on error / timeout)
+	if on then
+		self.holdSerial=(self.holdSerial or 0)+1
+		local serial=self.holdSerial
+		task.delay(8,function() if self.holdSerial==serial then self:holdCoins(false) end end) -- safety
+	end
+end
+-- F8 (art SellShow): parts sold = bag drop between the two snapshots, coloured by tier; coins = their sell price
+function View:sellShow(prev,w,op)
+	local items,coins={},0
+	for key,n in prev and prev.bag or {} do
+		local part,t=string.match(key,"^(%a+)_(%d)$")
+		t=tonumber(t)
+		local gone=n-(w.bag[key] or 0)
+		if part and t and gone>0 then
+			table.insert(items,{color=R.TIER[t] and R.TIER[t][1] or R.GOLD,count=gone})
+			coins+=gone*Workshop.sellPrice(part,t)
+		end
+	end
+	local shop=self.sellPrompt and self.sellPrompt.Parent
+	while shop and shop.Parent~=self.home.ShopSlots do shop=shop.Parent end
+	if not (SellShow and shop and #items>0) then
+		sound.play("buy")
+		if coins>0 then self.tell(("+%s COINS"):format(T.n(coins))) end
+		self:holdCoins(false)
+		return
+	end
+	task.spawn(function()
+		local ok,err=pcall(SellShow.play,{shop=shop,items=items,coins=coins,counter=self.balance,all=op=="sellDuplicates",gui=self.gui})
+		-- the show floats its own green +N by the counter (art A3); the status line only reports it when the show failed
+		if not ok then warn("SellShow",err) self.tell(("+%s COINS"):format(T.n(coins))) end
+		self:holdCoins(false)
+	end)
+end
+-- L3 (12-04): the recycle panel slides off to the left while the F8 sell show plays at the shop and comes back with the updated
+-- list when the show ends (its length is the art's SellShow); no clicks while it moves or is away
+function View:offscreen()
+	local home=self.panelHome or self.panel.Position
+	return UDim2.new(-1,-40,home.Y.Scale,home.Y.Offset) -- a screen width to the left: off screen for any anchor
+end
+function View:slide(out)
+	if (self.slidOut or false)==out then return end
+	self.slidOut=out
+	self.panel.Interactable=false
+	local tw=Tween:Create(self.panel,TweenInfo.new(.25,Enum.EasingStyle.Quad,if out then Enum.EasingDirection.In else Enum.EasingDirection.Out),
+		{Position=if out then self:offscreen() else self.panelHome or self.panel.Position})
+	tw:Play()
+	if not out then tw.Completed:Once(function() if not self.slidOut then self.panel.Interactable=true end end) end
+end
+-- 12-04 (art A1): the server rebuilds the catcher at Pose 0 when its level changes; once the new model has replicated, close it
+-- onto the rocket on the pad (CatchShow.fitClose: narrow rockets close past 0 so the claws touch)
+function View:fitArms(level)
+	local model=math.min(level,#Arms.LEVELS)
+	task.spawn(function()
+		for _=1,30 do
+			local arms=self.area:FindFirstChild("CatchArms")
+			local rocket=self.area:FindFirstChild("PadRocket")
+			if arms and rocket and arms:GetAttribute("Level")==model then
+				task.wait(.1) -- parts finish replicating
+				Arms.setPose(arms,Catch.fitClose(arms,rocket))
+				return
+			end
+			task.wait(.1)
+		end
+	end)
+end
 function View:command(op,slot,tier)
-	if self.busy or self.animating or not self.data or not self.idle() then return end
+	if self.busy or self.animating or self.slidOut or not self.data or not self.idle() then return end
 	if op=="buy" then self.lastBuy=tier end
+	if op=="sell" or op=="sellDuplicates" then
+		self:holdCoins(true)
+		if self.mode=="sell" and self.panel.Visible then self:slide(true) end
+	end
 	self.busy=true
 	self:controls()
 	self.send(self.data.revision,op,slot,tier)
@@ -314,6 +458,8 @@ function View:close()
 	end
 	self.mode=nil
 	self.panel.Visible=false
+	self.slidOut=false
+	self.panel.Interactable=true
 	self:controls()
 end
 function View:open(mode)
@@ -400,13 +546,14 @@ function Build:bar(list)
 	return self:place(f)
 end
 -- A-F1 pages (U1 / U4–U7 / U9–U12 / U16 / U19), built from the same helpers
-local Pages=require(script.Parent:WaitForChild("Pages"))({new=new,corner=corner,outline=outline,label=label,button=button,R=R,style=style,T=T,E=E,
+local Pages=require(script.Parent:WaitForChild("Pages"))({new=new,corner=corner,outline=outline,label=label,button=button,tap=tap,R=R,style=style,T=T,E=E,
 	Workshop=Workshop,Robots=Robots,Rules=Rules,SLOTS=Parts.SLOTS,SLOT_ICON=SLOT_ICON,percent=percent})
 View.pages=Pages
 local PAGE={roll="roll",sell="sell",egg="egg",robots="robots",robux="shop",shop="shop",bay="bay",bag="bay",upgrade="upgrade"}
 -- Panel size per page (desktop; portrait is always 96% × 86%)
 -- {width share, height share, max height px}: the workshop and the catcher board shrink to their content
-local PAGE_SIZE={roll={.86,.84},sell={.56,.8},egg={.8,.8},robots={.86,.82},shop={.72,.76},bay={.8,.52,390},upgrade={.5,.44,370}}
+-- L2 (12-04): HATCH / ROBOTS / RECYCLE (and the index) share one size, Pages.SPLIT_SIZE
+local PAGE_SIZE={roll={.42,.56,390},sell=Pages.SPLIT_SIZE,egg=Pages.SPLIT_SIZE,robots=Pages.SPLIT_SIZE,shop={.72,.76},bay={.8,.52,390},upgrade={.26,.56,390}}
 
 function View:render()
 	local mode,w=self.mode,self.data
@@ -414,11 +561,12 @@ function View:render()
 	local portrait=workspace.CurrentCamera.ViewportSize.X<700
 	self.panel.Size=if portrait then UDim2.fromScale(.96,.62) else UDim2.fromScale(.5,.74)
 	self.panel.Position=if portrait then UDim2.fromScale(.02,.36) else UDim2.fromScale(.47,.16)
+	if self.panel:FindFirstChild("PhoneScale") then self.panel.PhoneScale.Scale=1 end -- set again by Pages.place for full pages
 	for _,child in self.scroll:GetChildren() do if child:IsA("GuiObject") then child:Destroy() end end
 	local b=setmetatable({view=self,order=0},Build)
 	local titles={test="TEST",unlock="NEW PLANET!",upgrade="CATCHER",roll="ROLL UPGRADES",egg="HATCH",robots="ROBOTS",sell="RECYCLE",robux="SHOP",shop="SHOP",bay="WORKSHOP",bag="PARTS"}
-	local subs={roll="More luck = better parts · ROLLS = pads per part",egg="Switch eggs with the arrows · coins only",sell="Sell your dupes, one of each part is kept",
-		robots="Equipped robots add coins and luck",shop="Robux packs and passes",upgrade="Catch bonus, share and the PERFECT window",bay="Pick a part for each slot, then ASSEMBLE"}
+	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Switch eggs with the arrows · coins only",sell="Sell your dupes, one of each part is kept",
+		robots="Equipped robots add coins and luck",shop="Robux packs and passes",upgrade="Bigger catch bonus and PERFECT window",bay="Pick a part for each slot, then ASSEMBLE"}
 	self.panelTitle.Text=titles[mode] or ""
 	self.panelSub.Text=subs[mode] or subs[PAGE[mode] or ""] or ""
 	self.panelSub.Position=UDim2.fromOffset(34+self.panelTitle.TextBounds.X,22)
@@ -430,11 +578,12 @@ function View:render()
 	self.body.Visible=page~=nil
 	if page then
 		local size=PAGE_SIZE[page]
-		local screen=self.gui.AbsoluteSize.Y
-		local height=math.min((if portrait then .86 else size[2])*screen,screen-PANEL_TOP-16,size[3] or math.huge)
-		self.panel.AnchorPoint=Vector2.new(.5,0)
-		self.panel.Position=UDim2.new(.5,0,0,PANEL_TOP)
-		self.panel.Size=UDim2.new(if portrait then .96 else size[1],0,0,height)
+		-- 12-03 (user): the recycle page sits to one side so the F8 sell show at the shop stays in view
+		-- 12-04 (L2 phone fit): Pages.place moves short screens (phones in landscape) to the top edge and scales the panel down
+		Pages.place(self.panel,self.gui,{top=PANEL_TOP,width=if portrait then .96 else size[1],share=if portrait then .86 else size[2],maxH=size[3],
+			x=if page=="sell" and not portrait then 104 else nil})
+		self.panelHome=self.panel.Position
+		if self.slidOut then self.panel.Position=self:offscreen() end -- L3: re-rendered while away for the sell show
 		Pages[page](self,self.body,w,portrait,mode=="bay")
 		self.panel.Visible=true
 		return
@@ -520,6 +669,7 @@ function View:padsUnlocked(pads)
 	-- Art F3 plays the floor-slide / pad-rise show inside PartPad.setRows
 	if Parts.setRows then Parts.setRows(self.rollArea,pads,true) end
 	sound.chord("unlock")
+	if sound.has and sound.has("padRise") then sound.play("padRise") end -- art A7: the pads rising
 	self.tell(("ROLLS UPGRADED · %d PADS PER SLOT FROM THE NEXT ROLL"):format(pads))
 end
 function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
@@ -538,7 +688,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	local target=E.PLANETS[math.max(self.maxDest,p.destIndex or 0)+1]
 	self.progress.Text=if target then ("NEXT: %s  Δv %s / %s"):format(T.where(target.key,self.maxDest),T.n(p.dv or 0),T.n(target.dv)) else "ALL 6 PLANETS ✓"
 	self.streakText.Text=("PERFECT STREAK %d · BEST %d"):format(streak,best)
-	if op=="error" then self.tell(reason) self:render() self:controls() return end
+	if op=="error" then self:holdCoins(false) self.tell(reason) self:render() self:controls() return end
 	if op=="init" then
 		-- Art S1: raise the pad rows the player has (PartPad.setRows exists once the stepped part area is in)
 		if Parts.setRows then Parts.setRows(self.rollArea,self.ctx.pads) end
@@ -550,6 +700,8 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 			local rebuilt=RK.build(w.pad,self.color,old:GetPivot(),self.area)
 			old:Destroy()
 			rebuilt.Name="PadRocket"
+			-- 12-04 (art): a rocket that has flown sits on the pad with its T4 solar wings folded (fresh from the bay they stay open)
+			if RK.setWings and RK.hasWings(rebuilt) and self.maxDest>0 then RK.setWings(rebuilt,true) end
 			local arms=self.area:WaitForChild("CatchArms")
 			Arms.setPose(arms,Catch.fitClose(arms,rebuilt))
 		end
@@ -610,13 +762,14 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	elseif op=="testLevel" then
 		self.tell(("TEST CATCHER L%d · %s"):format(w.level,T.CATCHER[w.level]))
 		if CatchUpgrade then CatchUpgrade.play(self.area,w.level) end
+		self:fitArms(w.level)
 	elseif op=="testLuck" or op=="upgradeLuck" then
 		if op=="upgradeLuck" then sound.chord("unlock") end
 		self:offers()
 		self.tell(("TOTAL LUCK %gx · chances updated"):format(self.ctx.luck))
 	elseif op=="sell" or op=="sellDuplicates" then
-		sound.play("buy")
 		self.tell(op=="sell" and "SOLD" or "DUPES SOLD")
+		self:sellShow(prev,w,op)
 	elseif op=="hatch" then
 		-- F5 egg-opening show at the egg stand (art EggShow), then the U6 result overlay; new kinds get a red dot on ROBOTS
 		local old={}
@@ -645,7 +798,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 			Pages.hatch(self,got,litBefore)
 		end
 	elseif op=="claimIndex" then
-		sound.chord("unlock")
+		if not self.indexView:claimed() then sound.chord("unlock") end
 		local bonus=index and index.bonus
 		self.tell(bonus and ("INDEX BONUS +%s COINS%s"):format(percent(bonus.coin),bonus.luck>0 and (" · +%gx LUCK"):format(bonus.luck) or "") or "CLAIMED")
 	elseif op=="equip" or op=="unequip" or op=="equipBest" then
@@ -656,7 +809,8 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	elseif op=="testCoins" then
 		self.tell("TEST COINS ADDED")
 	elseif op=="grant" then
-		sound.chord("claim")
+		-- art A7: the Robux purchase cue (the old claim chord until the bank has it)
+		if sound.has and sound.has("robuxOk") then sound.play("robuxOk") else sound.chord("claim") end
 		self.tell("THANK YOU! PURCHASE ADDED")
 	elseif op=="passes" then
 		self.tell("PASSES UPDATED")
@@ -684,6 +838,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	elseif op=="upgrade" then
 		sound.chord("unlock")
 		if CatchUpgrade then CatchUpgrade.play(self.area,w.level) end
+		self:fitArms(w.level)
 		self.tell(("CATCHER UPGRADED TO L%d"):format(w.level))
 	end
 	self:dots()

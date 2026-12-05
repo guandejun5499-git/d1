@@ -17,6 +17,7 @@ local color=B.homeColor(index)
 local frame=B.homeFrame(index)
 local Style=require(sh.UIStyle)
 local T=require(sh.logic:WaitForChild("Text"))
+local Robots=require(sh.logic.Robots) -- 12-04: crash receipt rows (coin bonus of each repairing robot)
 local Sound=require(sh.SoundBank)
 local crash=require(sh.CrashShow)
 local gui=Instance.new("ScreenGui")
@@ -117,13 +118,17 @@ local padPrompt=prompt(pad,"GET READY")
 padPrompt.Enabled=false
 local coins=player:WaitForChild("leaderstats"):WaitForChild("Coins")
 local balanceScale=Instance.new("UIScale",balance)
+-- 12-03: art F8 / F9 / F11 find the HUD coin counter by this attribute; CoinHold = true keeps the old number while the sell show runs
+balance:SetAttribute("HudCoinCounter",true)
 local function refresh()
+	if balance:GetAttribute("CoinHold") then return end
 	counter:set(coins.Value)
 	balanceScale.Scale=1.18
 	game:GetService("TweenService"):Create(balanceScale,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play()
 end
 refresh()
 coins.Changed:Connect(refresh)
+balance:GetAttributeChangedSignal("CoinHold"):Connect(refresh)
 local phase="bay"
 local function action(label,tone,opts)
 	act:set(label or "",tone or "ember",opts)
@@ -132,7 +137,7 @@ end
 local function tell(text) info.Text=text end
 tell("Go to the WORKSHOP on the right · press E to check the 4 basic parts")
 local work=require(script.Parent:WaitForChild("WorkshopView")).new({
-	gui=gui,home=home,bay=bay,area=area,pad=pad,color=color,frame=frame,coins=coins,
+	gui=gui,home=home,bay=bay,area=area,pad=pad,color=color,frame=frame,coins=coins,balance=balance,
 	flights=player.leaderstats.Flights,assemblePrompt=assemblePrompt,padPrompt=padPrompt,
 	prompt=prompt,tell=tell,idle=function() return phase=="bay" or phase=="pad" or phase=="confirm" end,
 	send=function(revision,op,slot,tier) net:FireServer("work",workspace:GetServerTimeNow(),revision,op,slot,tier) end,
@@ -173,7 +178,7 @@ cancel.Activated:Connect(function()
 	tell(work:hint())
 end)
 local launch,flight,clock,plan,id,chargeStart,holding
-local lapIndex,landing,streak,received,visualDone
+local lapIndex,landing,streak,received,visualDone,lateCatch
 local shards={}
 local now=function() return workspace:GetServerTimeNow() end
 local function fire(kind,i,j) net:FireServer(kind,now(),id,i,j) end
@@ -181,25 +186,8 @@ local function fire(kind,i,j) net:FireServer(kind,now(),id,i,j) end
 local kun=require(script.Parent:WaitForChild("KunHud")).new(gui,{callout=callout,flight=function()
 	if phase~="flight" or not plan or not lapIndex then return nil end
 	local lap=plan.laps[lapIndex]
-	return {body=lap.body,kind=lap.kind}
+	return {body=lap.body,kind=lap.kind,rocket=flight and flight.rocket}
 end})
--- T12 placeholder: a glowing ring at the edge of the solar system (art F10: wormhole and the teaser camera)
-local function teaser()
-	callout("NEW GALAXY COMING SOON",Color3.fromRGB(180,150,255))
-	local O=require(sh.Orbits)
-	local ring=Instance.new("Part")
-	ring.Name="_Level2Wormhole"
-	ring.Shape=Enum.PartType.Cylinder
-	ring.Size=Vector3.new(6,180,180)
-	ring.Anchored,ring.CanCollide,ring.CanQuery,ring.CanTouch=true,false,false,false
-	ring.Material=Enum.Material.Neon
-	ring.Color=Color3.fromRGB(170,120,255)
-	ring.Transparency=.25
-	local at=O.bodies.jupiter.c+Vector3.new(700,260,-600)
-	ring.CFrame=CFrame.lookAt(at,camera.CFrame.Position)*CFrame.Angles(0,math.pi/2,0)
-	ring.Parent=workspace
-	game:GetService("Debris"):AddItem(ring,10)
-end
 local function restore()
 	flightCamera:reset()
 	camera.CameraType=Enum.CameraType.Custom
@@ -231,6 +219,13 @@ local function finish()
 		model.title="CRASHED"
 		model.totalLabel="SAFETY COINS"
 		model.note="Ignition, gates, stardust, fever and the catch bonus don't count"
+		-- 12-04: one row per repairing robot with its coin bonus (the total is unchanged: ROBOTS +x% is their sum)
+		local repair=r0.repair
+		if typeof(repair)=="string" then repair={repair} end
+		for _,id in repair or {} do
+			table.insert(model.rows,{T.robot(id),T.REPAIR_ROW:format(math.round(100*Robots.info(id).coin))})
+		end
+		if repair and #repair>0 then model.note=T.REPAIR_NOTE end
 	else
 		local flyby,entry,laps,nf,ne,nl=0,0,0,0,0,0
 		for _,r in r0.rows do
@@ -383,7 +378,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		if b=="init" then phase=a.pad and "pad" or "bay" end
 		work:update(a,b,c,d,e,f,g,h,i,j,k)
 	elseif string.sub(kind,1,3)=="kun" then
-		kun:event(kind,a,b,c)
+		kun:event(kind,a,b,c,d)
 	elseif kind=="padsUnlocked" then
 		work:padsUnlocked(a)
 	elseif kind=="retry" then
@@ -425,7 +420,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		holding=nil
 		gauge:hide(act)
 		phase="launch"
-		landing,lapIndex,received,visualDone=nil,nil,nil,false
+		landing,lapIndex,received,visualDone,lateCatch=nil,nil,nil,false,false
 		if chargeAudio then chargeAudio:Destroy() chargeAudio=nil end
 		Sound.play(b=="super" and "super" or "launch",pad)
 		table.clear(beats)
@@ -470,6 +465,8 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 			flight.catchShow.result=a
 			flight.catchShow.inputLead=b
 			flight.catchShow.streak=streak+1
+			-- L4 (12-04): a last-frame catch can be confirmed after the touchdown frame already ran as a miss
+			lateCatch=phase=="landing"
 		end
 		action(nil)
 		tell("CATCHER ON")
@@ -479,9 +476,6 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 	elseif kind=="receipt" then
 		received=a
 		finish()
-	elseif kind=="level2Teaser" then
-		-- T12: sent after the last gate of the first Neptune flight, before the return
-		teaser()
 	end
 end)
 counter.plus.Activated:Connect(function() work:open("robux") end)
@@ -555,6 +549,9 @@ Run.RenderStepped:Connect(function(dt)
 			clearShards() lapIndex=nil action(nil)
 			if transfer then tell(("TO %s!"):format(Route.name(plan.dest))) end
 		end
+		-- A5 level 2 teaser (plan.teaser, first Neptune flight): FlightShow / Level2Teaser / FlightCamera play it from the
+		-- plan (caption at 74 % height); the HUD keeps out of the way: no action button (no gate left), no status text
+		if plan.teaser and t>=plan.teaser.start and t<plan.teaser.finish and info.Text~="" then tell("") end
 		if t>=plan.landStart and not landing then
 			local left=plan.duration-t
 			tell(left<=plan.catchWindow and "GREEN · CATCH NOW!" or left<=plan.catchWindow+.4 and "YELLOW · LANDING SOON" or "COMING HOME · wait for the green zone")
@@ -569,14 +566,20 @@ Run.RenderStepped:Connect(function(dt)
 				local waited=os.clock()
 				while not received and os.clock()-waited<RECEIPT_TIMEOUT do task.wait() end
 				local result=received and received.result or landing or "crash"
-				-- Crash repair (11-30): the highest-rarity equipped robot flies in (art F6 reads opts.robot); without a robot
-				-- (only the first flight) opts.rebuild asks CrashShow to send the rocket back to the bay to be reassembled
+				-- Crash repair: 12-04 every equipped robot flies in (art F6: opts.robots, lead = opts.robot = robots[1]); without
+				-- a robot (only the first flight) opts.rebuild asks CrashShow to send the rocket back to the bay to be reassembled
 				if result=="crash" then
-					local robot=received and received.repair
+					local robots=received and received.repair or {}
+					if typeof(robots)=="string" then robots={robots} end
 					Sound.play("crash",pad)
-					callout(robot and "CRASHED · ROBOT TO THE RESCUE" or "CRASHED · BACK TO THE WORKSHOP",Color3.fromRGB(255,160,90))
-					crash.play(area,flight.rocket,{robot=robot,rebuild=robot==nil})
-				else task.wait(.3) end
+					callout(if #robots>1 then "CRASHED · ROBOTS TO THE RESCUE" elseif #robots==1 then "CRASHED · ROBOT TO THE RESCUE" else "CRASHED · BACK TO THE WORKSHOP",Color3.fromRGB(255,160,90))
+					crash.play(area,flight.rocket,{robots=robots,robot=robots[1],rebuild=#robots==0})
+				else
+					-- L4 (12-04): close the catcher arms if the confirmation came after touchdown, then let the close
+					-- (0.12 s) and the early-catch bounce (0.42 + 0.15 s) finish before cleanup moves the rocket
+					if lateCatch and flight.catchShow then flight.catchShow:touchdown() end
+					task.wait(result=="early" and .65 or .35)
+				end
 				flight:cleanup()
 				flight=nil
 				launch=nil

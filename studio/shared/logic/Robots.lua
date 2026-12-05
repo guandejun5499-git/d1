@@ -87,17 +87,23 @@ function Robots.bonus(data, passes)
 	return { coin = coin, luck = luck }
 end
 
--- The robot that flies in to repair a crashed rocket: highest rarity among the equipped ones (then the biggest
--- coin bonus). nil without robots (only possible on the first flight): the rocket is rebuilt in the assembly bay.
+-- The robots that fly in to repair a crashed rocket (12-04 user: every equipped robot helps; coins unchanged):
+-- ids of all active robots, highest rarity first (then the biggest coin bonus), so [1] is the lead repairer.
+-- Empty without robots (only possible on the first flight): the rocket is rebuilt in the assembly bay.
 function Robots.repairer(data, passes)
-	local best, bestInfo
-	for _, r in Robots.active(data, passes) do
+	local list = {}
+	for i, r in Robots.active(data, passes) do
 		local info = Robots.info(r.id)
-		if not best or info.rarity > bestInfo.rarity or (info.rarity == bestInfo.rarity and info.coin > bestInfo.coin) then
-			best, bestInfo = r, info
-		end
+		table.insert(list, { id = r.id, rarity = info.rarity, coin = info.coin, i = i })
 	end
-	return best and best.id
+	table.sort(list, function(a, b)
+		if a.rarity ~= b.rarity then return a.rarity > b.rarity end
+		if a.coin ~= b.coin then return a.coin > b.coin end
+		return a.i < b.i
+	end)
+	local ids = {}
+	for _, x in list do table.insert(ids, x.id) end
+	return ids
 end
 
 -- What the client needs (snapshot): the list, equipped uids, slot count and the summed bonus

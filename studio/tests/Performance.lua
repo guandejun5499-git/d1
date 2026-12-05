@@ -32,5 +32,12 @@ return function(R)
 			end
 		end
 	end
+	-- A5: the teaser shifts the return and landing by 6 s, starting at the last gate
+	local p=R.performance({nose=2,tank=4,engine=5,fins=1})
+	local land,dur,last=p.landStart,p.duration,p.laps[#p.laps].gate
+	R.teaser(p)
+	R.teaser(p)
+	assert(p.teaser.body=="neptune" and p.teaser.start==last and p.teaser.finish==last+6)
+	assert(p.landStart==land+6 and p.duration==dur+6)
 	return #rows
 end

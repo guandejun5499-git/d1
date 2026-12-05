@@ -3,6 +3,8 @@ local Http=game:GetService("HttpService")
 local Run=game:GetService("RunService")
 local Build=require(RS.BuildLib)
 local Kit=require(RS.RocketKit)
+local Arms=require(RS.CatchArms)
+local Catch=require(RS.CatchShow)
 local Rules=require(RS.logic.Rules)
 local Flight=require(RS.FlightShow)
 local Assembly=require(RS.AssemblyShow)
@@ -88,6 +90,10 @@ local function draw(v,data,now,near)
 				v.rocket:Destroy()
 				v.rocket=Kit.build(eq,v.color,v.cf,area)
 				v.rocket.Name="PadRocket"
+				-- 12-04 (art): a neighbour's rocket on the pad has its T4 solar wings folded and the catcher closed onto it
+				if Kit.setWings and Kit.hasWings(v.rocket) then Kit.setWings(v.rocket,true) end
+				local arms=area:FindFirstChild("CatchArms")
+				if arms then Arms.setPose(arms,Catch.fitClose(arms,v.rocket)) end
 			end
 			if recent and data.event=="roll" then
 				v.reveal=Roll.prepare(roll,frontOffers(data),{homeColor=v.color,lite=true})

@@ -95,6 +95,8 @@ return function(home,index)
 		local ctx=Workshop.context(s.data,rollExtra(s.data))
 		ctx.potionUntil=s.data.luckPotionUntil
 		clickers(s.data)
+		-- 12-03: art F11 PotionAura reads LuckPotionUntil (server time; data.luckPotionUntil is os.time, same epoch)
+		if owner and owner.Parent then owner:SetAttribute("LuckPotionUntil",s.data.luckPotionUntil or 0) end
 		send("workshop",s.data.workshop,op,slot,reason,s.data.perfectStreak,s.data.bestStreak,s.data.maxDest,
 			ctx,Robots.view(s.data,passes()),Index.view(s.data),passes())
 	end
@@ -221,6 +223,10 @@ return function(home,index)
 	end
 	local function launch(s,stamp)
 		plan=Rules.performance(s.data.workshop.pad)
+		-- A5: the first Neptune flight (seenLevel2 not saved yet) holds 6 s on Neptune for the level 2 teaser; the client
+		-- show plays it from plan.teaser (no event). seenLevel2 is saved with the settle, which also runs on a crash or a
+		-- mid-flight leave, so it never replays
+		if plan.destIndex==#E.PLANETS and not s.data.seenLevel2 then Rules.teaser(plan) end
 		local bracket=E.BRACKET[s.data.workshop.level]
 		plan.catchWindow,plan.catchBonus,plan.catchShare=bracket.win,bracket.bonus,bracket.share
 		s.judge,s.factor=Rules.ignition(stamp-s.charge)
@@ -229,7 +235,7 @@ return function(home,index)
 		s.phase="flight"
 		s.rows,s.shards,s.dust,s.chain,s.fever={}, {},0,0,false
 		s.catch,s.catchFactor,s.lastStamp=nil,nil,0
-		s.kun,s.teased=Kun.haul(),false
+		s.kun=Kun.haul()
 		public.flight={id=s.id,plan=plan,clock=s.clock,fever=false}
 		publish()
 		send("launch",s.id,s.judge,plan,s.clock,s.data.perfectStreak)
@@ -254,12 +260,6 @@ return function(home,index)
 		public.flight.clock,public.flight.fever,public.flight.body=s.clock,s.fever,lap.body
 		publish()
 		send("gate",judge,coins,s.chain,s.fever,s.clock,lap.body,i)
-		-- T12: the first Neptune flight shows the level 2 teaser after its last gate, before the return (seenLevel2 is
-		-- saved with the settle)
-		if i==#plan.laps and plan.destIndex==#E.PLANETS and not s.data.seenLevel2 and not s.teased then
-			s.teased=true
-			send("level2Teaser")
-		end
 	end
 	-- Coin multipliers (T3 hooks): robots (T7) and index bar (T8) add to coin, the Robux money pass (T9) doubles.
 	local function multipliers(data)
@@ -278,7 +278,7 @@ return function(home,index)
 		local result=s.catch or "crash"
 		local streak=if result=="perfect" then s.data.perfectStreak+1 else 0
 		-- Only gates actually flown count (a player who leaves mid-flight is settled as a crash: the floor of those gates)
-		-- Crash (11-30): floor coins only, and the highest-rarity equipped robot flies in to repair (nil = rebuild in the bay)
+		-- Crash (11-30): floor coins only; 12-04: every equipped robot flies in to repair, highest rarity first ({} = rebuild in the bay)
 		local repair=if result=="crash" then Robots.repairer(s.data,passes()) else nil
 		local mult=multipliers(s.data)
 		local bill=Rules.settle(s.rows,s.dust,E.BRACKET[s.data.workshop.level],result,s.catchFactor,streak,mult)
@@ -309,7 +309,7 @@ return function(home,index)
 				end
 				d.maxDest=math.max(d.maxDest,reached)
 				for _,key in models do d.index.rockets[key]=true end
-				if reached>=#E.PLANETS and not d.seenLevel2 then d.seenLevel2=true teaser=true end
+				if plan.teaser and not d.seenLevel2 then d.seenLevel2=true teaser=true end
 				if s.judge=="super" then d.workshop.superSeen=true end
 				d.perfectStreak=streak
 				d.bestStreak=math.max(d.bestStreak,streak)

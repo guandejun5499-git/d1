@@ -1,12 +1,13 @@
 --[[
 	Pages · A-F1 定稿页面（StarterPlayerScripts.Pages，逻辑会话，12-01）
 	WorkshopView 把辅助函数传进来（require(...)(helpers)），这里按原画 A-F1-1 ~ A-F1-4 搭各页的版式，只用 UIStyle.R 控件和 logic.Text 英文。
-	  roll    U1 Roll 升级（幸运 / 点位卡）+ U3 概率条 + U2 部件卡
-	  sell    U4 回收站（重复件清单 + 合计 + SELL）
-	  egg     U5 开蛋页（左：蛋轮播，右：这颗蛋里有）      hatch  U6 开蛋结果（全屏光芒 + 卡片 + EQUIP / OK）
+	  roll    U1 Roll 升级（12-04 简化：幸运 / 点位两张卡，图标同场景升级牌，只有数值变化和价格按钮）
+	  sell    U4 回收站（左：重复件 / 单件清单，右：选中部件 + SELL 1，底部 SELL ALL DUPES）
+	  egg     U5 开蛋页（左：这颗蛋里有，右：蛋 + 翻页 + HATCH 1 / 3）      hatch  U6 开蛋结果（全屏光芒 + 卡片 + EQUIP / OK）
 	  robots  U7 机器人背包 / 装备                         shop   U9 金币包 / U10 通行证（两个页签）
 	  bay/bag U11 组装舱（部位页签 + 部件卡 + 航线）       upgrade U12 支架升级牌
 	  receipt U16 结算单（正常 / 坠毁 · 保底金币）         unlock U19 新星球解锁提示
+	12-04 L2：开蛋 / 机器人 / 回收和图鉴（IndexView）共用 P.split 左右分栏：左 60% 列表或网格可滚动，右 40% 固定卡片（选中项 + 按钮在底部）。
 	12-02：机器人和蛋用 ModelView（美术 RobotKit / EggKit 的 ViewportFrame 自转模型，未拥有是黑剪影）；部件卡仍是 R.icon 图标。
 ]]
 local Run = game:GetService("RunService")
@@ -14,11 +15,12 @@ local Tween = game:GetService("TweenService")
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 
 return function(H)
-	local new, corner, outline, label, button = H.new, H.corner, H.outline, H.label, H.button
+	local new, corner, outline, label, button, tap = H.new, H.corner, H.outline, H.label, H.button, H.tap
 	local R, style, T, E = H.R, H.style, H.T, H.E
 	local Workshop, Robots, Rules = H.Workshop, H.Robots, H.Rules
 	local SLOTS, SLOT_ICON = H.SLOTS, H.SLOT_ICON
 	local P = {}
+	P.tap = tap -- Activated + the touch pad (spec 3.3, 44 px), also used by IndexView
 	local MUTED = style.muted
 	local RED = Color3.fromHex("FF5A6E")
 	local WHITE = Color3.new(1, 1, 1)
@@ -117,7 +119,7 @@ return function(H)
 		if c.fn then
 			f.Text = ""
 			f.AutoButtonColor = false
-			f.Activated:Connect(c.fn)
+			tap(f, c.fn)
 		end
 		R.card(f, c.rarity, c.state)
 		local bottom = if c.button then 50 else 8
@@ -157,7 +159,7 @@ return function(H)
 	local function coinPile(parent, rows)
 		local pile = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.86, 0.34),
 			ZIndex = z(parent) }, parent)
-		local w, h = pile.AbsoluteSize.X, pile.AbsoluteSize.Y
+		local w, h = pile.AbsoluteSize.X / P.uiScale(pile), pile.AbsoluteSize.Y / P.uiScale(pile)
 		if w < 10 then w, h = 200, 150 end
 		local c = math.min(w / (rows[1] * 0.82 + 0.18), h / (#rows * 0.62 + 0.38), h * 0.62)
 		for r, count in rows do
@@ -175,7 +177,7 @@ return function(H)
 	local function cardGrid(parent, cols, ratio, pad)
 		local g = new("UIGridLayout", { CellPadding = UDim2.fromOffset(pad or 10, pad or 10), SortOrder = Enum.SortOrder.LayoutOrder }, parent)
 		local function fit()
-			local width = parent.AbsoluteSize.X - 16
+			local width = parent.AbsoluteSize.X / P.uiScale(parent) - 16
 			if width < 120 then return end
 			local cell = math.floor((width - (cols - 1) * (pad or 10)) / cols)
 			g.CellSize = UDim2.fromOffset(cell, math.floor(cell * ratio))
@@ -198,6 +200,129 @@ return function(H)
 		return b
 	end
 	P.priceButtons = priceButtons
+
+	------------------------------------------------------------------ L2 (12-04) · one split layout for HATCH / ROBOTS / RECYCLE / INDEX
+	-- Left 60 %: tab rows and a scrolling list or grid (the items); right 40 %: a fixed card with the picked item on top and
+	-- the page's buttons at the bottom. Portrait: list on top, card below. IndexView builds its page with the same function.
+	P.SPLIT_SIZE = { 0.82, 0.8 } -- desktop panel width / height share, the same for the four pages
+	-- Phone fit (12-04, L2): a full panel sits under the coin counter (o.top). Where the screen is too short for PANEL_MIN_H
+	-- there (phones in landscape) it moves up to the top edge, is laid out PANEL_MIN_H tall and scaled down with a UIScale,
+	-- so the page keeps its desktop layout instead of being cut off. o = {top, width, share, maxH, x (left offset; nil = centred)}
+	P.PANEL_MIN_H = 380
+	P.PANEL_ALPHA = 0.02 -- background transparency of a full page (UIStyle R.panel default 0.06)
+	function P.place(panel, gui, o)
+		local screen = gui.AbsoluteSize
+		local top, scale = o.top, 1
+		local h = math.min(o.share * screen.Y, screen.Y - top - 16, o.maxH or math.huge)
+		local min = math.min(P.PANEL_MIN_H, o.maxH or math.huge)
+		if h < min then
+			top, h = 8, min
+			scale = math.min(1, (screen.Y - 16) / min)
+		end
+		-- 12-04 (controller): full pages are nearly opaque so the character and scene behind do not show through the list
+		panel.BackgroundTransparency = P.PANEL_ALPHA
+		local ui = panel:FindFirstChild("PhoneScale") or new("UIScale", { Name = "PhoneScale" }, panel)
+		ui.Scale = scale
+		local width = o.width * screen.X
+		local x = if o.x and o.x + width <= screen.X - 8 then o.x else nil
+		panel.AnchorPoint = Vector2.new(if x then 0 else 0.5, 0)
+		panel.Position = if x then UDim2.fromOffset(x, top) else UDim2.new(0.5, 0, 0, top)
+		panel.Size = if scale < 1 then UDim2.fromOffset(width / scale, h) else UDim2.new(o.width, 0, 0, h)
+		return scale
+	end
+	-- The UIScale over a frame (P.place); offsets computed from AbsoluteSize divide by it
+	function P.uiScale(inst)
+		local s = 1
+		while inst do
+			local u = inst:FindFirstChildWhichIsA("UIScale")
+			if u then s *= u.Scale end
+			inst = inst.Parent
+		end
+		return s
+	end
+	local SPLIT, FOOT = 0.6, 62
+	local function tabRow(parent, y, tabs)
+		local row = new("Frame", { Name = "Tabs", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, 40), ZIndex = z(parent) }, parent)
+		for k, t in tabs do
+			local b = new("TextButton", { Name = "Tab" .. k, Text = t.text, Position = UDim2.new((k - 1) / #tabs, if k > 1 then 3 else 0, 0, 0),
+				Size = UDim2.new(1 / #tabs, -6, 1, -4), ZIndex = row.ZIndex + 1 }, row)
+			R.tab(b, t.active)
+			if t.dot then R.reddot(b, t.dot) end
+			tap(b, t.fn)
+		end
+		return row
+	end
+	-- opts.tabs / opts.tabs2 = {{text, active, fn, dot}}; returns {left, list, right, detail, foot}
+	function P.split(body, portrait, opts)
+		opts = opts or {}
+		local left, right = columns(body, portrait, if portrait then 0.52 else SPLIT)
+		local top = 0
+		if opts.tabs then tabRow(left, top, opts.tabs) top += 46 end
+		if opts.tabs2 then tabRow(left, top, opts.tabs2) top += 46 end
+		local list = scroller(left, { Name = "List", Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top) })
+		local card = box(right, { Name = "Detail", Size = UDim2.fromScale(1, 1) }, R.ROW)
+		local detail = new("Frame", { Name = "Top", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 10), Size = UDim2.new(1, -24, 1, -FOOT - 20),
+			ZIndex = z(card) }, card)
+		local foot = new("Frame", { Name = "Foot", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -10),
+			Size = UDim2.new(1, -24, 0, FOOT - 6), ZIndex = z(card) }, card)
+		return { left = left, list = list, right = card, detail = detail, foot = foot }
+	end
+	-- Gold outline on the picked row / card
+	local function picked(f)
+		local s = f:FindFirstChild("RStroke") or f:FindFirstChildOfClass("UIStroke")
+		if s then
+			s.Color = R.GOLD
+			s.Thickness = 4.5
+			s.Transparency = 0
+		end
+	end
+	P.picked = picked
+	local function heading(parent, t, order)
+		return text(parent, t, MUTED, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 24) })
+	end
+	-- One list row: chip (rarity / tier colour + model or icon), title, sub, values on the right; c.fn = pick it
+	local function pickRow(parent, c)
+		local h = c.height or 68
+		local f = new(if c.fn then "TextButton" else "Frame", { LayoutOrder = c.order or 0, Size = UDim2.new(1, 0, 0, h), BackgroundColor3 = R.ROW,
+			BorderSizePixel = 0, ZIndex = z(parent) }, parent)
+		if c.fn then
+			f.Text = ""
+			f.AutoButtonColor = false
+			tap(f, c.fn)
+		end
+		corner(f)
+		outline(f)
+		local chipF = new("Frame", { Size = UDim2.fromOffset(h - 16, h - 16), Position = UDim2.new(0, 8, 0.5, -(h - 16) / 2), ZIndex = f.ZIndex + 1 }, f)
+		R.card(chipF, c.rarity, c.state)
+		if c.model and c.state ~= "lock" then
+			model(chipF, c.model[1], c.model[2], c.icon, UDim2.fromScale(0.92, 0.92), UDim2.fromScale(0.5, 0.5), nil, { dark = c.state == "dim", spin = false })
+		else
+			local img = icon(chipF, if c.state == "lock" then "lock" else c.icon, UDim2.fromScale(0.78, 0.78), UDim2.fromScale(0.5, 0.5))
+			if c.state == "dim" or c.state == "lock" then img.ImageColor3 = Color3.fromRGB(40, 44, 70) end
+		end
+		local x, rw = h + 2, c.rightWidth or 120
+		text(f, c.title or "", c.titleColor, { Position = UDim2.new(0, x, 0, 8), Size = UDim2.new(1, -x - rw - 10, 0, 28) })
+		if c.sub then text(f, c.sub, c.subColor or MUTED, { Position = UDim2.new(0, x, 0, 38), Size = UDim2.new(1, -x - rw - 10, 0, 18) }) end
+		if c.right then
+			text(f, c.right, c.rightColor, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(rw, 28) }, Enum.TextXAlignment.Right)
+		end
+		if c.right2 then
+			text(f, c.right2, c.right2Color or MUTED, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 38), Size = UDim2.fromOffset(rw, 18) },
+				Enum.TextXAlignment.Right)
+		end
+		if c.selected then picked(f) end
+		return f
+	end
+	-- Coin balance in the title bar (A-F1-2 U5), left of the close button
+	local function headerCoins(view)
+		local bal = box(view.panel, { Name = "HeaderCoins", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -66, 0, 14), Size = UDim2.fromOffset(170, 36) }, R.PANEL)
+		icon(bal, "coins", UDim2.fromOffset(30, 30), UDim2.fromOffset(22, 18))
+		text(bal, T.n(view.coins.Value), R.GOLD, { Position = UDim2.fromOffset(42, 4), Size = UDim2.new(1, -50, 0, 28) }, nil, 26)
+	end
+	-- Centred text line in a detail card at height y (share), h = height share
+	local function line(parent, t, color, y, h, max)
+		return text(parent, t, color, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, y), Size = UDim2.fromScale(1, h) }, Enum.TextXAlignment.Center, max)
+	end
 	local function round2(x) return math.round(x * 100) / 100 end
 	local function dvOf(eq) return Rules.performance(eq).dv or 0 end
 	local function dvDelta(w, slot, tier)
@@ -211,186 +336,139 @@ return function(H)
 		return ("Δv %+d"):format(d), if d > 0 then R.GREEN elseif d < 0 then RED else MUTED
 	end
 
-	------------------------------------------------------------------ U1 + U2 + U3 · Roll upgrades
-	-- Level dots: filled = reached, hollow = still to buy; a Robux dot (green ring) when a pass adds one more step
-	local function dots(parent, level, levels, robux, owned, pos)
-		local f = new("Frame", { BackgroundTransparency = 1, Position = pos, Size = UDim2.fromOffset(200, 16), ZIndex = z(parent) }, parent)
-		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center }, f)
-		local n = levels + (if robux then 1 else 0)
-		for i = 1, n do
-			local d = new("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(14, 14), BackgroundColor3 = R.GREEN, BackgroundTransparency = if i <= level or (robux and i == n and owned) then 0 else 1,
+	------------------------------------------------------------------ U1 · Roll upgrades (12-04 simplified, user)
+	-- Small page: one tile per upgrade with the board's own icon (clover / dice), the value change and a big price button.
+	-- Short of coins: grey price, red NEED x MORE COINS and GET COINS. Parts and ROLL stay in the scene (pads, Roll button).
+	local function dots(parent, level, levels, pos)
+		local f = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = pos, Size = UDim2.new(1, -16, 0, 14), ZIndex = z(parent) }, parent)
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center }, f)
+		for i = 1, levels do
+			local d = new("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(12, 12), BackgroundColor3 = R.GREEN, BackgroundTransparency = if i <= level then 0 else 1,
 				ZIndex = f.ZIndex + 1 }, f)
 			corner(d, UDim.new(1, 0))
-			new("UIStroke", { Thickness = 2, Color = if robux and i == n then Color3.fromHex("2FD36B") else MUTED }, d)
+			new("UIStroke", { Thickness = 2, Color = MUTED }, d)
 		end
 	end
-	local function upgradeCard(view, parent, spec)
-		local f = box(parent, spec.props)
-		chip(f, spec.icon, 66, UDim2.new(0, 12, 0.5, -33), spec.iconBg)
-		text(f, spec.name, nil, { Position = UDim2.fromOffset(92, 10), Size = UDim2.fromOffset(86, 28) })
-		text(f, spec.small, MUTED, { Position = UDim2.fromOffset(180, 18), Size = UDim2.fromOffset(110, 16) })
-		local v = text(f, spec.value, nil, { Position = UDim2.fromOffset(92, 40), Size = UDim2.new(1, -260, 0, 40) }, nil, 40)
-		v.RichText = true
-		dots(f, spec.level, spec.levels, spec.robux, spec.owned, UDim2.new(0, 92, 1, -26))
-		if spec.cost then
-			priceButtons(view, f, spec.cost, function() view:command(spec.op) end, UDim2.new(1, -12, 0, 10), UDim2.new(1, -144, 1, -10))
-		else
-			button(f, "MAX", "slate", nil, { enabled = false, size = UDim2.fromOffset(150, 44), props = { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10) } })
+	-- The price at the bottom of a tile: buy button, or (short) grey price + NEED x MORE COINS + GET COINS, or a fixed button (MAX / pass)
+	local function buyBlock(view, parent, cost, fn, fixed)
+		local at = function(y) return { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, y), ZIndex = z(parent) + 1 } end
+		local size = UDim2.new(1, -24, 0, 46)
+		if fixed then
+			button(parent, fixed.text, fixed.tone, fixed.fn, { enabled = fixed.fn ~= nil, icon = fixed.icon, size = size, props = at(-10) })
+			return
 		end
-		local has = view.passes and view.passes[spec.pass]
-		button(f, if has then "OWNED" else T.PASS[spec.pass], if has then "slate" else "robux", function() view.robux("pass", spec.pass) end,
-			{ enabled = not has or Run:IsStudio(), icon = not has and "robux" or nil, size = UDim2.fromOffset(124, 34),
-				props = { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -10) } })
+		local gap = cost - view.coins.Value
+		if gap <= 0 then
+			button(parent, T.n(cost), "ember", fn, { icon = "coin", size = size, props = at(-10) })
+			return
+		end
+		button(parent, style.fmt(cost), "slate", nil, { enabled = false, icon = "coin", size = size, props = at(-74) })
+		text(parent, ("NEED %s MORE COINS"):format(T.n(gap)), RED, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -50), Size = UDim2.new(1, -16, 0, 20) },
+			Enum.TextXAlignment.Center)
+		button(parent, "GET COINS", "robux", function() view:open("shop") end, { icon = "robux", size = UDim2.new(1, -24, 0, 36), props = at(-10) })
+	end
+	-- One upgrade tile: badge / icon on top, name, value change (rich text), optional level dots and note, then the price
+	local function tile(parent, spec)
+		local f = box(parent, spec.props)
+		if spec.badge then
+			local bd = new("Frame", { BackgroundColor3 = Color3.fromHex("0B2038"), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12),
+				Size = UDim2.fromOffset(68, 68), ZIndex = z(f) }, f)
+			corner(bd, UDim.new(0, 12))
+			new("UIStroke", { Thickness = 3, Color = Color3.fromHex("9AA3B5") }, bd)
+			text(bd, spec.badge, nil, { Size = UDim2.fromScale(0.86, 0.5), Position = UDim2.fromScale(0.07, 0.25) }, Enum.TextXAlignment.Center)
+		else
+			chip(f, spec.icon, 68, UDim2.new(0.5, -34, 0, 12), spec.iconBg)
+		end
+		text(f, spec.name, MUTED, { Position = UDim2.new(0, 8, 0, 88), Size = UDim2.new(1, -16, 0, 20) }, Enum.TextXAlignment.Center)
+		local v = text(f, spec.value, nil, { Position = UDim2.new(0, 8, 0, 110), Size = UDim2.new(1, -16, 0, 34) }, Enum.TextXAlignment.Center, 34)
+		v.RichText = true
+		if spec.levels then dots(f, spec.level, spec.levels, UDim2.new(0.5, 0, 0, 150)) end
+		if spec.note then text(f, spec.note, MUTED, { Position = UDim2.new(0, 8, 0, 148), Size = UDim2.new(1, -16, 0, 18) }, Enum.TextXAlignment.Center) end
+		buyBlock(spec.view, f, spec.cost, spec.fn, spec.fixed)
 		return f
 	end
-	function P.roll(view, body, w, portrait)
-		local ctx = view.ctx
-		local left, right = columns(body, portrait, if portrait then 0.5 else 0.47)
+	local function arrow(a, b)
+		return if b then ('%s <font color="#%s">→ %s</font>'):format(a, R.GREEN:ToHex(), b) else a
+	end
+	function P.roll(view, body, w)
 		local luck, rolls = E.LUCK[w.luckLv], E.ROLLS[w.rollsLv]
 		local nextLuck, nextRolls = E.LUCK[w.luckLv + 1], E.ROLLS[w.rollsLv + 1]
-		local GREEN = R.GREEN:ToHex()
-		upgradeCard(view, left, { props = { Size = UDim2.new(1, 0, 0.27, -6) }, icon = "clover", iconBg = Color3.fromHex("2FA34E"), name = "LUCK", small = "TOTAL LUCK",
-			value = ("%gx"):format(round2(ctx.luck)) .. (if nextLuck then (' <font color="#%s">→ %gx</font>'):format(GREEN, round2(ctx.luck - luck.mult + nextLuck.mult)) else ""),
-			level = w.luckLv, levels = #E.LUCK, cost = luck.cost, op = "upgradeLuck", pass = "luck2" })
-		upgradeCard(view, left, { props = { Position = UDim2.new(0, 0, 0.27, 0), Size = UDim2.new(1, 0, 0.27, -6) }, icon = "dice", name = "ROLLS", small = "PADS PER PART",
-			value = tostring(ctx.pads) .. (if nextRolls then (' <font color="#%s">→ %d</font>'):format(GREEN, ctx.pads - rolls.pads + nextRolls.pads) else ""),
-			level = w.rollsLv, levels = #E.ROLLS, robux = true, owned = view.passes and view.passes.extraPad, cost = rolls.cost, op = "upgradeRolls", pass = "extraPad" })
-		-- U3 chances: one bar per tier (bar length relative to the most likely tier) and the luck sources
-		local cb = box(left, { Position = UDim2.new(0, 0, 0.54, 0), Size = UDim2.new(1, 0, 0.46, 0) }, R.PANEL)
-		text(cb, "CHANCES", nil, { Position = UDim2.fromOffset(14, 8), Size = UDim2.fromOffset(118, 26) })
-		text(cb, ("TOTAL LUCK %gx"):format(round2(ctx.luck)), R.GREEN, { Position = UDim2.fromOffset(138, 12), Size = UDim2.new(1, -190, 0, 20) })
-		icon(cb, "clover", UDim2.fromOffset(28, 28), UDim2.new(1, -24, 0, 22))
-		local rows = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 40), Size = UDim2.new(1, -28, 1, -84), ZIndex = cb.ZIndex + 1 }, cb)
-		list(rows, 4)
-		local top = 0
-		for _, p in ctx.odds do top = math.max(top, p) end
-		for i, p in ctx.odds do
-			local r = new("Frame", { LayoutOrder = i, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0.2, -4), ZIndex = rows.ZIndex }, rows)
-			local c = R.TIER[i][1]
-			local sw = new("Frame", { BackgroundColor3 = if i == 5 then WHITE else c, Size = UDim2.new(0, 8, 0.8, 0), Position = UDim2.fromScale(0, 0.1), ZIndex = r.ZIndex + 1 }, r)
-			corner(sw, UDim.new(0, 3))
-			if i == 5 then new("UIGradient", { Rotation = 90, Color = R.RAINBOW }, sw) end
-			text(r, T.TIER[i], c, { Position = UDim2.new(0, 16, 0, 0), Size = UDim2.new(0, 96, 1, 0) }, nil, 22)
-			local track = new("Frame", { BackgroundColor3 = Color3.fromHex("1A1F48"), Position = UDim2.new(0, 118, 0.3, 0), Size = UDim2.new(1, -196, 0.4, 0), ZIndex = r.ZIndex + 1 }, r)
-			corner(track, UDim.new(1, 0))
-			if p > 0 then
-				local fill = new("Frame", { BackgroundColor3 = c, Size = UDim2.fromScale(math.max(0.04, p / math.max(top, 1e-6)), 1), ZIndex = track.ZIndex + 1 }, track)
-				corner(fill, UDim.new(1, 0))
-				-- Legend: the rainbow of R (same as the legendary card stroke)
-				if i == 5 then fill.BackgroundColor3 = WHITE end
-				new("UIGradient", { Color = if i == 5 then R.RAINBOW else ColorSequence.new(c:Lerp(WHITE, 0.35), c) }, fill)
-			end
-			text(r, ("%.1f%%"):format(p * 100), if p > 0 then c else MUTED, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.new(0, 72, 1, 0) },
-				Enum.TextXAlignment.Right, 22)
+		local half = { Size = UDim2.new(0.5, -6, 1, 0) }
+		tile(body, { view = view, props = half, icon = "clover", iconBg = Color3.fromHex("2FA34E"), name = "LUCK",
+			value = arrow(("%gx"):format(luck.mult), nextLuck and ("%gx"):format(nextLuck.mult)), level = w.luckLv, levels = #E.LUCK,
+			cost = luck.cost, fn = function() view:command("upgradeLuck") end, fixed = if not luck.cost then { text = "MAX", tone = "slate" } else nil })
+		-- Pads past the last level: the Robux extra pad pass (same as the board's capsule)
+		local pass
+		if not rolls.cost then
+			local has = view.passes and view.passes.extraPad
+			pass = if has then { text = "MAX", tone = "slate" }
+				else { text = T.PASS.extraPad, tone = "robux", icon = "robux", fn = function() view.robux("pass", "extraPad") end }
 		end
-		-- Luck sources (green chips): level, robots, index, potion, Robux pass
-		local src = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, -8), Size = UDim2.new(1, -28, 0, 28), ZIndex = cb.ZIndex + 1 }, cb)
-		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center }, src)
-		local sources = { ("LEVEL %gx"):format(luck.mult) }
-		local bots = view.bots and view.bots.bonus.luck or 0
-		local idx = view.indexView.data and view.indexView.data.bonus.luck or 0
-		if bots > 0 then table.insert(sources, ("ROBOTS +%gx"):format(round2(bots))) end
-		if idx > 0 then table.insert(sources, ("INDEX +%gx"):format(round2(idx))) end
-		if ctx.potionUntil and ctx.potionUntil > os.time() then table.insert(sources, "POTION x1.5") end
-		if view.passes and view.passes.luck2 then table.insert(sources, "x2 LUCK") end
-		for i, s in sources do
-			local c = pill(src, s, R.GREEN, UDim2.new(), nil, R.PANEL)
-			c.LayoutOrder = i
-			c:FindFirstChildOfClass("UIStroke").Color = Color3.fromHex("2FD36B")
-		end
-		-- U2: the offers, one row per part (as many cards as pads), then ROLL AGAIN
-		local head = text(right, ("PARTS · %d PER PART"):format(ctx.pads), MUTED, { Size = UDim2.new(1, -170, 0, 24), Position = UDim2.fromOffset(4, 2) })
-		local s = scroller(right, { Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 1, -88) })
-		local cols = 1
-		for _, slot in SLOTS do cols = math.max(cols, #(w.offers[slot] or {})) end
-		cardGrid(s, math.max(cols, 2), 1.18)
-		local short, order = false, 0
-		for _, slot in SLOTS do
-			for k, tier in w.offers[slot] or {} do
-				order += 1
-				local cost = E.PRICE[slot][tier]
-				local sold = w.sold[slot][k]
-				local btn
-				if sold then btn = { text = "IN BAG", tone = "slate", enabled = false }
-				elseif tier == 1 then btn = { text = "FREE", tone = "slate", enabled = false }
-				elseif cost > view.coins.Value then short = true btn = { text = style.fmt(cost), tone = "slate", icon = "coin", enabled = false }
-				else btn = { text = T.n(cost), tone = "ember", icon = "coin", fn = function() view:command("buy", slot, k) end } end
-				local d, dc = dvDelta(w, slot, tier)
-				card(s, { order = order, rarity = tier, state = if sold then "dim" else "own", icon = SLOT_ICON[slot], title = T.part(slot, tier),
-					pill = T.TIER[tier], sub = d, subColor = dc, button = btn })
-			end
-		end
-		if order == 0 then text(s, "Press ROLL to reveal parts", MUTED, { Size = UDim2.new(1, 0, 0, 24) }) end
-		local bar = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 52), ZIndex = z(right) }, right)
-		button(bar, "ROLL AGAIN", "ember", function() view:command("roll") end, { icon = "dice", size = UDim2.new(if short then 0.5 else 1, -6, 0, 46),
-			props = { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 2) } })
-		if short then
-			button(bar, "GET COINS", "robux", function() view:open("shop") end, { icon = "robux", size = UDim2.new(0.5, -6, 0, 46), props = { Position = UDim2.fromOffset(0, 2) } })
-		end
-		head.Visible = true
+		tile(body, { view = view, props = { Position = UDim2.new(0.5, 6, 0, 0), Size = UDim2.new(0.5, -6, 1, 0) }, icon = "dice", name = "PADS",
+			value = arrow(tostring(rolls.pads), nextRolls and tostring(nextRolls.pads)), level = w.rollsLv, levels = #E.ROLLS,
+			cost = rolls.cost, fn = function() view:command("upgradeRolls") end, fixed = pass })
 	end
 
 	------------------------------------------------------------------ U4 · Recycle
-	function P.sell(view, body, w)
-		local s = scroller(body, { Size = UDim2.new(1, 0, 1, -84) })
-		list(s, 8)
+	function P.sell(view, body, w, portrait)
+		headerCoins(view)
 		local dupes = Workshop.duplicates(w)
-		local total, order = 0, 0
-		local function row(slot, tier, count, coins, sellOne)
-			order += 1
-			local f = box(s, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 64) })
-			local c = new("Frame", { Size = UDim2.fromOffset(48, 48), Position = UDim2.new(0, 10, 0.5, -24), ZIndex = f.ZIndex + 1 }, f)
-			R.card(c, tier)
-			icon(c, SLOT_ICON[slot], UDim2.fromScale(0.78, 0.78), UDim2.fromScale(0.5, 0.5))
-			text(f, T.part(slot, tier), nil, { Position = UDim2.fromOffset(72, 12), Size = UDim2.new(0.5, -72, 0, 28) })
-			text(f, T.TIER[tier], R.TIER[tier][1], { Position = UDim2.fromOffset(72, 40), Size = UDim2.new(0.5, -72, 0, 16) })
-			text(f, "x" .. count, nil, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, if sellOne then -300 else -170, 0.5, 0), Size = UDim2.fromOffset(60, 28) },
-				Enum.TextXAlignment.Right)
-			icon(f, "coin", UDim2.fromOffset(28, 28), UDim2.new(1, if sellOne then -262 else -140, 0.5, 0))
-			text(f, T.n(coins), R.GOLD, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1, if sellOne then -244 else -122, 0.5, 0), Size = UDim2.fromOffset(110, 30) })
-			if sellOne then
-				button(f, "SELL", "danger", sellOne, { size = UDim2.fromOffset(110, 40), props = { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0) } })
-			end
-		end
-		if #dupes > 0 then
-			order += 1
-			text(s, "DUPLICATES · sold together", MUTED, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 24) })
-		end
+		local total = 0
+		for _, item in dupes do total += item.coins end
+		-- Rows: the dupes (sold together by the main button), then single spares (sold one at a time, never automatically)
+		local rows = {}
 		for _, item in dupes do
-			total += item.coins
-			row(item.slot, item.tier, item.count, item.coins)
+			table.insert(rows, { key = "d:" .. item.slot .. "_" .. item.tier, slot = item.slot, tier = item.tier, count = item.count, dupe = true })
 		end
-		if #dupes == 0 then
-			order += 1
-			text(s, "NO DUPES · every part you own is kept once", MUTED, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 26) })
-		end
-		-- Single copies not in use (sold one at a time, never automatically)
-		local first = true
 		for _, slot in SLOTS do
 			for tier = 2, E.TIERS do
 				local n = Workshop.sellable(w, slot, tier)
 				local dupe = 0
 				for _, item in dupes do if item.slot == slot and item.tier == tier then dupe = item.count end end
-				if n - dupe > 0 then
-					if first then
-						order += 1
-						text(s, "MORE PARTS · sell one by one", MUTED, { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 24) })
-						first = false
-					end
-					local price = Workshop.sellPrice(slot, tier)
-					row(slot, tier, n - dupe, price, function() view:command("sell", slot .. "_" .. tier, 1) end)
-				end
+				if n - dupe > 0 then table.insert(rows, { key = "s:" .. slot .. "_" .. tier, slot = slot, tier = tier, count = n - dupe }) end
 			end
 		end
-		-- Bottom: TOTAL of the dupes and the big SELL button (sells the dupes, one of each part is kept)
-		local bar = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 72), ZIndex = z(body) }, body)
-		text(bar, "TOTAL", MUTED, { Position = UDim2.new(0, 8, 0.5, -14), Size = UDim2.fromOffset(80, 28) })
-		icon(bar, "coins", UDim2.fromOffset(44, 44), UDim2.new(0, 118, 0.5, 0))
-		text(bar, T.n(total), R.GOLD, { Position = UDim2.new(0, 146, 0.5, -22), Size = UDim2.fromOffset(220, 44) })
-		button(bar, "SELL", "danger", function() view:command("sellDuplicates") end, { enabled = #dupes > 0, size = UDim2.fromOffset(200, 54),
-			props = { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0) } })
+		local sel
+		for _, r in rows do if r.key == view.sellKey then sel = r end end
+		sel = sel or rows[1]
+		view.sellKey = sel and sel.key
+		local S = P.split(body, portrait)
+		list(S.list, 8)
+		local order = 0
+		for k, r in rows do
+			if k == 1 or r.dupe ~= rows[k - 1].dupe then
+				order += 1
+				heading(S.list, if r.dupe then "DUPLICATES · sold together" else "MORE PARTS · one by one", order)
+			end
+			order += 1
+			pickRow(S.list, { order = order, rarity = r.tier, icon = SLOT_ICON[r.slot], title = T.part(r.slot, r.tier), sub = T.TIER[r.tier], subColor = R.TIER[r.tier][1],
+				right = "x" .. r.count, right2 = T.n(Workshop.sellPrice(r.slot, r.tier)) .. " EACH", right2Color = R.GOLD, selected = r == sel,
+				fn = function() view.sellKey = r.key view:render() end })
+		end
+		if #rows == 0 then heading(S.list, "NO SPARE PARTS · every part you own is kept once", 1) end
+		-- Right: the picked part and SELL 1 (secondary); bottom: SELL ALL DUPES (main, one of each part is kept)
+		local d = S.detail
+		if sel then
+			local price = Workshop.sellPrice(sel.slot, sel.tier)
+			local big = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.02), Size = UDim2.fromScale(0.6, 0.4), ZIndex = z(d) }, d)
+			new("UIAspectRatioConstraint", {}, big)
+			R.card(big, sel.tier)
+			icon(big, SLOT_ICON[sel.slot], UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.5, 0.5))
+			line(d, T.part(sel.slot, sel.tier), nil, 0.45, 0.1, 30)
+			line(d, T.TIER[sel.tier], R.TIER[sel.tier][1], 0.56, 0.06, 20)
+			line(d, ("x%d  ·  %s EACH  ·  %s IN ALL"):format(sel.count, T.n(price), T.n(price * sel.count)), R.GOLD, 0.64, 0.06, 20)
+			line(d, if sel.dupe then "A spare copy · you keep one" else "Your last spare · the rocket doesn't use it", MUTED, 0.71, 0.05, 16)
+			button(d, ("SELL 1 · %s"):format(T.n(price)), "blue", function() view:command("sell", sel.slot .. "_" .. sel.tier, 1) end, { icon = "coin",
+				size = UDim2.new(1, 0, 0, 42), props = { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1) } })
+		else
+			coinPile(d, { 3, 2 })
+			line(d, "NOTHING TO SELL", nil, 0.64, 0.1, 30)
+			line(d, "Roll for more parts · spares show up here", MUTED, 0.76, 0.06, 18)
+		end
+		button(S.foot, if #dupes > 0 then ("SELL ALL DUPES · %s"):format(T.n(total)) else "NO DUPES", "danger", function() view:command("sellDuplicates") end,
+			{ enabled = #dupes > 0, icon = "coin", size = UDim2.fromScale(1, 1) })
 	end
-
 	------------------------------------------------------------------ U5 · Hatch
 	local function eggOpen(view, egg) return (view.maxDest or 0) >= egg.unlock end
 	function P.egg(view, body, w, portrait)
@@ -403,75 +481,62 @@ return function(H)
 		local egg = eggs[i]
 		local open = eggOpen(view, egg)
 		local lit = view.indexView.data and view.indexView.data.index.robots or {}
-		local left, right = columns(body, portrait, 0.5)
-		-- Coin balance in the title bar (A-F1-2 U5), left of the close button
-		local bal = box(view.panel, { Name = "HeaderCoins", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -66, 0, 14), Size = UDim2.fromOffset(170, 36) }, R.PANEL)
-		icon(bal, "coins", UDim2.fromOffset(30, 30), UDim2.fromOffset(22, 18))
-		text(bal, T.n(view.coins.Value), R.GOLD, { Position = UDim2.fromOffset(42, 4), Size = UDim2.new(1, -50, 0, 28) }, nil, 26)
-		-- Left: name, unlock line, carousel (previous / current / next egg), page dots, HATCH 1 / HATCH 3
-		text(left, T.EGG[egg.key], nil, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.new(0.8, 0, 0, 40) }, Enum.TextXAlignment.Center)
-		text(left, if open then ("UNLOCKED · %s EACH"):format(T.n(egg.price)) else ("REACH %s TO UNLOCK"):format(T.where(E.PLANETS[egg.unlock].key, view.maxDest)),
-			if open then R.GREEN else RED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 44), Size = UDim2.new(0.8, 0, 0, 20) }, Enum.TextXAlignment.Center)
-		local stage = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 1, -150), ZIndex = z(left) }, left)
-		local plat = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.75), Size = UDim2.fromScale(0.46, 0.09),
-			BackgroundColor3 = Color3.fromHex("1F6BFF"), BackgroundTransparency = 0.55, ZIndex = stage.ZIndex }, stage)
-		corner(plat, UDim.new(1, 0))
-		new("UIStroke", { Thickness = 3, Color = Color3.fromHex("4FD8FF") }, plat)
-		local big = model(stage, "egg", egg.key, "egg_" .. egg.key, UDim2.fromScale(0.5, 0.78), UDim2.fromScale(0.5, 0.52), nil, { dark = not open })
+		headerCoins(view)
+		local tabs = {}
+		for k, e in eggs do tabs[k] = { text = T.EGG[e.key], active = k == i, fn = function() view.eggIndex = k view:render() end } end
+		local S = P.split(body, portrait, { tabs = tabs })
+		-- Left: the four robots inside (rarity, chance, name or ??? until hatched, bonus)
+		list(S.list, 8)
+		heading(S.list, "INSIDE THIS EGG", 0)
+		for rarity, o in egg.odds do
+			local id = egg.key .. "_" .. rarity
+			local known = lit[id]
+			pickRow(S.list, { order = rarity, height = 76, rarity = T.CARD_RARITY[rarity], state = if known then "own" elseif open then "dim" else "lock", icon = "bot",
+				model = { "robot", id }, title = if known then T.robot(id) else "???", titleColor = if known then nil else MUTED,
+				sub = ("+%s COINS%s"):format(H.percent(o.coin), o.luck > 0 and (" · +%gx LUCK"):format(o.luck) or ""), subColor = R.GOLD,
+				right = ("%g%%"):format(o.p * 100), right2 = T.RARITY[rarity], rightWidth = 90 })
+		end
+		-- Right: the egg, its name and unlock line, arrows + page dots; bottom: HATCH 1 / HATCH 3
+		local d = S.detail
+		line(d, T.EGG[egg.key], nil, 0, 0.1, 34)
+		line(d, if open then ("UNLOCKED · %s EACH"):format(T.n(egg.price)) else ("REACH %s TO UNLOCK"):format(T.where(E.PLANETS[egg.unlock].key, view.maxDest)),
+			if open then R.GREEN else RED, 0.11, 0.06, 20)
+		-- 12-04 (controller): stage taller and the egg bigger, the HATCH 3 note just above the foot, so the column has no empty band
+		local stage = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0, 0.17), Size = UDim2.fromScale(1, if w.guide == "egg" then 0.6 else 0.68), ZIndex = z(d) }, d)
+		-- 12-04: the blue pedestal capsule under the egg was removed (empty, read as a button with no text)
+		local big = model(stage, "egg", egg.key, "egg_" .. egg.key, UDim2.fromScale(0.8, 0.94), UDim2.fromScale(0.5, 0.47), nil, { dark = not open, zoom = 1.25 })
 		if big:IsA("ImageLabel") then big.ImageColor3 = if open then WHITE else Color3.fromRGB(60, 64, 96) end
-		if not open then icon(stage, "lock", UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.5, 0.52)) end
+		if not open then icon(stage, "lock", UDim2.fromScale(0.2, 0.2), UDim2.fromScale(0.5, 0.46)) end
 		for _, side in { -1, 1 } do
-			local other = eggs[i + side]
-			if other then
-				local x = if side < 0 then 0.1 else 0.9
-				local img = model(stage, "egg", other.key, "egg_" .. other.key, UDim2.fromScale(0.2, 0.34), UDim2.fromScale(x, 0.52), nil,
-					{ dark = not eggOpen(view, other), spin = false })
-				if img:IsA("ImageLabel") or eggOpen(view, other) then
-					img.ImageColor3 = if eggOpen(view, other) then WHITE:Lerp(Color3.new(0, 0, 0), 0.35) else Color3.fromRGB(50, 54, 84)
-				end
-				if not eggOpen(view, other) then icon(stage, "lock", UDim2.fromScale(0.08, 0.08), UDim2.fromScale(x, 0.52)) end
-				text(stage, T.EGG[other.key], MUTED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(x, 0.68), Size = UDim2.new(0.24, 0, 0, 18) }, Enum.TextXAlignment.Center)
-				local arrow = new("TextButton", { Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if side < 0 then 0.25 else 0.75, 0.52),
+			if eggs[i + side] then
+				local arrow = new("TextButton", { Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if side < 0 then 0.08 else 0.92, 0.46),
 					Size = UDim2.fromOffset(42, 42), BackgroundColor3 = WHITE, ZIndex = stage.ZIndex + 3 }, stage)
 				corner(arrow, UDim.new(1, 0))
 				outline(arrow, 3)
 				label(arrow, if side < 0 then "<" else ">", 26, R.OUT, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = arrow.ZIndex + 1 }).TextStrokeTransparency = 1
-				arrow.Activated:Connect(function() view.eggIndex = i + side view:render() end)
+				tap(arrow, function() view.eggIndex = i + side view:render() end)
 			end
 		end
-		local dotsBar = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.9), Size = UDim2.fromOffset(80, 10),
+		local dotsBar = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(80, 10),
 			ZIndex = stage.ZIndex }, stage)
 		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8) }, dotsBar)
 		for k in eggs do
-			local d = new("Frame", { LayoutOrder = k, Size = UDim2.fromOffset(10, 10), BackgroundColor3 = if k == i then WHITE else MUTED, ZIndex = dotsBar.ZIndex + 1 }, dotsBar)
-			corner(d, UDim.new(1, 0))
+			local dot = new("Frame", { LayoutOrder = k, Size = UDim2.fromOffset(10, 10), BackgroundColor3 = if k == i then WHITE else MUTED, ZIndex = dotsBar.ZIndex + 1 }, dotsBar)
+			corner(dot, UDim.new(1, 0))
 		end
-		local buttons = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 72), ZIndex = z(left) }, left)
+		if w.guide ~= "egg" then line(d, "HATCH 3 = 3x the price, saves time", MUTED, 0.9, 0.06, 16) end -- the guide's SKIP button takes that place
+		if w.guide == "egg" then
+			button(d, "SKIP FOR NOW", "slate", function() view:command("skipEgg") end, { size = UDim2.new(0.6, 0, 0, 32),
+				props = { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1) } })
+		end
 		for k, n in E.HATCH_COUNTS do
 			local cost = egg.price * n
 			local gap = cost - view.coins.Value
 			local t = if not open then ("HATCH %d"):format(n) elseif gap > 0 then ("HATCH %d · NEED %s"):format(n, style.fmt(gap)) else ("HATCH %d · %s"):format(n, style.fmt(cost))
-			button(buttons, t, "ember", function() view:command("hatch", egg.key, n) end, { enabled = open and gap <= 0 and not view.busy, icon = "egg_" .. egg.key,
-				size = UDim2.new(1 / #E.HATCH_COUNTS, -10, 0, 56), props = { Position = UDim2.new((k - 1) / #E.HATCH_COUNTS, 5, 0, 8) } })
-		end
-		if w.guide == "egg" then
-			button(left, "SKIP FOR NOW", "slate", function() view:command("skipEgg") end, { size = UDim2.fromOffset(150, 32),
-				props = { Position = UDim2.fromOffset(4, 4) } })
-		end
-		-- Right: what this egg holds (2 × 2 cards, chance top right, unknown robots as ???)
-		text(right, "INSIDE THIS EGG", nil, { Position = UDim2.fromOffset(4, 2), Size = UDim2.new(0.5, 0, 0, 26) })
-		text(right, "HATCH 3 = 3x the price, saves time", MUTED, { Position = UDim2.new(0.5, 4, 0, 8), Size = UDim2.new(0.5, -8, 0, 16) })
-		local g = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 1, -34), ZIndex = z(right) }, right)
-		new("UIGridLayout", { CellSize = UDim2.new(0.5, -6, 0.5, -6), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder }, g)
-		for rarity, o in egg.odds do
-			local id = egg.key .. "_" .. rarity
-			local known = lit[id]
-			card(g, { order = rarity, rarity = T.CARD_RARITY[rarity], state = if known then "own" elseif open then "dim" else "lock", icon = "bot", model = { "robot", id },
-				title = if known then T.robot(id) else "???", pill = T.RARITY[rarity], pct = ("%g%%"):format(o.p * 100),
-				sub = ("+%s COINS%s"):format(H.percent(o.coin), o.luck > 0 and (" · +%gx LUCK"):format(o.luck) or "") })
+			button(S.foot, t, "ember", function() view:command("hatch", egg.key, n) end, { enabled = open and gap <= 0 and not view.busy, icon = "egg_" .. egg.key,
+				size = UDim2.new(1 / #E.HATCH_COUNTS, -4, 1, 0), props = { Position = UDim2.new((k - 1) / #E.HATCH_COUNTS, if k > 1 then 4 else 0, 0, 0) } })
 		end
 	end
-
 	------------------------------------------------------------------ U6 · Hatch result (full screen)
 	function P.hatch(view, robots, before)
 		local gui = view.gui
@@ -531,86 +596,14 @@ return function(H)
 	------------------------------------------------------------------ U7 · Robots
 	function P.robots(view, body, w, portrait)
 		local bots = view.bots or { robots = {}, equipped = {}, slots = 1, bonus = { coin = 0, luck = 0 } }
-		local left, right = columns(body, portrait, if portrait then 0.42 else 0.34)
 		local on = {}
 		for _, uid in bots.equipped do on[uid] = true end
-		local repairer
-		do
-			local best
-			for _, r in bots.robots do
-				if on[r.uid] then
-					local info = Robots.info(r.id)
-					if not best or info.rarity > best.rarity or (info.rarity == best.rarity and info.coin > best.coin) then best, repairer = info, r.uid end
-				end
-			end
-		end
-		-- Left: equipped list, a locked slot (Robux +1) or empty slots, and the summed bonus
-		text(left, ("EQUIPPED %d / %d"):format(#bots.equipped, bots.slots), nil, { Position = UDim2.fromOffset(4, 0), Size = UDim2.new(1, -8, 0, 28) })
-		local s = scroller(left, { Position = UDim2.fromOffset(0, 32), Size = UDim2.new(1, 0, 1, -120) })
-		list(s, 8)
-		local order = 0
-		for _, r in bots.robots do
-			if on[r.uid] then
-				order += 1
-				local info = Robots.info(r.id)
-				local f = new("TextButton", { Text = "", AutoButtonColor = false, LayoutOrder = order, Size = UDim2.new(1, 0, 0, 92), ZIndex = z(s) }, s)
-				R.card(f, T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity])
-				f.Activated:Connect(function() view:command("unequip", r.uid) end)
-				model(f, "robot", r.id, "bot", UDim2.fromOffset(76, 76), UDim2.new(0, 44, 0.5, 0))
-				text(f, T.robot(r.id), nil, { Position = UDim2.fromOffset(84, 8), Size = UDim2.new(1, -124, 0, 28) })
-				text(f, ("COINS +%s"):format(H.percent(info.coin)), R.GOLD, { Position = UDim2.fromOffset(84, 40), Size = UDim2.new(1, -94, 0, 20) })
-				if info.luck > 0 then text(f, ("LUCK +%gx"):format(info.luck), R.GREEN, { Position = UDim2.fromOffset(84, 62), Size = UDim2.new(1, -94, 0, 20) }) end
-				if r.uid == repairer then icon(f, "wrench", UDim2.fromOffset(30, 30), UDim2.new(1, -22, 0, 22)) end
-			end
-		end
-		for _ = #bots.equipped + 1, bots.slots do
-			order += 1
-			local f = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 64), BackgroundTransparency = 1, ZIndex = z(s) }, s)
-			corner(f)
-			new("UIStroke", { Thickness = 2, Color = MUTED, Transparency = 0.3 }, f)
-			text(f, "EMPTY · tap a robot", MUTED, { Position = UDim2.fromOffset(16, 20), Size = UDim2.new(1, -32, 0, 24) })
-		end
-		-- Locked slots up to the cap of 3 (default 1 + Jupiter 1 + Robux 1): Reach Jupiter first, then the Robux pass
-		local cells = bots.slots
-		local function locked(fill)
-			if cells >= E.EQUIP_SLOTS + 2 then return end
-			cells += 1
-			order += 1
-			local f = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 70), BackgroundTransparency = 1, ZIndex = z(s) }, s)
-			corner(f)
-			new("UIStroke", { Thickness = 2, Color = MUTED, Transparency = 0.3 }, f)
-			icon(f, "lock", UDim2.fromOffset(34, 34), UDim2.new(0, 34, 0.5, 0))
-			fill(f)
-		end
-		if (view.maxDest or 0) < E.EQUIP_BONUS_DEST then
-			locked(function(f)
-				text(f, "REACH " .. T.where(E.PLANETS[E.EQUIP_BONUS_DEST].key, view.maxDest), MUTED, { Position = UDim2.fromOffset(64, 22), Size = UDim2.new(1, -76, 0, 26) })
-			end)
-		end
-		if not (view.passes and view.passes.robotSlot) then
-			locked(function(f)
-				button(f, T.PASS.robotSlot, "robux", function() view.robux("pass", "robotSlot") end, { icon = "robux", size = UDim2.fromOffset(150, 40),
-					props = { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0) } })
-			end)
-		end
-		local sum = box(left, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 80) }, R.PANEL)
-		icon(sum, "coins", UDim2.fromOffset(30, 30), UDim2.fromOffset(28, 22))
-		text(sum, ("COINS +%s"):format(H.percent(bots.bonus.coin)), R.GOLD, { Position = UDim2.fromOffset(52, 8), Size = UDim2.new(1, -60, 0, 28) })
-		icon(sum, "clover", UDim2.fromOffset(28, 28), UDim2.fromOffset(28, 58))
-		text(sum, ("LUCK +%gx"):format(round2(bots.bonus.luck)), R.GREEN, { Position = UDim2.fromOffset(52, 44), Size = UDim2.new(1, -60, 0, 28) })
-		-- Right: egg filter tabs + EQUIP BEST, then the bag (one card per robot kind with a count badge)
 		view.robotTab = view.robotTab or "all"
-		local tabs = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), ZIndex = z(right) }, right)
 		local filters = { { "all", "ALL" }, { "moon", "MOON" }, { "jupiter", "JUPITER" }, { "neptune", "NEPTUNE" } }
-		for k, f in filters do
-			local b = new("TextButton", { Text = f[2], Position = UDim2.new((k - 1) * 0.16, 0, 0, 0), Size = UDim2.new(0.15, 0, 1, -4), ZIndex = tabs.ZIndex + 1 }, tabs)
-			R.tab(b, view.robotTab == f[1])
-			b.Activated:Connect(function() view.robotTab = f[1] view:render() end)
-		end
-		button(tabs, "EQUIP BEST", "emerald", function() view:command("equipBest") end, { enabled = #bots.robots > 0, size = UDim2.new(0.34, 0, 1, -4),
-			props = { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0) } })
-		local g = scroller(right, { Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 1, -46) })
-		cardGrid(g, if portrait then 4 else 5, 1.2, 8)
+		local tabs = {}
+		for k, f in filters do tabs[k] = { text = f[2], active = view.robotTab == f[1], fn = function() view.robotTab = f[1] view:render() end } end
+		local S = P.split(body, portrait, { tabs = tabs })
+		-- Left: the bag, one card per robot kind (count badge, ✓ = equipped); tap = show it on the right
 		local kinds, byId = {}, {}
 		for _, r in bots.robots do
 			local egg = string.match(r.id, "^(%a+)_")
@@ -629,22 +622,97 @@ return function(H)
 			if ia.rarity ~= ib.rarity then return ia.rarity > ib.rarity end
 			return ia.coin > ib.coin
 		end)
-		if #kinds == 0 then text(g, "No robots yet · HATCH one at the egg stand", MUTED, { Size = UDim2.new(1, 0, 0, 24) }) end
+		local sel = byId[view.robotPick] or kinds[1]
+		view.robotPick = sel and sel.id
+		cardGrid(S.list, if portrait then 4 else 4, 1.2, 8)
+		if #kinds == 0 then
+			text(S.list, if #bots.robots == 0 then "No robots yet · HATCH one at the egg stand" else "None from this egg yet", MUTED, { Size = UDim2.new(1, 0, 0, 24) })
+		end
 		for k, kind in kinds do
 			local info = Robots.info(kind.id)
-			local free
-			for _, uid in kind.uids do if not on[uid] then free = uid break end end
-			local fn
-			if #kind.on > 0 then fn = function() view:command("unequip", kind.on[1]) end
-			elseif free and #bots.equipped < bots.slots then fn = function() view:command("equip", free) end end
-			local c = card(g, { order = k, rarity = T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity], icon = "bot", model = { "robot", kind.id }, title = T.robot(kind.id), check = #kind.on > 0,
-				sub = ("+%s%s"):format(H.percent(info.coin), info.luck > 0 and (" +%gx"):format(info.luck) or ""), fn = fn,
-				dot = view.newRobots and view.newRobots[kind.id] })
+			local c = card(S.list, { order = k, rarity = T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity], icon = "bot", model = { "robot", kind.id }, title = T.robot(kind.id),
+				check = #kind.on > 0, sub = ("+%s%s"):format(H.percent(info.coin), info.luck > 0 and (" +%gx"):format(info.luck) or ""),
+				fn = function() view.robotPick = kind.id view:render() end, dot = view.newRobots and view.newRobots[kind.id] })
 			if #kind.uids > 1 then pill(c, "x" .. #kind.uids, nil, UDim2.fromOffset(6, 6)) end
+			if kind == sel then picked(c) end
 		end
 		view.newRobots = nil
+		-- Right top: the picked robot and EQUIP / UNEQUIP
+		local d = S.detail
+		local top = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0.42), ZIndex = z(d) }, d)
+		if sel then
+			local info = Robots.info(sel.id)
+			local free
+			for _, uid in sel.uids do if not on[uid] then free = uid break end end
+			local chipF = new("Frame", { Position = UDim2.fromScale(0, 0.04), Size = UDim2.fromScale(0.36, 0.92), ZIndex = z(top) }, top)
+			new("UIAspectRatioConstraint", {}, chipF)
+			R.card(chipF, T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity])
+			model(chipF, "robot", sel.id, "bot", UDim2.fromScale(0.9, 0.9), UDim2.fromScale(0.5, 0.5))
+			local x = 0.4
+			local kindName = if info.kind == "limited" then "LIMITED" elseif info.kind == "event" then "EVENT" else T.RARITY[info.rarity]
+			text(top, T.robot(sel.id), nil, { Position = UDim2.fromScale(x, 0.02), Size = UDim2.fromScale(1 - x, 0.2) }, nil, 28)
+			text(top, kindName .. (if #sel.uids > 1 then (" · x%d"):format(#sel.uids) else ""), MUTED, { Position = UDim2.fromScale(x, 0.23), Size = UDim2.fromScale(1 - x, 0.12) }, nil, 18)
+			text(top, ("COINS +%s"):format(H.percent(info.coin)), R.GOLD, { Position = UDim2.fromScale(x, 0.37), Size = UDim2.fromScale(1 - x, 0.14) }, nil, 22)
+			if info.luck > 0 then text(top, ("LUCK +%gx"):format(info.luck), R.GREEN, { Position = UDim2.fromScale(x, 0.52), Size = UDim2.fromScale(1 - x, 0.14) }, nil, 22) end
+			local equipped, full = #sel.on > 0, #bots.equipped >= bots.slots
+			button(top, if equipped then "UNEQUIP" elseif full then "SLOTS FULL" else "EQUIP", if equipped then "blue" else "emerald", function()
+				if equipped then view:command("unequip", sel.on[1]) else view:command("equip", free) end
+			end, { enabled = equipped or (free ~= nil and not full), size = UDim2.fromScale(1 - x, 0.26), props = { Position = UDim2.fromScale(x, 0.72) } })
+		else
+			icon(top, "egg_moon", UDim2.fromScale(0.5, 0.56), UDim2.fromScale(0.5, 0.32))
+			line(top, "NO ROBOTS YET", nil, 0.64, 0.16, 26)
+			line(top, "HATCH one at the egg stand", MUTED, 0.82, 0.12, 18)
+		end
+		-- Middle: EQUIPPED n / m and the slot tiles (robot with a wrench = repairs crashes, 12-04 / empty / locked: Jupiter, Robux +1)
+		text(d, ("EQUIPPED %d / %d"):format(#bots.equipped, bots.slots), nil, { Position = UDim2.fromScale(0, 0.45), Size = UDim2.fromScale(1, 0.07) }, nil, 22)
+		local row = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0, 0.53), Size = UDim2.fromScale(1, 0.28), ZIndex = z(d) }, d)
+		local cap = E.EQUIP_SLOTS + 2
+		local byUid, tiles = {}, {}
+		for _, r in bots.robots do byUid[r.uid] = r end
+		for _, uid in bots.equipped do if byUid[uid] then table.insert(tiles, { robot = byUid[uid] }) end end
+		for _ = #tiles + 1, bots.slots do table.insert(tiles, { empty = true }) end
+		if #tiles < cap and (view.maxDest or 0) < E.EQUIP_BONUS_DEST then table.insert(tiles, { reach = true }) end
+		if #tiles < cap and not (view.passes and view.passes.robotSlot) then table.insert(tiles, { robux = true }) end
+		for k = 1, math.min(#tiles, cap) do
+			local t = tiles[k]
+			local f = new(if t.robot then "TextButton" else "Frame", { Position = UDim2.new((k - 1) / cap, if k > 1 then 4 else 0, 0, 0), Size = UDim2.new(1 / cap, -8, 1, 0),
+				BackgroundTransparency = 1, ZIndex = z(row) }, row)
+			if t.robot then
+				local info = Robots.info(t.robot.id)
+				f.Text = ""
+				f.AutoButtonColor = false
+				R.card(f, T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity])
+				model(f, "robot", t.robot.id, "bot", UDim2.fromScale(0.8, 0.62), UDim2.fromScale(0.5, 0.38), nil, { spin = false })
+				text(f, "+" .. H.percent(info.coin), R.GOLD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(1, -8, 0.22, 0) },
+					Enum.TextXAlignment.Center, 18)
+				icon(f, "wrench", UDim2.fromOffset(24, 24), UDim2.new(1, -14, 0, 14))
+				tap(f, function() view.robotPick = t.robot.id view:render() end)
+				if sel and t.robot.id == sel.id then picked(f) end
+			else
+				corner(f)
+				new("UIStroke", { Thickness = 2, Color = MUTED, Transparency = 0.3 }, f)
+				if t.empty then
+					text(f, "EMPTY", MUTED, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -8, 0.24, 0) }, Enum.TextXAlignment.Center, 18)
+				else
+					icon(f, "lock", UDim2.fromScale(0.3, 0.3), UDim2.fromScale(0.5, 0.3))
+					if t.reach then
+						text(f, "REACH " .. T.where(E.PLANETS[E.EQUIP_BONUS_DEST].key, view.maxDest), MUTED,
+							{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.56), Size = UDim2.new(1, -8, 0.24, 0) }, Enum.TextXAlignment.Center, 16)
+					else
+						button(f, T.PASS.robotSlot, "robux", function() view.robux("pass", "robotSlot") end, { icon = "robux", size = UDim2.new(1, -10, 0.34, 0),
+							props = { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6) } })
+					end
+				end
+			end
+		end
+		-- Bottom of the card: the summed bonus; foot: EQUIP BEST
+		local sum = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0, 0.85), Size = UDim2.fromScale(1, 0.15), ZIndex = z(d) }, d)
+		icon(sum, "coins", UDim2.fromOffset(28, 28), UDim2.new(0, 14, 0.5, 0))
+		text(sum, ("COINS +%s"):format(H.percent(bots.bonus.coin)), R.GOLD, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 32, 0.5, 0), Size = UDim2.new(0.5, -36, 0.8, 0) }, nil, 22)
+		icon(sum, "clover", UDim2.fromOffset(26, 26), UDim2.new(0.5, 14, 0.5, 0))
+		text(sum, ("LUCK +%gx"):format(round2(bots.bonus.luck)), R.GREEN, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.5, 32, 0.5, 0), Size = UDim2.new(0.5, -32, 0.8, 0) }, nil, 22)
+		button(S.foot, "EQUIP BEST", "emerald", function() view:command("equipBest") end, { enabled = #bots.robots > 0, size = UDim2.fromScale(1, 1) })
 	end
-
 	------------------------------------------------------------------ U9 coin packs / U10 passes
 	function P.shop(view, body, w)
 		view.shopTab = view.shopTab or "coins"
@@ -652,7 +720,7 @@ return function(H)
 		for k, t in { { "coins", "COIN PACKS", "coins" }, { "passes", "PASSES", "gift" } } do
 			local b = new("TextButton", { Text = t[2], Position = UDim2.fromOffset((k - 1) * 186, 0), Size = UDim2.fromOffset(176, 40), ZIndex = tabs.ZIndex + 1 }, tabs)
 			R.tab(b, view.shopTab == t[1])
-			b.Activated:Connect(function() view.shopTab = t[1] view:render() end)
+			tap(b, function() view.shopTab = t[1] view:render() end)
 		end
 		local page = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), ZIndex = z(body) }, body)
 		if view.shopTab == "coins" then
@@ -715,7 +783,7 @@ return function(H)
 			local b = new("TextButton", { Text = T.SLOT[slot] .. (if w.staged[slot] then "" else " !"), Position = UDim2.new((k - 1) * 0.25, 0, 0, 0),
 				Size = UDim2.new(0.25, -8, 1, -4), ZIndex = tabs.ZIndex + 1 }, tabs)
 			R.tab(b, view.tab == slot)
-			b.Activated:Connect(function() view.tab = slot view:render() end)
+			tap(b, function() view.tab = slot view:render() end)
 		end
 		local slot = view.tab
 		local g = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 0, 0), ZIndex = z(left) }, left)
@@ -789,32 +857,13 @@ return function(H)
 
 	------------------------------------------------------------------ U12 · Catcher upgrade
 	function P.upgrade(view, body, w)
+		-- 12-04 simplified (user): the board's LV badge, the two catcher names, the catch bonus change, the PERFECT window, the price
 		local lv, nextLv = E.BRACKET[w.level], E.BRACKET[w.level + 1]
-		local head = text(body, "", nil, { Size = UDim2.new(1, 0, 0, 40) })
-		head.RichText = true
-		head.Text = ('<font color="#6FD2FF">L%d %s</font>'):format(w.level, T.CATCHER[w.level])
-			.. (if nextLv then ('   →   <font color="#%s">L%d %s</font>'):format(R.GOLD:ToHex(), w.level + 1, T.CATCHER[w.level + 1]) else "   ·   MAX")
-		local rows = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 54), Size = UDim2.new(1, 0, 0, 3 * 58), ZIndex = z(body) }, body)
-		list(rows, 8)
-		local function compare(k, name, a, b)
-			local f = box(rows, { LayoutOrder = k, Size = UDim2.new(1, 0, 0, 50) })
-			text(f, name, MUTED, { Position = UDim2.fromOffset(14, 13), Size = UDim2.new(0.45, -14, 0, 24) })
-			text(f, a, if b then MUTED else nil, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, if b then -190 else -14, 0, 13), Size = UDim2.fromOffset(130, 24) },
-				Enum.TextXAlignment.Right)
-			if b then
-				text(f, "→", R.GREEN, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -150, 0, 13), Size = UDim2.fromOffset(30, 24) }, Enum.TextXAlignment.Center)
-				text(f, b, R.GREEN, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 13), Size = UDim2.fromOffset(130, 24) }, Enum.TextXAlignment.Right)
-			end
-		end
-		compare(1, "BONUS", T.n(lv.bonus), nextLv and T.n(nextLv.bonus))
-		compare(2, "SHARE", H.percent(lv.share), nextLv and H.percent(nextLv.share))
-		compare(3, "PERFECT WINDOW", ("%.2f s"):format(lv.win), nextLv and ("%.2f s"):format(nextLv.win))
-		local foot = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 54 + 3 * 58 + 12), Size = UDim2.new(1, 0, 0, 80), ZIndex = z(body) }, body)
-		if lv.cost then
-			priceButtons(view, foot, lv.cost, function() view:command("upgrade") end, UDim2.fromOffset(160, 4), UDim2.fromOffset(320, 48), true)
-		else
-			button(foot, "MAX", "slate", nil, { enabled = false, size = UDim2.fromOffset(150, 44) })
-		end
+		local name = T.CATCHER[w.level] .. (if nextLv then ("  →  LV%d %s"):format(w.level + 1, T.CATCHER[w.level + 1]) else "  ·  MAX")
+		tile(body, { view = view, props = { Size = UDim2.fromScale(1, 1) }, badge = "LV" .. w.level, name = name,
+			value = arrow("+" .. T.n(lv.bonus), nextLv and ("+" .. T.n(nextLv.bonus))),
+			note = "PERFECT " .. ("%.2f s"):format(lv.win) .. (if nextLv then ("  →  %.2f s"):format(nextLv.win) else ""),
+			cost = lv.cost, fn = function() view:command("upgrade") end, fixed = if not lv.cost then { text = "MAX", tone = "slate" } else nil })
 	end
 
 	------------------------------------------------------------------ U16 · Receipt

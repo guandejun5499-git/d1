@@ -555,3 +555,52 @@ Studio 已同步、12 个脚本和本地逐字节一致，未保存、未提交�
 - 美术命中件：`RollArea.RollBoard.LuckButton` / `RollsButton`、`LaunchArea.FrameBoard.UpgradeButton`，各带 ClickDetector（40 格）。升级牌上不再有 ProximityPrompt。
 - 客户端 `WorkshopView:boardBuy(op)`（op = upgrade / upgradeLuck / upgradeRolls）：买得起直接发命令；买不起提示 NEED x 并打开 roll / upgrade 页；Rolls 满级且没买通行证时打开 extraPad 购买。
 - 服务器 `HomeSession`：`near(player, part, radius)`；upgradeLuck / upgradeRolls 距 RollBoard.Board ≤ 44、upgrade 距 UpgradeButton ≤ 44 即可（另保留原来的 26 格判定）。`snapshot` 里 `clickers(data)` 设 Roll 牌两个 ClickDetector 的 MaxActivationDistance（满级 0）。
+
+## [逻辑] 接 F8 / F9 / F11 演出（12-04）
+
+- HUD 金币框 `FirstFlightHUD.Coins`：属性 `HudCoinCounter = true`（美术演出和 BuffHud 用它定位）；属性 `CoinHold = true` 时计数器不刷新，清掉后刷新到当前金币。WorkshopView 拿到它是 `self.balance`。
+- `WorkshopView:holdCoins(on)`、`WorkshopView:sellShow(prev, w, op)`：sell / sellDuplicates 发命令时 hold，SellShow.play 返回或出错后放开。
+- `IndexView:glow(states)`（IndexShow.ready / stop）、`IndexView:claimed()`（WorkshopView 收到 claimIndex 时调，返回 false 表示没放演出，由调用方放音效）。
+- 服务器：`HomeSession.snapshot` 写玩家属性 `LuckPotionUntil`（存档 luckPotionUntil，os.time 秒）。FirstFlight.server 不再把验收台挪进 ServerStorage。
+
+## [逻辑] 面板分栏、手机适配、出售滑走、支架 / 太阳翼（12-04，L1–L4）
+
+- `Pages.split(body, portrait, {tabs, tabs2})` → `{left, list, right, detail, foot}`：HATCH / ROBOTS / RECYCLE / INDEX 共用；`Pages.SPLIT_SIZE = {0.82, 0.8}`。选中项存在 view 上（`sellKey`、`robotPick` 等），默认第一项。
+- `Pages.place(panel, gui, {top, width, share, maxH, x})`：整页面板定位。屏幕在 top 下放不下 `PANEL_MIN_H = 380` 时移到顶部 8 px、按 380 高排版，面板里的 UIScale `PhoneScale` 缩小；`Pages.uiScale(inst)` 取祖先的缩放，按 AbsoluteSize 算 offset 的代码要除以它。WorkshopView 非整页模式把 PhoneScale 复位为 1。
+- `WorkshopView:controls()`：面板或图鉴打开时 Status 隐藏、`UserInputService.ModalEnabled = true`（藏触屏控件）。
+- 点击区：按钮回调一律用 `tap(b, fn)`（Pages 里 `P.tap`）而不是直接 `Activated:Connect`，触屏时自动加 `TouchPad` 补到 44 px。整页面板底色 `Pages.PANEL_ALPHA`（0.02）。
+- `ModelView.new(parent, kind, id, {zoom})`：zoom 推近（默认 1，开蛋页大蛋 1.25）。音效：`padsUnlocked` → `padRise`，grant → `robuxOk`。
+- L3：`WorkshopView:slide(out)`、`offscreen()`；`holdCoins(false)` 时滑回；`slidOut` 期间 `command()` 直接返回、`panel.Interactable = false`。
+- L4：FirstFlight.client 记 `lateCatch`（caught 在 landing 阶段才到），非坠毁时补 `catchShow:touchdown()`，cleanup 前等 0.35 s（early 0.65 s）。
+- `WorkshopView:fitArms(level)`：testLevel / upgrade 后等 Level 对上的 CatchArms 复制过来再 `Arms.setPose(arms, Catch.fitClose(arms, rocket))`。重建台上火箭时，`maxDest > 0` 且有太阳翼就 `RK.setWings(rocket, true)`；HarborView 邻居火箭同样处理。
+
+## [逻辑] 坠毁维修多机器人（12-04）
+
+- `Robots.repairer(data, passes)` → 装备中机器人 id 列表（稀有度降序，[1] = 主修），无机器人 `{}`。receipt `repair` = 这个列表。
+- 客户端 `crash.play(area, rocket, { robots = list, robot = list[1], rebuild = #list == 0 })`，美术 F6 读 `robots`（最多 5 只）。
+- 结算单坠毁：每只机器人一行（`T.robot(id)`、`T.REPAIR_ROW`），提示 `T.REPAIR_NOTE`；金币算法不变。
+
+## [逻辑] 二级预告时序 A5 + 触屏切换 TouchPad（12-04）
+
+- `Rules.teaser(plan)`（`Economy.L2_TEASER = 6`）：`plan.teaser = {body, start, finish}`，start = 最后一道门，`landStart` / `duration` +6。只在 HomeSession 起飞时对「目的地海王星且存档 `seenLevel2` 未置」的计划调用；结算时有 `plan.teaser` 就置 `seenLevel2`（接住 / 坠毁 / 中途退出都结算）。不再发 `level2Teaser` 事件，T12 占位已删：演出（美术 Level2Teaser / FlightShow / FlightCamera）直接读 `plan.teaser`。预告期间 FirstFlight 清空状态行（字幕在屏幕约 74 % 高）。
+- 演出侧（美术）：FlightShow 返航起点用 `plan.teaser and plan.teaser.finish or lastEnd`，预告 6 s 内火箭继续绕海王星，镜头交 Level2Teaser。
+- `tap(b, fn)`：非触屏开局时挂 `UserInputService.LastInputTypeChanged`（→ Touch）和 `TouchEnabled` 属性变化，首次变触屏就补 TouchPad（Studio 设备模拟器只发 TouchEnabled 变化，不发 LastInputTypeChanged）；按钮 Destroying 时断开。
+
+## [逻辑] 星鲲巡游 KunShow 接线（12-04，A4）
+
+- `KunHud` 每个事件一份 `ev.show = KunShow.new(seed, { personal })`（kunWarn 建；中途进服的在 kunStart 建），RenderStepped 里 `now < startAt` 调 `warn(now − startAt)`，否则 `run(now − startAt)`；kunEnd 时 `Show:clear` 里 `cleanup`。演出报错只 warn 一次并 cleanup（`ev.showFailed`）。
+- `kunWarn(id, startAt, personal, seed)`：seed 是 12-04 新加的第 4 个参数，FirstFlight 转发 `kun:event(kind, a, b, c, d)`。
+- `kunTaken`：`show:take(orbId, userId == 自己, 光球位置, ctx.flight().rocket 或光球位置)`；`ctx.flight()` 返回值多了 `rocket`。
+- 光球仍由 `Kun.orbs(seed)` 分配，和巨鲲路线无关；KunShow 只管巨鲲、天空、漩涡、鳞光雪、星球光壳。临时件：`workspace._KunShowFX`、Lighting 下 `_KunCC` / `_KunBloom`（KunHud 自己的光球在 `workspace._KunShow`）。
+
+
+### [逻辑] L7 修复：星鲲首场 9 分钟 + 别人家升级牌不响应（12-04）
+
+- `KunEvent.step`：`nextGlobal = nextGlobal or t + K.first`，第一场在开服 9 分钟，之后每 `K.every`。个人版（`personalFrom` 8 分钟 / `personalBy` 10 分钟）不变。
+- `WorkshopView.new`：绑定自家升级牌后，对 `self.home.Parent`（Homes）下所有不属于自家的 ClickDetector 本地设 `MaxActivationDistance = 0`，监听属性变化压回 0，`DescendantAdded` 处理流式加载进来的。
+
+### [逻辑] Roll Upgrades / CATCHER 简化页（12-04，用户）
+
+- `Pages.lua`：新的共用小件 `tile(parent, spec)`（顶部图标或 LV 徽章、名字、`arrow(a, b)` 富文本数值、可选等级圆点 / 备注行、底部 `buyBlock`）。`buyBlock` 处理三种情况：买得起（橙色价格）、买不起（灰价格 + 红字 `NEED x MORE COINS` + GET COINS）、固定按钮（MAX / 额外点位通行证）。`P.roll` 是两张并排的卡，`P.upgrade` 是一张卡；旧的 `upgradeCard` 和概率条、部件卡都删了，`priceButtons` 还在（其他页在用）。
+- `WorkshopView.lua`：`PAGE_SIZE.roll = {.42, .56, 390}`，`PAGE_SIZE.upgrade = {.26, .56, 390}`；两页的副标题改短。打开逻辑没变：点场景升级牌，买不起才开对应页。
+- 图标：幸运 / 点位用 `R.ICONS.clover` / `dice`，和场景 RollBoard 上 LuckButton / RollsButton 的 Icon 是同一个资源；CATCHER 用和 FrameBoard 一样的 LV 徽章（深蓝底 0B2038、灰描边）。

@@ -16,6 +16,7 @@ R.basic = {nose=1, tank=1, engine=1, fins=1}
 	  plan.lapCount / plan.flybys：绕圈门数 / 掠过门数
 	  plan.coins：预计绕行金币（只算绕圈门、不含技巧，取整），plan.baseCoins 为未取整值
 	  plan.landStart / plan.duration：返航到达台上空 / 落地
+	  plan.teaser（只在 R.teaser 之后）：{body, start=最后一圈结束, finish=start+6}，返航从 finish 开始
 ]]
 function R.performance(eq)
 	local n,t,e,f = E.NOSE[eq.nose], E.TANK[eq.tank], E.ENGINE[eq.engine], E.FINS[eq.fins]
@@ -68,6 +69,17 @@ function R.performance(eq)
 	p.returnTime = (dest==1 and E.MOON_RETURN or pl.transfer+E.OUTER_RETURN_EXTRA)/speed
 	p.landStart = cursor+p.returnTime
 	p.duration = p.landStart+E.LAND
+	return p
+end
+
+-- A5（12-04）：首次飞海王星（存档 seenLevel2 还没置）的那趟，最后一圈结束后在海王星多停 E.L2_TEASER 秒播二级预告，
+-- 返航和落地整体后移（catchWindow 不变）。时长按实际秒数，不 ÷ 发动机速度（最后一道门后狂热已退，时钟倍率 = 1）。
+function R.teaser(p)
+	if p.route~="orbit" or p.teaser then return p end
+	local start = p.laps[#p.laps].gate
+	p.teaser = {body=p.dest, start=start, finish=start+E.L2_TEASER}
+	p.landStart += E.L2_TEASER
+	p.duration += E.L2_TEASER
 	return p
 end
 

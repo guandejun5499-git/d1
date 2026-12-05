@@ -52,6 +52,7 @@ E.ASCENT, E.FLYBY, E.LAND = 3.6, 2.0, 2.6 -- FLYBY = 掠过窗口（12-02 用户
 E.HOPS = { 2.02, 4.83, 5.03, 7.91, 6.70 }
 E.MOON_RETURN = 4.2
 E.OUTER_RETURN_EXTRA = 1.0 -- 外层星返航 = 转场 + 1 s
+E.L2_TEASER = 6 -- A5（12-04）：首次飞海王星，最后一圈后在海王星多停 6 s 看二级预告，再返航
 E.MOON_LAP_OFFSET = 150 -- 月球圈数 ⌊(Δv − 150) ÷ 120⌋
 E.MOON_MAX_LAPS = 3 -- 火星门槛 600 以下最多就是 3 圈
 E.OUTER_MIN_LAPS, E.OUTER_MAX_LAPS = 2, 3

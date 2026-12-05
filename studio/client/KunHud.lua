@@ -1,10 +1,11 @@
 --[[
 	KunHud · 星鲲巡游客户端（StarterPlayerScripts.KunHud，T11，逻辑会话的占位版；12-01 由 KunShow 改名，KunShow 这个名字留给美术的演出模块）
 	FirstFlight 把 kunWarn / kunStart / kunTaken / kunEnd / kunReward 转给 :event，把飞行中的点击转给 :click。
-	占位表现（美术 F7 巡游演出 KunShow 到了再替换）：
-	  U17 横幅（英文 + 金色倒计时胶囊，UIStyle.R）；巨鲲 = 美术 M7 KunKit 模型（12-02），沿贝塞尔路线从月球上空游到木星上空，
-	  KK.pose 按「路线上头部往回 d 格」摆身体（KunKit 不在时退回一串发光球）；光球 = 霓虹球，只在玩家正在绕的那颗星的轨道上显示。
-	ctx.flight() 返回 {body = 当前门所在星 key, kind = "lap" / "flyby"} 或 nil（不在飞行）。
+	12-04 A4：巨鲲、天空、全场特效交给美术 F7 演出 OrbitShared.KunShow（方案 B6）：kunWarn（带 seed）就 KunShow.new(seed, {personal})，
+	  每帧 warn(t − startAt)（−20 → 0）/ run（0 → 20），抢到光球 take(orbId, mine, 光球位置, 火箭)，kunEnd（startAt + 20.5）cleanup。
+	  KunHud 保留：U17 横幅（英文 + 金色倒计时胶囊，UIStyle.R）、光球（M8 PickupKit，只在玩家正在绕的那颗星的轨道上显示）、点击、奖励飘字。
+	  KunShow 不在时退回占位：M7 KunPeng 沿贝塞尔路线从月球上空游到木星上空（再没有就是一串发光球）。
+	ctx.flight() 返回 {body = 当前门所在星 key, kind = "lap" / "flyby", rocket = 飞行中的火箭 Model} 或 nil（不在飞行）。
 ]]
 local Run = game:GetService("RunService")
 local Players = game:GetService("Players")
@@ -21,6 +22,8 @@ local K = E.KUN
 local KunKit = SH:FindFirstChild("KunPeng") and require(SH.KunPeng)
 -- 12-03: the star orbs are the art's M8 PickupKit "orb" (gold coin + glow); neon balls while it is missing
 local PickupKit = SH:FindFirstChild("PickupKit") and require(SH.PickupKit)
+-- 12-04 A4: the art's F7 show (whale, sky, vortices, scale snow); the stand-in whale below only runs without it
+local KunShow = SH:FindFirstChild("KunShow") and require(SH.KunShow)
 
 local Show = {}
 Show.__index = Show
@@ -128,16 +131,25 @@ function Show:orbPosition(orb, kind)
 	return p + rad * (orb.r * g.orbit) + Vector3.yAxis * (orb.h * g.orbit), g
 end
 
-function Show:event(kind, a, b, c)
+-- The F7 show of an event (one per event, built at the warning or, for a late joiner, at the start)
+function Show:show(ev)
+	if ev.show or not KunShow or not ev.seed then return end
+	local ok, show = pcall(KunShow.new, ev.seed, { personal = ev.personal })
+	if ok and show then ev.show = show else warn("KunShow", show) end
+end
+
+function Show:event(kind, a, b, c, d)
 	local now = workspace:GetServerTimeNow()
 	if kind == "kunWarn" then
-		self.events[a] = self.events[a] or { id = a, startAt = b, personal = c, parts = {}, taken = {}, pending = {} }
-		Sound.play("unlock", nil, 0.6)
+		self.events[a] = self.events[a] or { id = a, startAt = b, personal = c, seed = d, parts = {}, taken = {}, pending = {} }
+		self:show(self.events[a])
+		if not KunShow then Sound.play("unlock", nil, 0.6) end
 	elseif kind == "kunStart" then
 		local ev = self.events[a] or { id = a, personal = false, parts = {}, taken = {}, pending = {} }
 		self.events[a] = ev
-		ev.startAt, ev.orbs = c, Kun.orbs(b)
-		if not ev.whale and KunKit then
+		ev.startAt, ev.orbs, ev.seed = c, Kun.orbs(b), b
+		self:show(ev)
+		if not ev.whale and not ev.show and KunKit then
 			-- M7 KunKit model (art, 12-02): posed every frame by KK.pose
 			local ok, model = pcall(KunKit.build, { lod = "near" })
 			if ok and model then
@@ -147,7 +159,7 @@ function Show:event(kind, a, b, c)
 				Sound.chord("unlock")
 			end
 		end
-		if not ev.whale then
+		if not ev.whale and not ev.show then
 			ev.whale = {}
 			for i = 1, 14 do
 				local seg = ball(26 - i * 1.3, WHALE_COLOR, self.folder)
@@ -162,6 +174,12 @@ function Show:event(kind, a, b, c)
 		if not ev then return end
 		ev.taken[b] = c
 		local part = ev.parts[b]
+		if ev.show then
+			-- F7: sparks and motes fly from the orb to the own rocket (sound only for an orb that was not on screen)
+			local flight = c == Players.LocalPlayer.UserId and self.ctx.flight()
+			local pos = part and (if part:IsA("Model") then part:GetPivot().Position else part.Position)
+			pcall(ev.show.take, ev.show, b, c == Players.LocalPlayer.UserId, pos, flight and flight.rocket or pos)
+		end
 		if part then
 			ev.parts[b] = nil
 			if part:IsA("Model") then
@@ -186,6 +204,8 @@ function Show:event(kind, a, b, c)
 end
 
 function Show:clear(ev)
+	if ev.show then pcall(ev.show.cleanup, ev.show) end
+	ev.show = nil
 	for _, p in ev.parts do p:Destroy() end
 	for _, p in ev.whale or {} do p:Destroy() end
 	ev.parts, ev.whale, ev.kun = {}, nil, nil
@@ -196,6 +216,15 @@ function Show:step()
 	local flight = self.ctx.flight()
 	local text, clock
 	for _, ev in self.events do
+		-- F7 show: warn −20 → 0, run 0 → 20 (the recovery ends before kunEnd at +20.5, which cleans up)
+		if ev.show and not ev.showFailed then
+			local ok, err = pcall(if now < ev.startAt then ev.show.warn else ev.show.run, ev.show, now - ev.startAt)
+			if not ok then
+				ev.showFailed = true
+				warn("KunShow", err)
+				pcall(ev.show.cleanup, ev.show)
+			end
+		end
 		if now < ev.startAt then
 			local left = math.ceil(ev.startAt - now)
 			text = if ev.personal then "A KUN IS COMING FOR YOU! TAP THE ORBS IN FLIGHT" else "KUN passes JUPITER orbit soon! LAUNCH!"

@@ -480,3 +480,62 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-03 星系拉开 v2（设计会话确认，用户授权「重算后告诉结果即可」）**：采用逻辑方案 C（航行段 d ÷ 400 不封顶、海王星一圈 9 s、不补偿金币）；远星到过木星后才显示。设计方案更新记录、经济表 v3.3 已写；代码由逻辑 / 美术改。
 - **12-03 星系 v2.1（美术实现）**：7 个天体两两相隔 ≥ 25°，距家园 700 / 1,295 / 2,095 / 3,380 / 5,325 / 6,345 / 7,900；相邻段长度保持方案 C，HOPS 和经济不变。远星显示（客户端 FarSky）：MaxDest ≥ 3 或飞行中接近木星时 2.5 s 淡入。逻辑已加玩家属性 MaxDest。设计方案更新记录已改。**12-03 起方案和验收都由用户本人确认**，设计会话只记录规则。
 - **12-03 星球逐颗发现（用户定，美术转告）**：只看得到月球 → 到过月球显示火星 → 到过火星显示其余全部并一直显示；首次抵达火星时公告「已解锁本星系所有星球」（一次）；未发现的星连同锁定牌、HUD 航线、图标一起隐藏。取代上一条「到木星才显示远星」。美术侧已在 Studio 生效（未保存），HUD / 图标 / 公告由逻辑做。设计方案更新记录已改。
+
+- **12-04 [逻辑] 接美术 F8 出售 / F9 图鉴领取 / F11 幸运药水演出；Play 里不再藏验收台**
+  - F8：出售成功后 WorkshopView 用两次快照的背包差算出卖掉的部件（档位色 R.TIER）和到手金币（Workshop.sellPrice），调 `SellShow.play{shop, items, coins, counter, all, gui}`。发出售命令时给 HUD 金币框设 `CoinHold`，计数器保持旧数，演出结束（或出错 / 8 s 兜底）再跳到新数。出售页面在横屏时贴左（x = 104），不挡回收站。
+  - F9：图鉴面板打开时，可领取的节点挂 `IndexShow.ready`（领取、变状态、关面板时 stop）；点 CLAIM 后在 claimIndex 快照里调 `IndexShow.claim`，100% 节点把幸运徽章飞到图鉴底部的加成文字（HUD 没有单独的幸运显示）。
+  - F11：HomeSession 每次推快照写玩家属性 `LuckPotionUntil = data.luckPotionUntil`（os.time 与 GetServerTimeNow 同一纪元）；有 PotionAura 时隐藏 U18 的药水图标，免得两个计时。HUD 金币框加属性 `HudCoinCounter = true`。
+  - FirstFlight.server：删掉开局把 `_PartsReview / _P0Review / _PaidBrackets / _DroneReview` 挪进 ServerStorage 的循环（用户批准验收台整理方案）。
+  - 已同步 Studio，字节一致（FirstFlight.server 5,141 / HomeSession 23,391 / FirstFlight.client 27,411 / WorkshopView 41,171 / IndexView 18,619）。
+  - Play：四座验收台留在 Workspace；手动写 LuckPotionUntil 后增益栏出现在金币框下方 (1026, 74)，旧药水图标隐藏；卖一个 engine_3：金币 880 到账时计数器仍显示 0，演出 2.6 s 后跳到 880；出错（NO DUPES）立即放开。控制台无新报错。图鉴领取演出没实测（测试档到不了 25% 节点），出售页偏左没看画面。
+
+- **12-04 [逻辑] 坠毁维修改成全部装备机器人一起修**（用户规则，总控转达；收益算法不变）
+  - `Robots.repairer(data, passes)` 改为返回全部装备中的机器人 id 列表：稀有度高的在前，同稀有度金币加成高的在前，再按装备顺序；没有机器人返回 `{}`（回组装舱重组）。receipt 的 `repair` 字段随之变成列表。
+  - 客户端：`crash.play(area, rocket, { robots = list, robot = list[1], rebuild = #list == 0 })`（和美术 F6 约定的接口）；提示文字按只数显示 ROBOT / ROBOTS TO THE RESCUE。结算单坠毁时每只机器人一行「名字 · +x%」，提示改为 `T.REPAIR_NOTE`，合计照旧是 ROBOTS +x% 芯片（Text.lua 新增 `T.REPAIR_ROW` / `T.REPAIR_NOTE`）。机器人页每只装备的机器人都带扳手图标。客户端兼容旧的单 id。
+  - tests/Robots.lua 按列表改写；Studio Edit 里跑通（稀有度抽样那段没跑）。
+  - 已同步 Studio，字节一致（Robots 8,309 / Text 4,691 / HomeSession 23,402 / FirstFlight.client 28,063 / Pages 62,128）。
+  - Play 实测坠毁：0 只 → `repair = {}`、回组装舱；1 只 → `{moon_2}`，一行 Bunny Fixer +10%，100 → 110；2 只（Studio 模拟机器人位通行证）→ 两行 +10%，提示 ROBOTS TO THE RESCUE；3 只（到木星后第 3 个位）→ Bunny Fixer +10%、Bunny Fixer +10%、Wrenchy +5%，ROBOTS +25%，100 → 125。控制台无新报错。美术 F6 多只机器人的画面没有截图核对。
+- **12-04 [逻辑] L1 开蛋页空蓝胶囊 + 面板透字；L4 支架合拢时序**（总控任务，已同步 Studio，Play 验证晚完美 / early 都对，L1 / L4 已过）
+  - L1：开蛋页蛋下面的蓝色胶囊是展示台底座 Frame（`P.egg` 的 `plat`），没有功能，删掉。底部提示 `Status` 在任一工坊面板或图鉴打开时隐藏（`WorkshopView:controls()`，IndexView 打开 / 关闭时也调一次）。
+  - L4：完美接住按得越晚 `inputLead` 越小，lead < 0.12 s 时 `CatchShow.land` 的合拢动画没播完降落段就结束了，perfect / great 的 touchdown 也不补，支架停在半合；"caught" 晚于落地帧到达时 touchdown 按 crash 跑，什么都不做。FirstFlight.client：记 `lateCatch`，确认不是坠毁后补调 `flight.catchShow:touchdown()`；cleanup 前等待 0.3 s → 0.35 s（early 0.65 s，不打断弹跳）。CatchShow.touchdown 补「没合完就合完」+ 防重交给美术（美术同时在改 fitClose，A1）。
+- **12-04 [逻辑] L2 四页统一左右分栏 + 手机适配；L3 出售时面板滑走；支架 / 太阳翼接线**（总控任务，已同步 Studio 并 Play 验证，Studio 未保存）
+  - L2：开蛋 / 机器人 / 出售 / 图鉴共用 `Pages.split`（左 60 % 页签 + 列表 / 网格，右 40 % 详情卡 + 底部按钮），尺寸统一 `Pages.SPLIT_SIZE`；右栏默认选第一项，不会空。出售页：SELL ALL DUPES 是底部主按钮，单个 SELL 1 在详情卡里，留一个的规则不变。
+  - 手机：横屏低端机（Galaxy A06，705×338）原来面板顶在 152 px，只剩 112 px 高，内容被裁掉（870a395 起就有，所有整页面板都受影响）。新 `Pages.place`：放不下 380 px 时面板移到顶部、按 380 高排版再用 UIScale 整体缩小（A06 上 0.69）；`Pages.uiScale` 给按 AbsoluteSize 算偏移的地方（硬币堆、卡片网格、图鉴网格）除回缩放。面板打开时 `UserInputService.ModalEnabled = true`，触屏摇杆 / 跳跃键藏起来（不然压在右下角主按钮上）。四页在 A06 上都完整显示、没有裁字。
+  - L3：出售命令发出后出售面板 0.25 s 滑到屏幕左外，F8 演出放完（或出错 / 超时）滑回来并刷新列表；滑动和离开期间不能点。实测 SELL 1：面板离开约 2.3 s，回来后金币和「+160 COINS」提示正确。
+  - L5：F8 卖出、F9 图鉴领取（机器人栏 25 %，INDEX BONUS +3 %）、F11 药水（BuffHud 出 ×1.5 计时）Play 里都跑通，控制台无脚本报错。
+  - 美术接线：支架升级后 `WorkshopView:fitArms` 等新支架复制到客户端再 fitClose；飞过的火箭在台上重建时（重进、邻居家园）收起 T4 太阳翼再 fitClose，刚组装出来的不收。
+- **12-04 [逻辑] L1–L5 验收后的三处小修 + A3 / A7 接线**（总控，已同步 Studio 并 Play 验证，Studio 未保存）
+  - 点击区 ≥ 44 px（规范 3.3）：WorkshopView 新 `tap(b, fn)`（传给 Pages 为 `P.tap`，IndexView 也用），连 Activated；触屏设备上再给按钮加一层透明 `TouchPad`，按屏幕实际尺寸（含 PhoneScale）补到 44 × 44，够大时隐藏。TouchPad 的按下 / 松开转发给按钮自己的 UIScale（0.94 → Back 回弹到 1，同 UIStyle R.button），手机上手感不变。四页的 `button()`、页签、卡片 / 行、开蛋箭头、机器人槽、图鉴购买 / 领取 / 主按钮、两个面板的关闭键都走它；桌面不加。
+  - 开蛋页右栏：蛋台 0.18–0.74 → 0.17–0.85，蛋模型 0.62 × 0.86 → 0.8 × 0.94，「HATCH 3 = …」说明下移到 0.9（引导期有 SKIP 按钮时不显示），右栏上下不再空一截。
+  - 面板底色：`Pages.place` 把整页面板 BackgroundTransparency 定为 `P.PANEL_ALPHA = 0.02`（UIStyle R.panel 默认 0.06）。代码里没找到让面板更透的地方，同步后要在 Play 里确认实拍是否还透；同步时比过：Studio / 本地 / 美术工作区的 UIStyle 逐字节一致（0.06），透明不是 UIStyle 改动造成的，就是 6 % 透出了背后亮的场景；改 0.02 后实拍只剩很淡的轮廓。
+  - 补充：TouchPad 偏移向上取整（实测手机上可点区 ≥ 44）；开蛋页大蛋 `ModelView` 新参数 `opts.zoom = 1.25`（按包围球取景留白太多），引导期蛋台缩到 0.6 高，免得圆点压到 SKIP。
+  - 美术 A3：出售演出播完后不再 `tell("+N COINS")`（SellShow 自己在计数器旁飘 +N），只在演出出错时提示。A7：`padsUnlocked` 播 `padRise`，Robux 到账（op == "grant"）播 `robuxOk`（SoundBank 没有这个 cue 时退回 claim 和弦）。
+  - Play 实测：桌面 HATCH / ROBOTS、手机（A06）四页；按钮可点区除关闭键 X（模拟器开局后才切触屏，真机开局即建）外都 ≥ 43–44；控制台无脚本报错。截图在共享笔记 L2_screens/v2_*。
+- **12-04 [逻辑] A5 二级预告时序 + 触屏切换补 TouchPad**（总控批准，已同步 Studio 并 Play 验证，Studio 未保存）
+  - 沿用存档字段 `seenLevel2`（T12 已有），不新建标记。`Economy.L2_TEASER = 6`；`Rules.teaser(plan)` 给计划加 `plan.teaser = {body = "neptune", start = 最后一道门, finish = start + 6}`，`landStart` / `duration` 各 +6（catchWindow 不变，按实际秒数，不 ÷ 发动机速度）。
+  - HomeSession：起飞时目的地是海王星且 `seenLevel2` 未置 → `Rules.teaser(plan)`；最后一道门照旧发 `level2Teaser`（条件改成 `plan.teaser`）；结算时 `plan.teaser` 就置 `seenLevel2`。结算在接住、坠毁、中途退出（leave → settle）都会跑，所以坠毁那趟照常播、读档 / 中途退出后不重播。
+  - 美术 FlightShow：返航从 `plan.teaser and plan.teaser.finish or 最后一圈结束` 开始，预告期间火箭继续绕海王星、镜头交 Level2Teaser（美术本地写好后同步）。
+  - 触屏切换：`tap()` 在非触屏开局时挂 `LastInputTypeChanged → Touch`（触屏笔记本）和 `TouchEnabled` 变 true（Studio 设备模拟器只发这个），第一次触发就给按钮补 TouchPad；面板关闭键 X 也覆盖到。
+  - Play 实测：testKit 海王星首飞，launch 计划 teaser 29.0–35.0 s、落地 32.8 → 38.8 s、duration 41.4；最后一道门 pos 30.0 收到 level2Teaser，41.35 s 接住 PERFECT；第二趟海王星 teaser = nil、落地 32.8（坠毁结算正常）。模拟器开启后 WorkshopPanel / IndexPanel 的 Close 都长出 TouchPad。控制台无脚本报错。
+  - 接美术 A5 演出（Level2Teaser / FlightShow teaser 段 / FlightCamera，美术已同步）：删掉 FirstFlight 的 T12 占位（标题 + `_Level2Wormhole`）和服务器的 `level2Teaser` 事件（演出直接读 `plan.teaser`）；预告 6 s 内 HUD 状态行清空、动作键本来就藏（没有门了），字幕不被挡。
+  - 实飞（满 PERFECT、狂热开着进最后一道门）：29.06 最后一道门 PERFECT、狂热按原规则退出；29.1–35.4 字幕「A NEW GALAXY IS COMING SOON」（实测中心约 68 % 高）+ L2Teaser 特效在、镜头推近海王星（距 400–800）、期间没有门和判定；35.9 起镜头随返航拉远，38.8 进入接住段，41.37 接住 PERFECT，结算正常。控制台无游戏脚本报错。
+- **12-04 [逻辑] A4 星鲲巡游 KunShow 接线**（美术交付成品，已同步 Studio 并 Play 验证，Studio 未保存）
+  - KunHud：kunWarn 就 `KunShow.new(seed, {personal})`，每帧 `warn(t − startAt)` / `run`，kunEnd（startAt + 20.5，复明 20 s 之后）`cleanup`；`kunTaken` 转 `show:take(orbId, mine, 光球位置, 自己的火箭)`。演出出错会 warn 一次并 cleanup，不影响横幅和光球。KunShow 不在时才用旧的 KunPeng / 发光球占位。KunHud 保留横幅、光球、点击、奖励飘字。
+  - KunEvent：`kunWarn` 多带 seed（异兆 / 影过要按 seed 选入口）；FirstFlight 把第 4 个参数转给 KunHud，`ctx.flight()` 多给 `rocket`。
+  - 光球分配没改（每颗星 8 颗，均匀分在 15 s 里）；美术的 `KunShow.passTimes(seed)` 留着以后要让光球跟巨鲲掠过时刻走再用（seed 1：土星 3.3、木星 5.5、火星 8.6）。
+  - Play：全服版走真实路径（testEvent，预告 5 s）跑完整个事件，personal 版在客户端直接驱动 KunShow（−20 → 20.5，含一次 take）。两次中途都有 `_KunCC` / `_KunBloom`、StarCount 3000 → 1200、`_KunShowFX` 约 1200 件；结束后 Lighting（Sky 6 面 + StarCount、ColorCorrection、Bloom、子对象）和巡游前逐项比对 0 处差异，`_KunShowFX` 已删。帧率：Studio 窗口不在前台时 Play 锁在约 15 fps，巡游前 / 中 / 后都 14.3–15.0，看不出掉帧（绝对帧率要真机再看）。控制台无脚本报错。
+
+- **12-04 [逻辑] L7 全量流程测试**（总控任务；Studio 未保存、无代码改动）
+  - 主流程：新档、不用 TEST，客户端挂脚本按模拟的判定分布自动玩（真实 remote、时间戳、站点距离），跑 20:36、12 趟。到达：月球 0:51、火星 6:32、木星 8:14、土星 10:02、天王星 15:20、海王星 18:45。火星 / 木星晚主要是脚本 bug（4:08 组装被限速拒绝，第 4 趟仍飞月球，约 1:40），扣掉后约 4:55 / 6:35；天王星晚约 1 分钟（土星飞了 3 趟等燃料舱 4 级）。20 分钟：金币 160,865，海王星单趟 104,809（经济表约 122,000），图鉴 星球 6/6、机器人 4/12、型号 1/18。判定 PERFECT 29 / GREAT 23 / OK 0 / MISS 5，比模拟偏好。明细贴在 `docs/M2_实测计划.md` 第 4 节。
+  - 覆盖项（允许 TEST）：出售单件 +2,240、出售重复 +1,600、无重复回 NO DUPES；木星蛋 ×1 / ×3 扣 10,000 / 30,000，机器人 8 → 12；升级扣费、买不起回 NEED x MORE COINS、满级回 MAXED；测试通行证开第 3 装备位后，T4（燃料舱 4 级）火箭坠毁 3 / 2 / 1 / 0 个机器人，修理名单按稀有度排序、0 个时为空；全 PERFECT 海王星一趟狂热 6 门（最后一门按规则退出），完美接住；预告没重播（seenLevel2 已存）；4 个验收台在 Play 里能流式加载出来。控制台除 203785492 外无报错。
+  - 问题：全服星鲲第一场在开服 4 分钟（`E.KUN.first` 没用上），20 分钟里有 5 场全服 + 1 场个人；别人家园升级牌的 ClickDetector 是 40，鼠标移上去会出现手型但点了没反应。画面、声音、手机尺寸等需要人眼看的项目没自动验。
+- **12-04 [逻辑] L7 问题 1、2 修复**（总控决定，已同步 Studio，字节一致，Studio 未保存）
+  - KunEvent：全服星鲲第一场改用 `E.KUN.first`（开服 9 分钟），之后每 `K.every`（4 分钟）一次；新人个人版规则不变。Play 里用克隆件把时钟加速 30 倍、remote 换成记录桩跑 20 分钟：个人版 8:00（飞行中，预告 1.5 s）、全服 9:00、13:00、17:00。
+  - WorkshopView：非自家家园（别的玩家、空家园、NPC 家园）的升级牌 ClickDetector 在客户端设 `MaxActivationDistance = 0`，服务器改了也压回 0；自家不受影响。Play：Home_0 三个按钮 40，Home_1–5 全 0；服务器把 Home_1 LuckButton 改成 32 后客户端仍是 0。控制台无新报错。
+  - 问题 3（203785492）总控确认与项目无关，不处理。
+- **12-04 [逻辑] Roll Upgrades / CATCHER 两页简化**（用户要求；先删过 Roll 页，用户改为保留并简化，删除已撤回；已同步 Studio，字节一致，Studio 未保存）
+  - Roll 页（`Pages.roll`）：只剩幸运、点位两张卡。图标沿用场景升级牌的四叶草 / 骰子（同一张图），卡上是名字（LUCK / PADS，同牌子）、「现在 → 下一级」、等级圆点和大价格按钮。概率条、幸运来源、部件卡、ROLL AGAIN、x2 LUCK / +1 ROLL 小按钮都去掉（部件和抽卡在场景里，通行证在 SHOP）。点位满级且没有额外点位通行证时，按钮换成通行证按钮，和牌子一致。
+  - CATCHER 页（`Pages.upgrade`）：沿用场景接住支架牌的 LV 徽章（不新做图标），显示两档支架名、接住奖励变化、PERFECT 窗口变化、价格按钮。去掉 SHARE。
+  - 钱不够：价格按钮变灰，下面红字「NEED x MORE COINS」和 GET COINS（打开商店）；HUD 也照旧飘同一句。满级是灰色 MAX。面板：Roll 宽 42%，CATCHER 宽 26%，两页最高 390 px。
+  - Play（新档，真实点击场景牌）：钱够时点幸运牌直接升级（1,100 → 300），不弹页；钱不够时点牌弹出 Roll 页，两张卡都是「NEED 4,700 MORE COINS」+ GET COINS；接住支架牌钱够时直接升到 L2，钱不够时弹 CATCHER 页，显示「NEED 1,500 MORE COINS」。量过控件位置：等级圆点 / PERFECT 行和价格按钮原来挤 2–4 px，已把面板最高从 360 调到 390。控制台无新报错。
+  - 首飞后引导停在开蛋那一步时升级牌不响应，这是原有引导规则，没改。
