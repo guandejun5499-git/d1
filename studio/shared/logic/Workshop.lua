@@ -69,6 +69,25 @@ function Workshop.odds(luck,maxDest)
 	return w
 end
 
+-- 12-05 (CHANCES sign): tiers still closed at this maxDest → {[tier] = the planet that opens it}. The name follows
+-- the viewer's planet discovery (T.where: "???" while undiscovered), so a neighbour's sign spoils nothing.
+function Workshop.tierLocks(maxDest,viewerDest)
+	local locks, gate = {}, E.TIER_GATE
+	local from = math.max(maxDest or 0,1)
+	local open = gate[from] or E.BASE_WEIGHT
+	for tier=3,5 do
+		if open[tier]==0 then
+			local at = #gate+1
+			for g=from+1,#gate do
+				if gate[g][tier]>0 then at = g break end
+			end
+			local planet = E.PLANETS[at]
+			locks[tier] = if planet then T.where(planet.key,viewerDest) else "???"
+		end
+	end
+	return locks
+end
+
 -- Sell price of one part (T6)
 function Workshop.sellPrice(slot,tier)
 	return math.round(E.PRICE[slot][tier]*E.SELL_RATE)
@@ -208,6 +227,9 @@ function Workshop.apply(data,op,slot,tier,rng,ctx)
 		local cost = if luck then E.LUCK[w.luckLv].cost else E.ROLLS[w.rollsLv].cost
 		if not cost then return if luck then "LUCK MAXED" else "ROLLS MAXED" end
 		if data.flights==0 then return "FINISH THE FIRST FLIGHT" end
+		-- 12-05: luck multiplies elite and up only, so it stays locked until elite opens (TEST testLuck is not limited)
+		local lock = luck and Workshop.tierLocks(data.maxDest,data.maxDest)[3]
+		if lock then return T.LUCK_LOCKED:format(lock) end
 		if data.coins<cost then return ("NEED %s MORE COINS"):format(T.n(cost-data.coins)) end
 		data.coins -= cost
 		if luck then w.luckLv += 1 else w.rollsLv += 1 end

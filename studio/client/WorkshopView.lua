@@ -356,6 +356,8 @@ function View:boardBuy(op)
 		cost=E.BRACKET[w.level].cost
 	elseif op=="upgradeLuck" then
 		if not E.LUCK[w.luckLv+1] then return end
+		local lock=Workshop.tierLocks(self.maxDest,self.maxDest)[3]
+		if lock then self.tell(T.LUCK_LOCKED:format(lock)) return end
 		cost=E.LUCK[w.luckLv].cost
 	else
 		if not E.ROLLS[w.rollsLv+1] then
@@ -658,7 +660,10 @@ function View:offers()
 		end
 	end
 	-- The odds sign shows the odds for the current total luck (paid random items must publish their odds)
-	if OddsBoard and self.oddsSign and self.ctx then OddsBoard.set(self.oddsSign,self.ctx.odds,self.ctx.luck) end
+	-- 12-05: tiers not open yet show a lock and the planet that opens them (REACH MARS / REACH ???) instead of 0.0%
+	if OddsBoard and self.oddsSign and self.ctx then
+		OddsBoard.set(self.oddsSign,self.ctx.odds,self.ctx.luck,Workshop.tierLocks(self.maxDest,self.maxDest))
+	end
 	-- S2 board: luck level and pads per part; past level 3 the next pad is the Robux pass (3 → 4)
 	local board=RollBoard and self.rollArea:FindFirstChild("RollBoard")
 	if board then
@@ -668,7 +673,9 @@ function View:offers()
 		local pads=rolls.pads+(if extra then 1 else 0)
 		local robux=nextRolls==nil and not extra
 		-- 12-01: prices only (no NEED x / GET COINS); 12-03: the upgrades are bought by clicking the price capsules
+		-- 12-05: before Mars the LUCK capsule reads REACH MARS (luckLock, art's grey MAX look)
 		RollBoard.set(board,{luck=luck.mult,luckNext=nextLuck and nextLuck.mult,luckPrice=luck.cost,luckLevel=w.luckLv,
+			luckLock=Workshop.tierLocks(self.maxDest,self.maxDest)[3],
 			rolls=pads,rollsNext=if nextRolls then nextRolls.pads+(if extra then 1 else 0) elseif robux then pads+1 else nil,
 			rollsPrice=if nextRolls then rolls.cost elseif robux then E.PASS_ROBUX.extraPad else nil,rollsRobux=robux})
 	end

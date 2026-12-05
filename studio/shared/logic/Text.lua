@@ -30,6 +30,8 @@ T.CATCHER = { "Basic Catcher", "Hydraulic Catcher", "Heavy Catcher", "Starlight 
 T.MODEL = { full = "ORBITER", rich = "TYCOON", craft = "PRECISION" }
 T.MODEL_HINT = { full = "Fly all 3 laps here", rich = "Golden or Crown Nose Cone", craft = "Grid, Blade or Star Fins" }
 T.TAB = { rocket = "ROCKETS", robot = "ROBOTS", planet = "PLANETS" }
+-- 12-05: luck only multiplies elite and up, so the LUCK upgrade waits until that tier opens (Mars)
+T.LUCK_LOCKED = "REACH %s FIRST · LUCK BOOSTS ELITE AND UP"
 T.PASS = { money2 = "x2 MONEY", luck2 = "x2 LUCK", extraPad = "+1 ROLL", robotSlot = "+1 SLOT" }
 T.PASS_NAME = { money2 = "MONEY", luck2 = "LUCK", extraPad = "EXTRA ROLL", robotSlot = "ROBOT SLOT" }
 T.PASS_TEXT = { money2 = "Every flight pays x2", luck2 = "Total luck x2", extraPad = "+1 part pad per slot", robotSlot = "+1 robot slot" }

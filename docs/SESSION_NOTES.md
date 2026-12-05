@@ -937,3 +937,4 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-05 [美术] Roll 揭晓逻辑接线 + Play 通过**；PartPad.setState 改成幂等（同状态不重建，只有价格变了就只换卡），已同步 Studio。待总控 / 用户人眼验收。
 - **12-05 [逻辑] PartPad 幂等回归**：Play 通过。Roll、改金币、升级幸运都不重建台子，买件只重建那一台，买完再 Roll 无残留，8 台约 2.0 s 能买。删掉 WorkshopView 里残留的 keepPads 注释。Studio 未保存，未提交。
 - **12-05 [美术] PartPad 幂等版逻辑回归通过**（Play）：Roll 后改金币、升级，台子的 Display 都不重建；买件只重建买的那一台；再 Roll 无残留；控制台干净。WorkshopView 落定时已改回普通 offers()。
+- **12-05 [逻辑] CHANCES 牌锁定档位 + 月球阶段锁幸运升级**：70 / 30 是设计（只到月球）。未开放的档位改成锁 +「REACH 星名」（按发现规则，未发现写 ???）；没到火星时幸运升级被服务器拒绝，升级牌和升级页显示 REACH MARS。Play 实飞月球到土星四种进度都对。邻居牌本来没有牌面（lite 删 SurfaceGui），不接。美术补了 RollBoard 锁态和 LUCK 行变灰，Play 复验 maxDest 1 / 2 和 Roll Upgrades 页都对。Studio 未保存，未提交。

@@ -1203,6 +1203,31 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
 - `WorkshopView.lua`：`PAGE_SIZE.roll = {.42, .56, 390}`，`PAGE_SIZE.upgrade = {.26, .56, 390}`；两页的副标题改短。打开逻辑没变：点场景升级牌，买不起才开对应页。
 - 图标：幸运 / 点位用 `R.ICONS.clover` / `dice`，和场景 RollBoard 上 LuckButton / RollsButton 的 Icon 是同一个资源；CATCHER 用和 FrameBoard 一样的 LV 徽章（深蓝底 0B2038、灰描边）。
 
+### [逻辑] CHANCES 牌锁定档位 + 月球阶段锁幸运升级（12-05，用户授权，总控验收）
+
+- 排查结论：不是 bug。用户存档 MaxDest = 1（只到月球），`TIER_GATE[1]` = 70 / 30 / 0 / 0 / 0 是设计。落地 `snapshot("landed")` 带新的 maxDest，`offers()` 刷新牌子，没有 off-by-one。LUCK 2.5x 来自 TEST 面板（luckLv 5）。
+- `Workshop.tierLocks(maxDest, viewerDest)`：返回 `{[档] = 开放它的星球名}`，从 `E.TIER_GATE` 推出（精英 MARS、史诗 JUPITER、传说 SATURN）。星名用 `T.where`，按看牌玩家的发现进度，未发现写 `???`。
+- 自家牌：`WorkshopView:offers()` 调 `OddsBoard.set(sign, odds, luck, Workshop.tierLocks(maxDest, maxDest))`。锁定行的外观（锁 +「REACH 星名」、色点和档名变灰）由美术在 OddsBoard 里做。
+- 邻居牌：HarborView 的 `Build.lite` 会删掉邻居家园所有 SurfaceGui（LayerCollector），所以邻居牌本来就没有牌面，不接。Home_1–5 的主人自己家由 FirstFlight.server 运行时克隆 Home_0 的完整版，有牌面。
+- 幸运升级锁：幸运只乘精英及以上，所以 `tierLocks[3]` 有值（没到火星）时：
+  - `Workshop.apply("upgradeLuck")` 回 `T.LUCK_LOCKED`（「REACH MARS FIRST · LUCK BOOSTS ELITE AND UP」）；
+  - `HomeSession.clickers` 把 LuckButton 的 ClickDetector 距离设 0；
+  - `View:boardBuy` 本地提示同一句；
+  - `RollBoard.set` 传 `luckLock`（美术做灰色「REACH MARS」胶囊）；
+  - Roll Upgrades 页的 LUCK 卡换成灰色「REACH MARS」按钮，加小字「Luck boosts ELITE and up」，锁住时不画等级圆点。
+  - testLuck 不受限，PADS 不受影响。
+- Play 实飞月球 → 火星 → 木星 → 土星：
+  - maxDest 0：三档都是 REACH ???；
+  - 1：精英 REACH MARS，史诗、传说 ???；幸运升级被拒，ClickDetector 距离 0；
+  - 2：58 / 32 / 10，REACH JUPITER / REACH SATURN；ClickDetector 距离 40，升到 1.25x 后 55.5 / 32 / 12.5；
+  - 3：52 / 32 / 12 / 4 档位乘 1.25 → 48 / 32 / 15 / 5；
+  - 4：五档全开，升到 2x 是 29.6 / 32 / 26 / 10 / 2.4。
+  - 控制台干净。
+- 美术外观（OddsBoard 10801/835344492、RollBoard 11088/1459411473）同步后在 Play 里复验：
+  - maxDest 1：CHANCES 牌 LUCK 行是灰色 #8794AE。升级牌写「LUCK / 1x / REACH MARS」，ClickDetector 距离 0；1000 金币时也不显示 NEED。
+  - maxDest 2：LUCK 行恢复成 #7CF29A。升级牌写「1x → 1.25x / 800」，ClickDetector 距离 40，升级后变成 1.5x / 5,000。
+  - Roll Upgrades 页（月球阶段点 PADS 买不起时打开）：LUCK 卡是「1x」、小字「Luck boosts ELITE and up」、灰色 REACH MARS 按钮；PADS 卡照常显示 NEED 3,900 和 GET COINS。
+
 ## 29. [美术] M2 美术收口（12-04，总控确认美术制作项全部交付；L7 全量测试期间 Studio 由逻辑独占）
 
 ### 29.1 交付状态

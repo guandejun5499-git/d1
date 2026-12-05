@@ -85,7 +85,8 @@ return function(home,index)
 		if not rollBoard then return end
 		local w=data.workshop
 		local extra=passes().extraPad==true
-		for name,open in {LuckButton=E.LUCK[w.luckLv+1]~=nil,RollsButton=E.ROLLS[w.rollsLv+1]~=nil or not extra} do
+		-- 12-05: the LUCK capsule also stays shut until elite opens (Workshop.tierLocks[3], Mars)
+		for name,open in {LuckButton=E.LUCK[w.luckLv+1]~=nil and not Workshop.tierLocks(data.maxDest)[3],RollsButton=E.ROLLS[w.rollsLv+1]~=nil or not extra} do
 			local cd=rollBoard:FindFirstChild(name) and rollBoard[name]:FindFirstChildOfClass("ClickDetector")
 			if cd then cd.MaxActivationDistance=if open then 40 else 0 end
 		end

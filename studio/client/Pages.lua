@@ -395,9 +395,13 @@ return function(H)
 		local luck, rolls = E.LUCK[w.luckLv], E.ROLLS[w.rollsLv]
 		local nextLuck, nextRolls = E.LUCK[w.luckLv + 1], E.ROLLS[w.rollsLv + 1]
 		local half = { Size = UDim2.new(0.5, -6, 1, 0) }
+		-- 12-05: before Mars luck has nothing to boost (elite and up are closed), so the tile shows REACH MARS instead of a price
+		local lock = Workshop.tierLocks(view.maxDest, view.maxDest)[3]
 		tile(body, { view = view, props = half, icon = "clover", iconBg = Color3.fromHex("2FA34E"), name = "LUCK",
-			value = arrow(("%gx"):format(luck.mult), nextLuck and ("%gx"):format(nextLuck.mult)), level = w.luckLv, levels = #E.LUCK,
-			cost = luck.cost, fn = function() view:command("upgradeLuck") end, fixed = if not luck.cost then { text = "MAX", tone = "slate" } else nil })
+			value = arrow(("%gx"):format(luck.mult), not lock and nextLuck and ("%gx"):format(nextLuck.mult)), level = w.luckLv, levels = not lock and #E.LUCK or nil,
+			note = lock and "Luck boosts ELITE and up" or nil,
+			cost = luck.cost, fn = function() view:command("upgradeLuck") end,
+			fixed = if not luck.cost then { text = "MAX", tone = "slate" } elseif lock then { text = "REACH " .. lock, tone = "slate" } else nil })
 		-- Pads past the last level: the Robux extra pad pass (same as the board's capsule)
 		local pass
 		if not rolls.cost then
