@@ -370,3 +370,5 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-05 Roll 揭晓改版（用户定）**：取消按钮飞向部件台的光球；每台持续 1–2 s 随机切换半透明部件形状后停在结果上；参考《Mine a Planet》但不要黑色剪影。美术出方案给用户确认。
 - **12-05 Roll 随机滚动方案（总控批准，用户授权）**：去光球；20 个全息形状共用、每台同时只显示一个，约 1.05 s 越转越慢、按稀有度错开停，史诗 +0.3 s、传说 +0.45 s 慢闪；基础 / 高级去光柱；可购买时刻 1.8–2.3 s（show.settleAt）；后排台一起转；青色 → 稀有度色，注意 ForceField 遮挡问题。
 - 12-05：Roll 随机滚动美术部分完成并同步（Neon 半透明 0.55，形状库 Parent = nil 缓存、场景 0 残留；16 台约 2.2 s、1 台约 1.5 s；落定瞬间全息与真部件位置差 ≤ 0.0002），等逻辑接 settleAt 并 Play 验证。
+- **12-05 CHANCES 牌 70/30 排查**：不是 bug，用户测试存档只到过月球（MaxDest 1，TIER_GATE[1] = 70/30），LUCK 2.5x 来自 TEST 面板。修显示：未开放档位显示锁 +「REACH 星球 / ???」；月球阶段升幸运无效 → LUCK 升级按钮到火星前锁住（总控定，用户授权直接修）。
+- 12-05：CHANCES 牌锁定档位 + 月球阶段锁幸运，逻辑 Play 复验 maxDest 1–4 通过，美术 OddsBoard / RollBoard 外观已同步，总控验收。Codex 额度用完（12-05 00:49 重置），已约 00:57 自动重试提交推送。
