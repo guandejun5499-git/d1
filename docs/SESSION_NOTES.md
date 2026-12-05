@@ -939,3 +939,5 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-05 [美术] PartPad 幂等版逻辑回归通过**（Play）：Roll 后改金币、升级，台子的 Display 都不重建；买件只重建买的那一台；再 Roll 无残留；控制台干净。WorkshopView 落定时已改回普通 offers()。
 - **12-05 [美术] CHANCES 牌锁定档位**：未开放的档不再显示 0.0%，改成锁图标 +「REACH MARS / JUPITER / SATURN / ???」，色点和档名变暗。`OddsBoard.set` 加 locks 参数，兼容旧调用，已同步 Studio、在 Edit 里预览过。待逻辑接线、在 Play 里验证。
 - **12-05 [美术] 锁定追加**：CHANCES 牌高档全锁时 LUCK 行变灰；ROLL UPGRADES 的 LUCK 按钮没到火星时变灰色「REACH MARS」。已同步 Studio，等逻辑在 Play 看 maxDest 1 / 2。CHANCES 锁定档位本身逻辑已 Play 通过。
+- **12-05 CHANCES 牌 70/30 排查**：不是 bug，用户测试存档只到过月球（MaxDest 1，TIER_GATE[1] = 70/30），LUCK 2.5x 来自 TEST 面板。修显示：未开放档位显示锁 +「REACH 星球 / ???」；月球阶段升幸运无效 → LUCK 升级按钮到火星前锁住（总控定，用户授权直接修）。
+- 12-05：CHANCES 牌锁定档位 + 月球阶段锁幸运，逻辑 Play 复验 maxDest 1–4 通过，美术 OddsBoard / RollBoard 外观已同步，总控验收。Codex 额度用完（12-05 00:49 重置），已约 00:57 自动重试提交推送。
