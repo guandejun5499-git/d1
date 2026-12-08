@@ -10,7 +10,7 @@
 
 1. **相机复位**：每轮只要动过场景，本轮**最后一次** Studio 调用必须是
    `workspace.CurrentCamera.CameraType = Enum.CameraType.Fixed; task.wait(1)` 并返回这个值，save_place 之后也一样。
-2. **大改先给方案或白模**，用户确认后再做。
+2. **大改先给方案或白模**，用户确认后再做。**UI 设计**（12-08）：先草图 → 再版式（可视化原型）→ 制作人确认后才进 Studio，详见 `docs/Roblox制作规范与常见问题.md` 第 8 节第 9 条。
 3. **只在用户说「保存」时才保存** Studio 场景。
 4. **验收台不删**（`_PartsReview`、`_P0Review`、`_PaidBrackets`、`_DroneReview`），等用户说删再删；`P1Demo` 脚本和 Workspace 属性 `P1Demo` 同理。12-03 用户补充：验收台要保证 **Play 模式下玩家能走到**、内容不隐藏；发布前由用户安排统一取消。
 5. **规则改动按顺序同步**：设计方案 → 原画。Web Demo 11-30 起**不再同步**，停在现有版本作历史参照。
