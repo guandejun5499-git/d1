@@ -942,6 +942,13 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-05 [逻辑] CHANCES 牌锁定档位 + 月球阶段锁幸运升级**：70 / 30 是设计（只到月球）。未开放的档位改成锁 +「REACH 星名」（按发现规则，未发现写 ???）；没到火星时幸运升级被服务器拒绝，升级牌和升级页显示 REACH MARS。Play 实飞月球到土星四种进度都对。邻居牌本来没有牌面（lite 删 SurfaceGui），不接。美术补了 RollBoard 锁态和 LUCK 行变灰，Play 复验 maxDest 1 / 2 和 Roll Upgrades 页都对。Studio 未保存，未提交。
 - **12-05 CHANCES 牌 70/30 排查**：不是 bug，用户测试存档只到过月球（MaxDest 1，TIER_GATE[1] = 70/30），LUCK 2.5x 来自 TEST 面板。修显示：未开放档位显示锁 +「REACH 星球 / ???」；月球阶段升幸运无效 → LUCK 升级按钮到火星前锁住（总控定，用户授权直接修）。
 - 12-05：CHANCES 牌锁定档位 + 月球阶段锁幸运，逻辑 Play 复验 maxDest 1–4 通过，美术 OddsBoard / RollBoard 外观已同步，总控验收。Codex 额度用完（12-05 00:49 重置），已约 00:57 自动重试提交推送。
+- **12-07 [美术] W2 地面箭头白模 + W1 配合**：新建 GuideArrows（V 形白 + 青描边、寻路、贴地、对象池），Home_0 摆 `_GuideArrowsPreview` 三串（转台 / 发射台 / Roll 按钮）；PartPad 加 gift 状态（FREE GIFT · IN YOUR BAG，offer → gift 只换卡），预览台 `_GiftPadPreview`；RocketKit 加 part / stripFX / silhouette。三个模块已同步 Studio、字节一致、require 通过。场景无 WORKSHOP 文字。Studio 未保存，未提交。
+- **12-07 [美术] W2 箭头复验版**：按总控改 4 处（放大 1.4 倍、70° V、寻路半径 1.5 进舱接圈、拐角弧长重采样不重叠），用户追加「悬浮在玩家中间高度、半透明」→ 离地 2.8、后仰 30°、透明 0.35 / 0.45，目标圈贴地。BuildLib 整文件同步，Studio 和本地字节一致。`_GuideArrowsPreview` 重摆，待总控复验。Studio 未保存，未提交。
+- **12-07 [美术] W2 箭头改 billboard**：用户问性能后定方案 A，画 ^ 形贴图并上传（rbxassetid://100561360379249），GuideArrows 改成 BillboardGui 竖直正对相机、尖角按屏幕前进方向转，一串 121 个实例（原来 300 块零件）。已同步 Studio、重摆预览。Studio 未保存，未提交。
+- **12-07 [美术] W2 箭头换 v2 样式**：按用户参考图改成细宽 ^ 箭头（颜色不变），上传 v2 贴图，间距 2.4，已同步 Studio、重摆预览。Studio 未保存，未提交。
+- **12-08 [美术] 开蛋页改版**：用户嫌左侧列表横向空旷，定为「蛋卡 + 悬浮详情小窗，右栏大蛋保留」，蛋卡数量按实际蛋数。设计方案、美术清单已同步，等总控排逻辑改 Pages.lua。
+- **12-08 [美术] 坠毁立即爆炸**：逻辑转用户要求（没接住即刻坠毁 + 爆炸特效），CrashShow 去掉倾倒、落地即爆，爆炸分层做足；接口和 5.4 s 总长不变。本地已改，等 Studio 排期同步。
+- **12-08 [美术] 坠毁爆炸已同步 + Play 验证**：CrashShow 同步 Studio，字节一致（33456）；两种维修模式实飞都正常（约 5.7–5.8 s，落地即爆），无残留、无报错；按规范改了气浪材质、发光亮度和焦痕 / 碎块离地。Studio 未保存，未提交。
 
 ## 12-07 · W1 Build Rocket 正式版
 

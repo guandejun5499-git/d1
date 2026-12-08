@@ -1319,6 +1319,29 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
   - maxDest 2：LUCK 行恢复成 #7CF29A。升级牌写「1x → 1.25x / 800」，ClickDetector 距离 40，升级后变成 1.5x / 5,000。
   - Roll Upgrades 页（月球阶段点 PADS 买不起时打开）：LUCK 卡是「1x」、小字「Luck boosts ELITE and up」、灰色 REACH MARS 按钮；PADS 卡照常显示 NEED 3,900 和 GET COINS。
 
+## [美术] 12-07 W2 新手引导地面箭头 + W1 配合（GuideArrows / PartPad gift / RocketKit.part）
+
+- **GuideArrows**（新建 `OrbitShared.GuideArrows`，14059 / 1616268465）：客户端模块，`setTarget(target, opts)` / `show` / `hide` / `preview(from, target, parent, opts)`。
+  - V 形箭头按「转 45° 的 L」拼（A 臂全长、B 臂接在侧面，不重叠），白 F4F8FF 顶面 +0.17、青 4FE3F0 描边顶面 +0.09，SmoothPlastic；间距 2.4、3 格 / 秒流动、最多 36 个；目标圈 12 段青白、转 30°/s、呼吸 1.5 s。
+  - 对象池 144 + 12 块，每帧一次 BulkMoveTo；寻路 PathfindingService（失败往玩家方向挪 4 格重试，再失败走直线），0.4 s / 1.5 格重算；贴地射线排除角色、Visitor 标签、_ShowFX、自身。
+  - Edit 白模 `_GuideArrowsPreview`（Archivable = false）：出生点 (0, 0.2, 115.5) → 组装舱转台 / 发射台 / Roll 按钮，Edit 里寻路正常（8 / 5 / 5 个路点）。转台的路停在舱门口（AgentRadius 2 进不去舱门），目标圈在舱内转台外圈。
+- **PartPad**（39426 / 483054282）：加 `mode = "gift"`（新手礼物进背包）。部件、环灯同 offer；绿色渐变 + 金描边 + 礼盒图标「FREE GIFT / 部件名 / IN YOUR BAG」，无价格 / NEED；State = "Gift"。
+  - StateKey 实物段 offer / gift 共用（开头改成 "part"），offer → gift 只换卡；Edit 验证 Display 不重建、重复调用幂等。预览台 `_GiftPadPreview`（第 1 排大卡 + 第 2 排紧凑卡，Archivable = false）。
+- **RocketKit**（18309 / 1471061199）：`K.part(slot, tier, homeColor)`（单件、轴心 = 包围盒中心、去火焰粒子光和全部标签，属性 Slot / Tier）、`K.stripFX`、`K.silhouette`；20 种组合 Edit 里都能建、无标签。整箭直接子 Model 本来就是 Nose / Tank / Engine / Fins。
+- 场景里搜不到 WORKSHOP 文字（TextLabel / Prompt / 实例名都是 0）；剩下的 WORKSHOP 字样都在逻辑的客户端脚本里。
+- 发现：Studio 里的 BuildLib 和本地字节不一致（Studio 23849 字节，本地 30872；函数列表一样，差在中文注释），这次没动。
+
+- **12-07 [美术] W2 箭头白模复验版**（总控 4 处 + 用户「悬浮、半透明」）：
+  - **GuideArrows**（16130 / 32166929，Studio 和本地字节一致）：箭头放大 1.4 倍（宽约 2.8）、V 夹角 70°（矩形臂 + WedgePart 斜切尖，两臂中线对接不重叠，每个 8 块）、间距 3.2；**悬浮**离地 `HOVER` 2.8、箭头面后仰 `TILT` 30° 朝相机、半透明（白 0.35 / 青 0.45）；目标圈仍贴地。
+  - 寻路 AgentRadius 1.5；终点在障碍里时走到可达点后直线接目标圈（转台那串现在穿门进舱、接上目标圈），走到可达点 3 格内也算到达；路线 Chaikin 两遍倒圆，相邻箭头距离 < 2.2 时后一个不画。对象池 300 块，每帧一次 BulkMoveTo。
+  - `_GuideArrowsPreview` 已按新版重摆（三串，相邻最小间距 3.2）。
+- **更正**：上面「Studio 里的 BuildLib 和本地不一致」那条已处理：先确认去掉注释 / 空白后代码只差循环变量名和尾翼循环拆分（同样的零件），再整文件替换。现在 Studio 的 BuildLib 和本地逐字节一致（30903 / 361483611，含注释），`BuildLib_old` 已删。
+- **12-07 [美术] W2 箭头改 billboard**（用户定）：GuideArrows（16317 / 1243352510，Studio 和本地字节一致）每个箭头 = Attachment + BillboardGui + ImageLabel，贴图 rbxassetid://100561360379249（`art/ui/guide_arrow.png`，用户确认后上传），尺寸 3.587 格，LightInfluence 0、AlwaysOnTop 关、半透明 0.35，离地 2.8；`Guide:aim()` 每帧按屏幕投影转尖角。去掉 3D 零件箭头和后仰。`GA.preview(..., { live = true })` 在编辑器里转相机时箭头跟着转（文件夹删掉自动断开）。`_GuideArrowsPreview` 已按新版重摆。注意：新上传的图在 Studio 里要过一会儿才显示。
+- **12-07 [美术] W2 箭头换 v2 样式**（用户给参考图）：贴图换成细宽 ^（124°，白 + 青描边 + 柔光）rbxassetid://92706868665167（`art/ui/guide_arrow_v2.png`，用户确认后上传），billboard 3.711 × 1.855 格，间距 2.4 / 最小 1.6。GuideArrows 16527 / 206216878，Studio 和本地字节一致；`_GuideArrowsPreview` 已重摆。
+- **12-08 [美术] U5 开蛋页改版定稿**（用户确认，未动代码）：左栏蛋卡（有几种蛋放几张）+ 悬浮详情小窗（手机点卡弹出），右栏保留大蛋和 HATCH 1 / 3，去掉翻页箭头、页码圆点、顶部蛋页签和「INSIDE THIS EGG」长列表。设计方案 4.2、美术清单 U5 已改；代码在逻辑的 `studio/client/Pages.lua`（`P.egg`），交总控排期。
+- **12-08 [美术] CrashShow 立即爆炸 + 爆炸做足**（用户确认方案，本地已改、**未同步 Studio**）：去掉 0–0.6 s 倾倒，落地即爆（`t` 以爆炸为 0，后面 2.2 / 2.9 / 4.5 / 5.4 各段不变，`X.play` 接口和总长不变）。新增：白热闪光、主火球（核心 + 外层变色上浮）、ForceField 气浪球、橙 / 白冲击环、0.15 s 二次爆、黑烟柱 + 台面低烟、14 块金属碎块 / 余烬拖烟、落地部件冒小火、台面焦痕（修好时淡出）、更强震屏。全部是临时零件 / 粒子，演出结束清理。等总控排 Studio 后同步并在 Play 验证。
+- **12-08 [美术] CrashShow 已同步 + Play 实飞验证**（总控排的 Studio 时段）：Studio 和本地字节一致（33456 / 1486485538）。规范修正：气浪球由 ForceField 改为 SmoothPlastic 0.75（ForceField 会把后面的火球藏掉，规范 1.4）；闪光 / 火球降亮、Neon 用深橙（规范 2）；焦痕底面抬到台面 +0.05、碎块落地 +0.03（规范 1.1）。Play（客户端，家园 0）：机器人维修模式约 5.8 s，火球 0.02 s 出现（落地即爆），`_ShowFX` 峰值 47 个子件，演完火箭轴心偏移 0；回舱重组模式约 5.7 s，偏移 0、无残留隐藏件。演出后 `_ShowFX` 和临时件全清（只剩别的家园自己的 JupiterRings / 青色完成环，5 s 内由 Debris 清掉，和 CrashShow 无关）。控制台无新报错。Studio 未保存，未提交。
+
 ## [逻辑] W1 Build Rocket 页面（12-07，feat/build-rocket-ui）
 
 - 文件：
