@@ -1,7 +1,7 @@
 --[[
 	BuildLib · Orbit Roll 场景建造工具 + D1 火箭部件造型
 	安装位置：ReplicatedStorage.OrbitShared.BuildLib（ModuleScript；11-24 从 ServerStorage 挪来，运行时服务器和客户端都能用）。
-	家园建造脚本 04–08 和 OrbitShared 里的其他模块通过它建模。Studio 里那份去掉了注释，打补丁用纯文本查找替换。
+	家园建造脚本 04–08 和 OrbitShared 里的其他模块通过它建模。12-07 起 Studio 里那份和本地逐字节一致（含注释；之前是去掉注释的版本）。
 
 	火箭部件（D1，已确认）：机身 Ø4，接口环 Ø4.4 × 0.35（石墨），轴心在底面中心，
 	按 发动机 → 燃料舱 → 鼻锥 沿 Y 堆叠；尾翼 4 片 45° 分布挂在燃料舱底部 0–3 studs。

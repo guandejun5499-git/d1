@@ -39,6 +39,7 @@ function Profiles.open(player)
 		Index.initialize(data)
 		if data.owner and data.owner~=session and (data.expires or 0)>os.time() then return nil end
 		Workshop.initialize(data)
+		Index.noteParts(data)
 		Robots.initialize(data)
 		data.owner=session
 		data.expires=os.time()+180

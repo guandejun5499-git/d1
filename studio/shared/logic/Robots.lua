@@ -3,7 +3,7 @@
 	存档：data.robots = { {id = "moon_3", uid = "12"}, ... }、data.equipped = { uid, ... }、data.robotSerial（uid 计数）
 	机器人 ID = 蛋 key .. "_" .. 稀有度（1 普通 … 4 传说），约定 6；数值都在 Economy.EGGS。
 	指令（HomeSession.transact → Robots.apply，和 Workshop 共用 revision / lastCommand 幂等）：
-	  hatch(eggKey, n)：n = 1 或 3；扣费、按概率抽、点亮图鉴、有空装备位就自动装备
+	  hatch(eggKey, n)：n = 1 或 3；扣费、按概率抽、点亮图鉴；新机器人进背包，不自动装备（12-07 用户定：开蛋结果页点 EQUIP 才装备）
 	  equip(uid) / unequip(uid)
 	  skipEgg：跳过首航后的抽蛋引导（guide "egg" → "roll"，T13）
 ]]
@@ -161,7 +161,6 @@ function Robots.apply(data, op, arg, count, rng, passes)
 			local robot = { id = arg .. "_" .. draw(egg, rng), uid = tostring(data.robotSerial) }
 			table.insert(data.robots, robot)
 			if data.index then data.index.robots[robot.id] = true end
-			autoEquip(data, passes, robot)
 		end
 		if w.guide == "egg" then w.guide = "roll" end
 	elseif op == "equip" then

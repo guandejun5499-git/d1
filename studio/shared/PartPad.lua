@@ -7,6 +7,8 @@
 	  { mode = "offer", tier, name?, price? }  开出部件：环灯 = 稀有度色（银 / 蓝 / 金），悬浮部件 + 价格卡；
 	                                        基础件卡片写「背包不限量 · 不出售」；精英加金色光柱 + 点光源
 	  { mode = "sold" }                    已售出：环灯熄灭、SOLD 卡
+	  { mode = "gift", tier, name? }       新手礼物已进背包（12-07 W1）：部件和环灯同 offer，卡片换成绿色「FREE GIFT · IN YOUR BAG」，无价格、无 NEED；
+	                                        offer ↔ gift（tier、lite、homeColor 相同）只换卡，部件不动；属性 State = "Gift"
 	  opts.homeColor（燃料舱家园色带）、opts.lite（邻居简化版：不挂卡片、光柱、点光源）
 	悬浮部件带 SpinFX 标签（客户端自转）。
 	12-05 幂等（逻辑会话要求）：状态键存在属性 StateKey 上（mode / tier / name / price / need / lite / homeColor）。
@@ -229,6 +231,103 @@ local function compactCard(bb, st, k)
 	end
 end
 
+local giftCard
+-- 新手礼物卡（W1）：翡翠绿渐变 + 金描边，礼盒图标 +「FREE GIFT」/ 部件名 /「IN YOUR BAG」；紧凑卡只有两行
+local GIFT = { top = hex("34D58A"), bot = hex("0A4631"), stroke = hex("FFD84A"), rc = hex("FFF1B0") }
+local function giftIcon(parent, x, y, s)
+	local box = Instance.new("Frame") -- 礼盒：金色方块 + 白色十字丝带 + 顶上两片蝴蝶结
+	box.AnchorPoint = Vector2.new(0.5, 0.5)
+	box.Position = UDim2.fromScale(x, y)
+	box.Size = UDim2.fromScale(s, s)
+	box.BackgroundColor3 = hex("FFC53D")
+	box.ZIndex = 4
+	box.Parent = parent
+	local ar = Instance.new("UIAspectRatioConstraint", box)
+	ar.DominantAxis = Enum.DominantAxis.Height -- 按卡片高度定大小
+	Instance.new("UICorner", box).CornerRadius = UDim.new(0.18, 0)
+	local bs = Instance.new("UIStroke", box)
+	bs.Color = hex("101326")
+	bs.Thickness = 2
+	local function bar(px, py, sx, sy, rot)
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(px, py)
+		f.Size = UDim2.fromScale(sx, sy)
+		f.Rotation = rot or 0
+		f.BackgroundColor3 = Color3.new(1, 1, 1)
+		f.BorderSizePixel = 0
+		f.ZIndex = 5
+		f.Parent = box
+		return f
+	end
+	bar(0.5, 0.5, 0.22, 1)
+	bar(0.5, 0.38, 1, 0.2)
+	for _, side in { -1, 1 } do
+		local bow = bar(0.5 + side * 0.17, -0.06, 0.32, 0.2, side * 30)
+		Instance.new("UICorner", bow).CornerRadius = UDim.new(0.5, 0)
+	end
+end
+
+function giftCard(bb, st, compact, k)
+	k = k or 1
+	if compact then
+		bb.Size = UDim2.fromScale(4.8 * k, 2.2 * k)
+	else
+		bb.Size = UDim2.fromScale(6.4, 3.3)
+	end
+	local hgt = compact and 0.84 or 0.86
+	local g = Instance.new("Frame") -- 柔和外发光（和精英卡同一手法，换成翡翠绿）
+	g.AnchorPoint = Vector2.new(0.5, 0.5)
+	g.Position = UDim2.fromScale(0.5, hgt / 2)
+	g.Size = UDim2.fromScale(1, hgt)
+	g.BackgroundColor3 = GIFT.top
+	g.BackgroundTransparency = 0.55
+	g.ZIndex = 1
+	g.Parent = bb
+	Instance.new("UICorner", g).CornerRadius = UDim.new(0.22, 0)
+	local gs = Instance.new("UIStroke", g)
+	gs.Color = GIFT.top
+	gs.Thickness = compact and 7 or 10
+	gs.Transparency = 0.5
+	local f = Instance.new("Frame")
+	f.Size = UDim2.fromScale(1, hgt)
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	f.ZIndex = 2
+	f.Parent = bb
+	Instance.new("UICorner", f).CornerRadius = UDim.new(compact and 0.22 or 0.2, 0)
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new(GIFT.top, GIFT.bot)
+	grad.Parent = f
+	local stroke = Instance.new("UIStroke", f)
+	stroke.Color = GIFT.stroke
+	stroke.Thickness = 4
+	local ptr = Instance.new("Frame")
+	ptr.AnchorPoint = Vector2.new(0.5, 0.5)
+	ptr.Position = UDim2.fromScale(0.5, hgt)
+	ptr.Size = UDim2.fromScale(compact and 0.08 or 0.09, 0.17)
+	ptr.Rotation = 45
+	ptr.BackgroundColor3 = GIFT.bot
+	ptr.BorderSizePixel = 0
+	ptr.ZIndex = 1
+	ptr.Parent = bb
+	Instance.new("UIAspectRatioConstraint", ptr).AspectRatio = 1
+	if compact then
+		giftIcon(f, 0.13, 0.3, 0.3)
+		local t = label(f, "FREE GIFT", 0.06, 0.46, GIFT.rc, Enum.Font.FredokaOne, 2)
+		t.Position = UDim2.fromScale(0.24, 0.06)
+		t.Size = UDim2.fromScale(0.72, 0.46)
+		label(f, "IN YOUR BAG", 0.56, 0.36, Color3.new(1, 1, 1), Enum.Font.FredokaOne, 2)
+	else
+		giftIcon(f, 0.17, 0.2, 0.26)
+		local t = label(f, "FREE GIFT", 0.05, 0.26, GIFT.rc, Enum.Font.FredokaOne, 1.5)
+		t.Position = UDim2.fromScale(0.27, 0.05)
+		t.Size = UDim2.fromScale(0.62, 0.26)
+		label(f, st.name or "", 0.32, 0.34, Color3.new(1, 1, 1), Enum.Font.FredokaOne, 2)
+		label(f, "IN YOUR BAG", 0.69, 0.22, GIFT.rc, Enum.Font.GothamBold)
+	end
+end
+
 function P.card(att, st, compact, k)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "PriceCard"
@@ -237,6 +336,9 @@ function P.card(att, st, compact, k)
 	bb.Parent = att
 	if st.mode == "sold" then
 		darkCard(bb, "SOLD", hex("4E5380"), hex("A9B0FF"), compact, k)
+		return bb
+	elseif st.mode == "gift" then
+		giftCard(bb, st, compact, k)
 		return bb
 	elseif st.mode == "rolling" then
 		darkCard(bb, "? ? ?", C.cyan, hex("BFF6FF"), compact, k)
@@ -647,16 +749,23 @@ local function hangCard(pad, cap, PC, st, compact)
 	for _, g in ipairs(att:GetChildren()) do g:Destroy() end
 	local bottom = pad:GetAttribute("CardBottom") or 6.7
 	local k = pad:GetAttribute("CardScale") or 1
-	local h = ((mode == "offer") and (compact and 2.2 or 3.3) or (compact and 1.5 or 1.9)) * (compact and k or 1)
+	local h = ((mode == "offer" or mode == "gift") and (compact and 2.2 or 3.3) or (compact and 1.5 or 1.9)) * (compact and k or 1)
 	att.Position = cap.CFrame:PointToObjectSpace((PC * CFrame.new(0, bottom + h / 2, 0)).Position)
 	P.card(att, st, compact, k)
 	if mode == "offer" and st.need and st.tier > 1 then needTag(att, st.need, h, compact, compact and k or 1) end
 end
 
+-- body = 台上实物（offer / gift 都是「悬浮部件」，同一个 body）；后半段 = 卡片内容（含 mode）
 local function keyOf(st, opts)
 	local hc = opts.homeColor
-	local body = table.concat({ st.mode, tostring(st.tier), opts.lite and "lite" or "", typeof(hc) == "Color3" and hc:ToHex() or tostring(hc) }, "|")
-	return body .. "|" .. tostring(st.name) .. "|" .. tostring(st.price) .. "|" .. tostring(st.need), body
+	local kind = (st.mode == "offer" or st.mode == "gift") and "part" or st.mode
+	local body = table.concat({ kind, tostring(st.tier), opts.lite and "lite" or "", typeof(hc) == "Color3" and hc:ToHex() or tostring(hc) }, "|")
+	return body .. "|" .. st.mode .. "|" .. tostring(st.name) .. "|" .. tostring(st.price) .. "|" .. tostring(st.need), body
+end
+
+local function stateName(st)
+	if st.mode == "offer" then return "Tier" .. st.tier end
+	return st.mode:sub(1, 1):upper() .. st.mode:sub(2)
 end
 
 function P.setState(pad, st, opts)
@@ -669,21 +778,27 @@ function P.setState(pad, st, opts)
 	local ring, cap, disc = pad:FindFirstChild("RingLight"), pad:FindFirstChild("Cap"), pad:FindFirstChild("HoloDisc")
 	local prevState = pad:GetAttribute("State")
 	local mode = st.mode
+	local part = mode == "offer" or mode == "gift" -- 台上有悬浮部件
 	if mode == "offer" then
 		st = table.clone(st)
 		st.name = st.name or P.NAMES[slot][st.tier]
 		st.price = st.price or P.PRICES[slot][st.tier]
+	elseif mode == "gift" then
+		st = table.clone(st)
+		st.name = st.name or P.NAMES[slot][st.tier]
+		st.price, st.need = nil, nil
 	end
 	-- 幂等：同一状态不重建；只有价格卡内容变了就只换卡
 	local key, body = keyOf(st, opts)
 	local prevKey = pad:GetAttribute("StateKey")
 	local att = cap and cap:FindFirstChild("CardAnchor")
-	local intact = (mode ~= "offer" or pad:FindFirstChild("Display") ~= nil)
+	local intact = (not part or pad:FindFirstChild("Display") ~= nil)
 		and (opts.lite or mode == "idle" or (att ~= nil and #att:GetChildren() > 0))
 	if prevKey and intact then
 		if prevKey == key then return end
-		if mode == "offer" and not opts.lite and prevKey:sub(1, #body + 1) == body .. "|" then
-			hangCard(pad, cap, PC, st, compact)
+		if part and prevKey:sub(1, #body + 1) == body .. "|" then -- 同一件部件：只换卡（lite 不挂卡，只改属性）
+			if not opts.lite then hangCard(pad, cap, PC, st, compact) end
+			pad:SetAttribute("State", stateName(st))
 			pad:SetAttribute("StateKey", key)
 			return
 		end
@@ -691,7 +806,7 @@ function P.setState(pad, st, opts)
 	clear(pad)
 
 	-- 环灯
-	if mode == "offer" then
+	if part then
 		ring.Color = B.TIER_COLOR[st.tier]
 		ring.Material = plain and Enum.Material.SmoothPlastic or NEON -- 朴素台：稀有度色细线，不发光
 		ring.Transparency = plain and 0 or 0.25
@@ -706,19 +821,19 @@ function P.setState(pad, st, opts)
 		CS:AddTag(ring, "PulseFX")
 	end
 	-- 全息盘
-	disc.Transparency = (mode == "offer" or mode == "rolling") and 0.35 or (mode == "idle" and 0.6 or 0.85)
+	disc.Transparency = (part or mode == "rolling") and 0.35 or (mode == "idle" and 0.6 or 0.85)
 
 	-- 悬浮部件
-	if mode == "offer" then
+	if part then
 		P.display(slot, st.tier, PC, opts.homeColor, pad, top + 0.45)
 	end
 
 	-- 价格卡 / 光柱（简化版不挂）
 	if not opts.lite and mode ~= "idle" then
 		hangCard(pad, cap, PC, st, compact)
-		if mode == "offer" and st.tier >= 3 then elitePillar(cap, ring, PC, top, prevState ~= ("Tier" .. st.tier), st.tier) end
+		if part and st.tier >= 3 then elitePillar(cap, ring, PC, top, prevState ~= ("Tier" .. st.tier) and prevState ~= "Gift", st.tier) end
 	end
-	pad:SetAttribute("State", mode == "offer" and ("Tier" .. st.tier) or (mode:sub(1, 1):upper() .. mode:sub(2)))
+	pad:SetAttribute("State", stateName(st))
 	pad:SetAttribute("StateKey", key)
 end
 

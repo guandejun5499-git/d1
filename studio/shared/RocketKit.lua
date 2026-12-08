@@ -14,6 +14,13 @@
 	  回收接住时折起再合支架，离台时展开；组装舱、台上待发射、图鉴 / 卡片保持展开（建出来就是展开的）。
 	  folded = true / false（或 0–1），dur 秒（默认 0 = 立刻）；只动客户端本地，多次调用以最后一次为准。
 	K.hasWings(rocket) / K.wingsFolded(rocket)：有没有太阳翼 / 现在是不是折起（折到一半以上算折起）。
+	整箭的四个部位是直接子 Model：Nose / Tank / Engine / Fins（尾翼挂在燃料舱底部）；用 rocket:FindFirstChild("Tank") 取，不要递归找。
+	K.part(slot, tier, homeColor) → Model（12-07 W1，Build Rocket 卡片的 ViewportFrame 用）：单独一个部位的实物，
+	  slot = "nose" | "tank" | "engine" | "fins"，tier 1–5；直立、朝向和整箭相同；轴心 = 包围盒中心；
+	  不带尾焰、粒子、光源、Billboard，也去掉全部 CollectionService 标签（不会被客户端的自转 / 脉动脚本抓到）；
+	  燃料舱带家园色带（homeColor 不给用自家绿）；尾翼带一段石墨芯柱，不然四片翼是散的。属性 Slot / Tier。
+	K.stripFX(inst)：去掉尾焰、粒子、光源、Beam / Trail、Billboard / Surface 文字和全部标签（ViewportFrame 里用）。
+	K.silhouette(inst, color?, transparency?)：整体刷成剪影（默认近黑 141826、SmoothPlastic、去贴图），空槽用。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -292,6 +299,81 @@ end
 
 function K.place(rocket, cf)
 	rocket:PivotTo(cf)
+end
+
+------------------------------------------------------------------ 单件部件 / 剪影（12-07 W1 Build Rocket 卡片）
+local DROP = { "ParticleEmitter", "Light", "Beam", "Trail", "LayerCollector", "Fire", "Smoke", "Sparkles", "Sound" }
+function K.stripFX(inst)
+	local flame = inst:FindFirstChild("Flame")
+	if flame then flame:Destroy() end
+	for _, d in ipairs(inst:GetDescendants()) do
+		if d.Parent then
+			for _, cls in ipairs(DROP) do
+				if d:IsA(cls) then
+					d:Destroy()
+					break
+				end
+			end
+		end
+	end
+	for _, d in ipairs(inst:GetDescendants()) do
+		for _, tag in ipairs(CS:GetTags(d)) do CS:RemoveTag(d, tag) end
+	end
+	for _, tag in ipairs(CS:GetTags(inst)) do CS:RemoveTag(inst, tag) end
+	return inst
+end
+
+K.SLOT_MODEL = { nose = "Nose", tank = "Tank", engine = "Engine", fins = "Fins" }
+function K.part(slot, tier, homeColor)
+	local cf = CFrame.new()
+	local m
+	if slot == "nose" then
+		m = B.nose(tier, cf, nil)
+	elseif slot == "tank" then
+		m = B.tank(tier, cf, homeColor or B.homeColor(0), nil)
+	elseif slot == "engine" then
+		m = B.engine(tier, cf, nil)
+	elseif slot == "fins" then
+		m = B.model("Fins", nil)
+		B.cylAt(4, 0, 4, cf * CFrame.new(0, -1.5, 0), { Name = "Core", Color = B.C.graphite2 }, m)
+		local f = B.fins(tier, cf, m)
+		f.Name = "FinSet"
+	else
+		error("RocketKit.part: unknown slot " .. tostring(slot))
+	end
+	K.stripFX(m)
+	for _, d in ipairs(m:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CastShadow = false
+			B.deco(d)
+		end
+	end
+	local bcf = m:GetBoundingBox()
+	m.WorldPivot = CFrame.new(bcf.Position)
+	m.Name = K.SLOT_MODEL[slot]
+	m:SetAttribute("Slot", slot)
+	m:SetAttribute("Tier", tier)
+	return m
+end
+
+K.SILHOUETTE = hex("141826")
+function K.silhouette(inst, color, transparency)
+	color = color or K.SILHOUETTE
+	local list = inst:GetDescendants()
+	table.insert(list, inst)
+	for _, d in ipairs(list) do
+		if d:IsA("BasePart") then
+			d.Color = color
+			d.Material = Enum.Material.SmoothPlastic
+			if transparency then d.Transparency = math.max(d.Transparency, transparency) end
+			if d:IsA("MeshPart") then d.TextureID = "" end
+			if d:IsA("UnionOperation") then d.UsePartColor = true end
+		elseif d:IsA("Decal") or d:IsA("Texture") then
+			d:Destroy()
+		end
+	end
+	return inst
 end
 
 ------------------------------------------------------------------ 太阳翼折叠（12-04 A1）

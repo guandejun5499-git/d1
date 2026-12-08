@@ -156,7 +156,7 @@ return function(home,index)
 			elseif Robots.OPS[op] then reason=Robots.apply(d,op,slot,tier,Random.new(seed),passes())
 			elseif Index.OPS[op] then reason=Index.apply(d,op,slot)
 			else reason=Workshop.apply(d,op,slot,tier,Random.new(seed),Workshop.context(d,rollExtra(d))) end
-			if not reason then d.workshop.lastCommand=token end
+			if not reason then d.workshop.lastCommand=token Index.noteParts(d) end
 		end)
 		s.writing=false
 		if not ok or not data then
