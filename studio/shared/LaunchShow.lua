@@ -55,6 +55,7 @@ function LS.prepare(area, rocket)
 	S.scale0 = S.rocket:GetScale()
 	S.catch = area:FindFirstChild("CatchArms")
 	S.catchPose0 = S.catch and (S.catch:GetAttribute("Pose") or 0) or 0
+	S.wings0 = RK.wingsFolded(S.rocket) -- 12-04：台上折着的太阳翼，离台支架张开后展开
 	local plate = area:FindFirstChild("LaunchPad") and area.LaunchPad:FindFirstChild("FlameHole")
 	S.base = plate and (plate.Position + V(0, plate.Size.X / 2, 0)) or (S.home.Position) -- 台面（导流孔顶）
 	-- 锚点：暖光 + 一圈贴地烟雾喷口
@@ -239,6 +240,10 @@ function LS.at(S, t)
 		local o = seg(t, l0 - 0.05, l0 + 0.25)
 		CA.setPose(S.catch, S.catchPose0 + (1 - S.catchPose0) * o * o * (3 - 2 * o))
 	end
+	if S.wings0 and not S.unfolded and t >= l0 + 0.12 then -- 支架张开一大半后展开太阳翼（0.25 s）
+		S.unfolded = true
+		RK.setWings(S.rocket, false, 0.25)
+	end
 	local u = seg(t, l0, l0 + LS.ASCENT)
 	if u < 0.7 then FX.rumble(S.base, ((S.judge == "super") and 0.75 or 0.55) * (1 - u / 0.7)) end -- 升空时的余震，越飞越远越弱
 	local y = LS.RISE * (0.12 * u + 0.88 * u * u) * ((S.judge == "stall") and 0.85 or 1)
@@ -287,6 +292,8 @@ function LS.reset(S)
 	S.ignited = false
 	for _, pe in ipairs(S.smoke) do pe.Rate = 0 end
 	if S.catch then CA.setPose(S.catch, S.catchPose0) end
+	if S.wings0 then RK.setWings(S.rocket, true) end
+	S.unfolded = false
 	smokeColor(S, B.hex("D6D9EA"), B.hex("9EA4BE"))
 end
 

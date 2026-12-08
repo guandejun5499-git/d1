@@ -26,6 +26,7 @@ local LITE_DROP = {
 	Seam = true, Hazard = true, PanelSeam = true, Pipe = true, ScreenFrame = true, InfoScreen = true, ScreenPost = true,
 	Docks = true, Dash = true, HoloPreview = true,
 	WeldArm_A = true, WeldArm_B = true, Console = true, Roller = true, Chevron = true, DoorSeam = true,
+	SignGlow = true, SignBracket = true,
 }
 
 local function build(K, LITE)
@@ -121,11 +122,14 @@ local function build(K, LITE)
 	end
 	B.cyl(0.6, 15.8, Bc(7.25, 9.1, -7.1), { Name = "Pipe", Color = C.white }, m)
 	B.cyl(0.45, 15.8, Bc(7.3, 9.1, 7.1), { Name = "Pipe", Color = C.orange }, m)
-	-- 「待组装」信息屏：立在门这一侧的屋顶边梁上（11-25 门加高后挪上来），朝舱外（−X，面向家园中心和走来的玩家）
-	B.box(V(0.3, 2.8, 5.8), Bc(-8.3, 23.0, 0), { Name = "ScreenFrame", Color = C.graphite3 }, m)
-	B.box(V(0.1, 2.5, 5.4), Bc(-8.5, 23.0, 0), { Name = "InfoScreen", Color = B.hex("1D5E74") }, m)
-	for _, z in ipairs({ -2.2, 2.2 }) do
-		B.box(V(0.3, 0.3, 0.3), Bc(-8.3, 21.5, z), { Name = "ScreenPost", Color = C.graphite3 }, m)
+	-- 「待组装」信息屏：朝舱外（−X，面向家园中心和走来的玩家）。
+	-- 12-03 用户：挂在门上方——招牌盖住门楣和顶梁正面（屏心 y 20，底 18.4 在门框顶之上，出舱火箭不擦），
+	-- 屏面朝下倾 12° 方便地面玩家看（12-03 用户：上下霓虹灯条去掉）。
+	local SC = Bc(-8.95, 20.0, 0) * CFrame.Angles(0, 0, math.rad(12))
+	B.box(V(0.4, 3.4, 7.4), SC, { Name = "ScreenFrame", Color = C.graphite3 }, m)
+	B.box(V(0.1, 3.0, 6.9), SC * CFrame.new(-0.25, 0, 0), { Name = "InfoScreen", Color = B.hex("1D5E74") }, m)
+	for _, z in ipairs({ -2.6, 2.6 }) do -- 挂件：从顶梁正面伸到招牌背面上沿
+		B.box(V(0.75, 0.4, 0.4), Bc(-8.8, 21.0, z), { Name = "SignBracket", Color = C.graphite3 }, m)
 	end
 	-- 文字由 AssemblyBay.setStatus 写（建完后设为「待组装 0 / 4」）
 
@@ -201,15 +205,7 @@ local function build(K, LITE)
 	robotArm("WeldArm_A", 0, 6.3)
 	robotArm("WeldArm_B", 0, -6.3)
 
-	------------------------------------------------------------------ 舱外控制台（−Z 面）
-	local con = B.model("Console", m)
-	local CS = Bc(-4.5, 0, -10.4)
-	B.box(V(2.2, 3.0, 1.4), CS * CFrame.new(0, 1.5, 0), { Name = "Pedestal", Color = C.graphite }, con)
-	local panel = B.box(V(2.4, 1.5, 0.25), CS * CFrame.new(0, 3.35, -0.3) * CFrame.Angles(math.rad(35), 0, 0), { Name = "Panel", Color = C.orange }, con)
-	B.surfaceText(panel, Enum.NormalId.Front, {
-		{ text = "组装舱", h = 0.5 },
-		{ text = "E · 打开", h = 0.35, color = B.hex("FFF1E0"), font = Enum.Font.GothamBold },
-	}, { pps = 50 })
+	-- 12-03 用户：舱外 WORKSHOP 控制台去掉（原在 −Z 面 (−4.5, −10.4)，没有逻辑引用），信息屏挪到这个位置
 
 	------------------------------------------------------------------ 运输带
 	-- 11-25 P1：折线两段——先从舱门直行 6.6 再斜向发射台（宽火箭出门时不会擦到门框），转角盖一块圆台
@@ -228,7 +224,7 @@ local function build(K, LITE)
 			B.box(V(0.25, 0.7, len), CV * CFrame.new(x, 0.35, 0), { Name = "Lip", Color = C.graphite2 }, sg)
 		end
 		for z = -len / 2 + 0.5, len / 2 - 0.5, 1 do
-			B.box(V(3.2, 0.03, 0.1), CV * CFrame.new(0, 0.615, z), { Name = "Roller", Color = C.graphite3 }, sg)
+			B.box(V(3.2, 0.03, 0.1), CV * CFrame.new(0, 0.605, z), { Name = "Roller", Color = C.graphite3 }, sg) -- 12-03 防闪：顶面 0.62，避开箭头 0.63
 		end
 		for zc = -len / 2 + 1.6, len / 2 - 1.2, 2.2 do
 			local apex = (CV * CFrame.new(0, 0.63, zc - 0.55)).Position
@@ -244,7 +240,7 @@ local function build(K, LITE)
 	------------------------------------------------------------------ 细节件不碰撞
 	local DECO = {
 		Floor = true, Seam = true, Hazard = true, Accent = true, StatusLight = true, PanelSeam = true, Pipe = true,
-		ScreenFrame = true, InfoScreen = true, EmptyOutline = true, Label = true, Dash = true, Cable = true,
+		ScreenFrame = true, InfoScreen = true, SignGlow = true, SignBracket = true, EmptyOutline = true, Label = true, Dash = true, Cable = true,
 		Roller = true, Chevron = true, DoorSeam = true, DoorEdge = true, TurntableRing = true, TurnRing = true,
 	}
 	for _, x in ipairs(m:GetDescendants()) do

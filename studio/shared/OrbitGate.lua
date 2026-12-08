@@ -6,6 +6,10 @@
 	G.setActive(gate, on)：显示虚线目标框（下一道要过的门）。
 	G.setShrink(gate, k)：收缩光圈半径 = R × k（k 从约 2.6 收到 1 = 判定时刻）；k = nil 隐藏。
 	光边、光晕、目标框、收缩光圈用 CylinderHandleAdornment（不受光照，像发光体），门环本体是零件。
+	G.setKind(gate, "skim" | nil)：M10 掠过门（12-04）。途经星的门在本地临时换成掠过门的样子，nil 还原成轨道门：
+	  门环管径 × 0.6、四个卡座收起、normal 态换成青蓝配色（G.COLORS.skim）、左右两片翼标、门顶三道朝飞行方向（−Z）
+	  依次流动的箭头光条。侧倾由调用方在摆门时乘 G.SKIM_TILT（绕门的 Y 轴）；光边、目标框、收缩光圈都挂在 GateCore 上，
+	  跟门一起倾斜，屏幕上始终和门环重合。boost / fever / locked 状态照旧可用。只在客户端本地调用。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -14,6 +18,7 @@ local C = B.C
 local V = Vector3.new
 local NEON = Enum.Material.Neon
 local CS = game:GetService("CollectionService")
+local RunService = game:GetService("RunService")
 
 local G = {}
 G.FEVER_SCALE = 1.6
@@ -23,7 +28,10 @@ G.COLORS = {
 	boost = { tube = hex("B98CFF"), edge = hex("A46BFF"), glow = hex("EADFFF"), dot = hex("F0E2FF") },
 	fever = { tube = hex("FFC93C"), edge = hex("FFB000"), glow = hex("FFF3C8"), dot = hex("FFFFFF") },
 	locked = { tube = hex("6E6A8C"), edge = hex("8C84B8"), glow = hex("8C84B8"), dot = hex("8C84B8") },
+	skim = { tube = hex("5FE3FF"), edge = hex("1FC8FF"), glow = hex("DDF8FF"), dot = hex("F0FFFF") }, -- M10 掠过门（normal 态）
 }
+G.SKIM_THIN = 0.6 -- 掠过门管径倍数
+G.SKIM_TILT = math.rad(18) -- 掠过门侧倾（摆门时乘 CFrame.Angles(0, G.SKIM_TILT, 0)）
 
 local function adorn(anchor, name, radius, inner, height, color, tr, angle, cf)
 	local a = Instance.new("CylinderHandleAdornment")
@@ -117,6 +125,7 @@ end
 
 function G.setState(m, state)
 	local col = G.COLORS[state] or G.COLORS.normal
+	if (state or "normal") == "normal" and m:GetAttribute("Kind") == "skim" then col = G.COLORS.skim end
 	local fever = state == "fever"
 	local s = fever and G.FEVER_SCALE or 1
 	if math.abs(m:GetScale() - s) > 1e-3 then m:ScaleTo(s) end
@@ -127,6 +136,15 @@ function G.setState(m, state)
 			if fever then CS:AddTag(p, "RainbowFX") else CS:RemoveTag(p, "RainbowFX") end
 		elseif p.Name == "Dot" then
 			p.Color = col.dot
+		end
+	end
+	local skim = m:FindFirstChild("SkimFX")
+	if skim then
+		for _, p in ipairs(skim:GetDescendants()) do
+			if p:IsA("BasePart") then
+				p.Color = (p.Name == "Fin") and col.tube or col.edge
+				if fever then CS:AddTag(p, "RainbowFX") else CS:RemoveTag(p, "RainbowFX") end
+			end
 		end
 	end
 	for _, a in ipairs(m.GateCore:GetChildren()) do
@@ -144,6 +162,79 @@ end
 function G.setActive(m, on)
 	for _, a in ipairs(adorns(m, "Target")) do a.Visible = on end
 	m:SetAttribute("Active", on)
+end
+
+------------------------------------------------------------------ M10 掠过门
+local flows = {} -- gate → RenderStepped 连接（箭头光条流动）
+
+local function skimFX(m)
+	local R = m:GetAttribute("Radius") * m:GetScale()
+	local t = R * 0.13 * G.SKIM_THIN
+	local cf = m.GateCore.CFrame
+	local f = B.model("SkimFX", m)
+	-- 左右翼标：门环外侧一片朝外斜伸的板（在门环平面里，从后面追着看是正面）+ 外缘一道亮边
+	for _, s in ipairs({ -1, 1 }) do
+		local P = cf * CFrame.new(s * (R + R * 0.2), 0, 0) * CFrame.Angles(0, 0, -s * math.rad(20))
+		B.box(V(R * 0.32, R * 0.15, t * 0.5), P, { Name = "Fin", Color = G.COLORS.skim.tube, Reflectance = 0.08 }, f)
+		B.box(V(t * 0.5, R * 0.17, t * 0.7), P * CFrame.new(s * R * 0.16, 0, 0), { Name = "FinEdge", Color = G.COLORS.skim.edge, Material = NEON, CastShadow = false }, f)
+	end
+	-- 门顶三道箭头（∨ 形，尖朝 −Z = 飞行方向，箭头面朝后上方抬 30°，追尾镜头看得清），从后往前依次亮
+	local w = R * 0.24
+	for i = 1, 3 do
+		local z = (2 - i) * R * 0.3 -- i = 1 在后（+Z），3 在前
+		local tip = cf * CFrame.new(0, R + t * 2.5, z - w * 0.5) * CFrame.Angles(math.rad(30), 0, 0)
+		for _, s in ipairs({ -1, 1 }) do
+			local a = tip.Position
+			local b = (tip * CFrame.new(s * w, 0, w)).Position
+			local bar = B.part({ Name = "Arrow" .. i, Size = V(t * 0.7, t * 0.5, (b - a).Magnitude + t * 0.5), CFrame = CFrame.lookAt((a + b) / 2, b, tip.UpVector), Color = G.COLORS.skim.edge, Material = NEON, CastShadow = false }, f)
+			bar.Transparency = 0.2
+		end
+	end
+	B.decoAll(f)
+	return f
+end
+
+function G.setKind(m, kind)
+	local cur = m:GetAttribute("Kind")
+	if (kind == "skim") == (cur == "skim") then return end
+	local k = (kind == "skim") and G.SKIM_THIN or 1 / G.SKIM_THIN
+	for _, p in ipairs(m.Ring:GetChildren()) do
+		if p.Name == "Tube" then
+			p.Size = (p.Shape == Enum.PartType.Cylinder) and V(p.Size.X, p.Size.Y * k, p.Size.Z * k) or p.Size * k
+		elseif p.Name == "Clamp" or p.Name == "ClampCap" or p.Name == "Dot" then
+			if kind == "skim" then
+				p:SetAttribute("SkimT0", p.Transparency)
+				p.Transparency = 1
+			else
+				p.Transparency = p:GetAttribute("SkimT0") or 0
+			end
+		end
+	end
+	if flows[m] then flows[m]:Disconnect() flows[m] = nil end
+	local old = m:FindFirstChild("SkimFX")
+	if old then old:Destroy() end
+	if kind == "skim" then
+		local f = skimFX(m)
+		local arrows = {}
+		for _, p in ipairs(f:GetChildren()) do
+			local i = tonumber(p.Name:match("^Arrow(%d)"))
+			if i then table.insert(arrows, { p, i }) end
+		end
+		if RunService:IsClient() then
+			flows[m] = RunService.RenderStepped:Connect(function()
+				if not f.Parent then return end
+				local c = os.clock() * 2.4
+				for _, a in ipairs(arrows) do -- 一道接一道往前亮，循环
+					local x = (c - a[2] / 3) % 1
+					a[1].Transparency = 0.15 + 0.75 * math.clamp(x * 1.6, 0, 1)
+				end
+			end)
+		end
+		m:SetAttribute("Kind", "skim")
+	else
+		m:SetAttribute("Kind", nil)
+	end
+	G.setState(m, m:GetAttribute("State") or "normal")
 end
 
 function G.setShrink(m, k)

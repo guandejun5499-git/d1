@@ -239,7 +239,8 @@ local function bridge(k, a, parent)
 	local cf = CFrame.new(dir * mid) * CFrame.Angles(0, a, 0) -- 本地 +Z 指向家园，−Z 指向广场
 	local L = BRIDGE_L
 
-	part({ Name = "Deck", Size = Vector3.new(BRIDGE_W, 1.2, L + 2), CFrame = cf * CFrame.new(0, -0.65, 0), Color = PAL.deck }, m)
+	-- 12-03 防闪：桥面只铺空档长度 L，不再两头各压进地板 1 格（顶面只差 0.05，远看 Z-fighting）
+	part({ Name = "Deck", Size = Vector3.new(BRIDGE_W, 1.2, L), CFrame = cf * CFrame.new(0, -0.65, 0), Color = PAL.deck }, m)
 	for z = -L / 2 + 1.5, L / 2 - 1.5, 3 do
 		deco(part({ Name = "Stripe", Size = Vector3.new(BRIDGE_W - 3.6, 0.08, 0.6), CFrame = cf * CFrame.new(0, -0.01, z), Color = PAL.deckStripe }, m))
 	end

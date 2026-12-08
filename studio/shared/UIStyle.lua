@@ -242,4 +242,394 @@ if Run:IsClient() or not Run:IsRunning() then
 	end)
 end
 
+------------------------------------------------------------------ M2 · Roblox 风格控件（A-F1 定稿，12-01）
+--[[
+	Style.R：M2 面板和 HUD 新元素用的控件（粗黑描边 + 底部厚边 + 亮色渐变 + 白字黑描边），只管外观，不接逻辑。
+	旧的 Style.apply / Style.button / Style.TONES 不变（飞行 HUD 的点火 / BOOST / CATCH 继续用霓虹样式，12-01 用户定）。
+	  R.text(label, size?, color?)             白字（或指定色）+ 粗黑描边，FredokaOne 字体
+	  R.panel(frame, title?, {close=bool})     夜空面板 + 粗黑外描边 + 内侧亮边；返回 { frame, title, close }
+	  R.close(parent)                          红圆白叉关闭按钮（TextButton）
+	  R.button(textButton, tone, {icon=name})  胶囊按钮；返回控制器 ctl:set(text?, tone?)；tone 见 R.BTN
+	  R.tab(textButton, active)                页签：选中 = 蓝色按钮，未选 = 深色胶囊灰字
+	  R.tile(textButton, color, icon, label)   分类方块按钮（U14 入口栏、商店页签）；color 见 R.TILE
+	  R.card(frame, rarity, state?)            稀有度卡底：rarity = "普通" / "稀有" / "史诗" / "传说" / "限定" / "活动" 或部件档位 1–5；
+	                                           state = "own"（默认）/ "dim"（未拥有）/ "lock"（未解锁）；传说加彩虹描边
+	  R.icon(parent, name, size?)              图标 ImageLabel（R.ICONS 里的资产；未上传时显示占位字）
+	  R.reddot(parent, n?)                     红点角标（n 为数字时显示数字，nil 时小圆点，false 时隐藏）
+	  R.progress(frame, nodes)                 节点进度条（U8 图鉴）；ctl:set(f, states)，states[i] = "done" / "ready" / "lock"
+	  R.counter(frame)                         金币计数器（U13）；ctl:set(n)，ctl.plus 是绿色「+」按钮
+	  Style.fmt(n)                             大数字缩写：不到 1 万写全数（1,234），1 万起 12.4K，100 万起 1.2M
+]]
+local R = {}
+Style.R = R
+local H = Color3.fromHex
+local WHITE = Color3.new(1, 1, 1)
+R.OUT = H("16162A")
+R.PANEL = H("0F122C")
+R.ROW = H("1D2350")
+R.GOLD = H("FFD84A")
+R.GREEN = H("7CF29A")
+R.font = Font.new("rbxasset://fonts/families/FredokaOne.json", Enum.FontWeight.Bold) -- 中文走系统回退字体（不随字重变粗），靠粗描边撑住
+-- 按钮色调 { 左上, 右下, 文字 }
+R.BTN = {
+	ember = { H("FFE14D"), H("FF8A1F"), WHITE }, -- 金币购买（主操作）
+	gold = { H("FFF27A"), H("FFB21F"), WHITE }, -- 领取
+	emerald = { H("C6FF5C"), H("2FD36B"), WHITE }, -- 确认 / 装备
+	robux = { H("8CFFC0"), H("19C46A"), WHITE }, -- Robux / 获取金币
+	blue = { H("6FD2FF"), H("1F7BFF"), WHITE }, -- 通用 / 选中页签
+	danger = { H("FF9A9A"), H("FF3B5C"), WHITE }, -- 卖出 / 警告
+	pink = { H("FF9AD6"), H("FF3B8E"), WHITE },
+	sun_sky = { H("FFE45C"), H("4FE0FF"), WHITE }, -- 通行证（金钱）
+	lime_orange = { H("C6F05C"), H("FFA62B"), WHITE }, -- 通行证（幸运）
+	slate = { H("D2D6E2"), H("8C92AA"), H("3A3F55") }, -- 买不起 / 禁用 / MAX / 已拥有
+	off = { H("1A1F48"), H("1A1F48"), Style.muted }, -- 未选中的页签
+}
+R.TILE = {
+	orange = { H("FFB23D"), H("FF5A1F") }, yellow = { H("FFF04D"), H("FFB21F") }, blue = { H("5CD6FF"), H("1F7BFF") },
+	green = { H("7CFFB0"), H("19C46A") }, purple = { H("D08CFF"), H("7C3BFF") }, pink = { H("FF9AD6"), H("FF3B8E") },
+}
+-- 稀有度：{ 亮, 暗 }
+R.RARITY = {
+	["普通"] = { H("B8C2D1"), H("2E3550") }, ["稀有"] = { H("2F8CFF"), H("0E2A66") }, ["史诗"] = { H("A45CFF"), H("2A0F5E") },
+	["传说"] = { H("FF9A2E"), H("4A1A06") }, ["限定"] = { H("FFC53D"), H("4A3206") }, ["活动"] = { H("4FD8FF"), H("0B3A52") },
+}
+R.TIER = { { H("8E9AB0"), H("3B4258") }, { H("2F8CFF"), H("102C6E") }, { H("FFC53D"), H("3A2508") }, { H("A45CFF"), H("2A0F5E") }, { H("FF9A2E"), H("4A1A06") } }
+do
+	local cs, kp = { "FF5E7A", "FFB33D", "FFE45C", "3BD85C", "2FD3C8", "4F8BFF", "A46BFF" }, {}
+	for i, c in ipairs(cs) do kp[i] = ColorSequenceKeypoint.new((i - 1) / (#cs - 1), H(c)) end
+	R.RAINBOW = ColorSequence.new(kp)
+end
+-- 图标资产（art/ui/icons/icon_<名字>.png，12-01 上传；生成脚本 art/concept/src/export_icons.py）
+R.ICONS = {
+	coin = "rbxassetid://72797585371714",
+	coins = "rbxassetid://129557697448048",
+	robux = "rbxassetid://106990643943626",
+	clover = "rbxassetid://132692447178804",
+	dice = "rbxassetid://128843909697900",
+	book = "rbxassetid://98839228910014",
+	bag = "rbxassetid://111624347582348",
+	basket = "rbxassetid://128813362077126",
+	egg = "rbxassetid://93553064564464",
+	potion = "rbxassetid://132350470852694",
+	rocket = "rbxassetid://95051618595881",
+	planet = "rbxassetid://85451230266026",
+	x2 = "rbxassetid://132204588561302",
+	lock = "rbxassetid://140369882228979",
+	gift = "rbxassetid://112763768444707",
+	trophy = "rbxassetid://74209260759672",
+	crown = "rbxassetid://120907683395957",
+	star = "rbxassetid://107131440192673",
+	wrench = "rbxassetid://100272510916724",
+	gear = "rbxassetid://111506921171241",
+	bot = "rbxassetid://102712883447779",
+	-- 12-01 第二批（用户确认上传）：部位通用图标 + 三种蛋
+	nose = "rbxassetid://92162848282484",
+	tank = "rbxassetid://118399715198693",
+	engine = "rbxassetid://94041820312147",
+	fins = "rbxassetid://77538479158681",
+	egg_moon = "rbxassetid://87452724771303",
+	egg_jupiter = "rbxassetid://93204898586617",
+	egg_neptune = "rbxassetid://78969494976468",
+}
+local FALLBACK = { coin = "$", coins = "$", robux = "R", clover = "L", dice = "D", book = "B", bag = "P", basket = "S", egg = "E", potion = "+",
+	rocket = "^", planet = "O", x2 = "x2", lock = "#", gift = "G", trophy = "T", crown = "C", star = "*", wrench = "W", gear = "@", bot = "R",
+	nose = "N", tank = "F", engine = "M", fins = "W", egg_moon = "E", egg_jupiter = "E", egg_neptune = "E" }
+
+local function rstroke(o, th, col, border)
+	local s = new("UIStroke", { Thickness = th, Color = col or R.OUT, LineJoinMode = Enum.LineJoinMode.Round }, o)
+	if border then s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border end
+	return s
+end
+
+function Style.fmt(n)
+	n = math.floor(n + 0.5)
+	if n >= 1e6 then return (string.format("%.1fM", n / 1e6):gsub("%.0M", "M")) end
+	if n >= 1e4 then return (string.format("%.1fK", n / 1e3):gsub("%.0K", "K")) end
+	local s = tostring(n)
+	return (s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+end
+
+function R.text(lbl, size, color, thick)
+	lbl.FontFace = R.font
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = color or WHITE
+	if size then lbl.TextSize = size end
+	local s = lbl:FindFirstChild("RStroke") or new("UIStroke", { Name = "RStroke" }, lbl)
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	s.Color = R.OUT
+	s.LineJoinMode = Enum.LineJoinMode.Round
+	s.Thickness = thick or math.clamp((size or 24) * 0.14, 2, 4.5)
+	return lbl
+end
+
+function R.icon(parent, name, size)
+	local id = R.ICONS[name]
+	local img = new("ImageLabel", { Name = "Icon_" .. name, BackgroundTransparency = 1, Image = id or "", ScaleType = Enum.ScaleType.Fit,
+		Size = size and UDim2.fromOffset(size, size) or UDim2.fromScale(1, 1), ZIndex = parent.ZIndex + 3 }, parent)
+	new("UIAspectRatioConstraint", {}, img)
+	if not id or id == "" then
+		local t = new("TextLabel", { Name = "Fallback", Text = FALLBACK[name] or "?", Size = UDim2.fromScale(1, 1), TextScaled = true, ZIndex = img.ZIndex }, img)
+		R.text(t, nil, R.GOLD, 2.5)
+	end
+	return img
+end
+
+function R.close(parent)
+	local b = new("TextButton", { Name = "Close", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10),
+		Size = UDim2.fromOffset(42, 42), BackgroundColor3 = H("FF3B4E"), BorderSizePixel = 0, ZIndex = parent.ZIndex + 4 }, parent)
+	corner(b)
+	rstroke(b, 3.5, nil, true)
+	R.text(new("TextLabel", { Text = "X", Size = UDim2.fromScale(1, 1), TextSize = 24, ZIndex = b.ZIndex + 1 }, b), 24)
+	return b
+end
+
+function R.panel(frame, title, opts)
+	opts = opts or {}
+	frame.BackgroundColor3 = R.PANEL
+	frame.BackgroundTransparency = 0.06
+	frame.BorderSizePixel = 0
+	corner(frame, UDim.new(0, 18))
+	rstroke(frame, 4, nil, true)
+	local edge = new("Frame", { Name = "Edge", BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = frame.ZIndex }, frame)
+	corner(edge, UDim.new(0, 14))
+	local es = new("UIStroke", { Color = WHITE, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, edge)
+	new("UIGradient", { Rotation = 90, Transparency = seq(0, 0.3, 1, 0.9) }, es)
+	local ctl = { frame = frame }
+	if title then
+		ctl.title = new("TextLabel", { Name = "Title", Text = title, Position = UDim2.fromOffset(22, 10), Size = UDim2.new(1, -90, 0, 40),
+			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = frame.ZIndex + 2 }, frame)
+		R.text(ctl.title, 28)
+	end
+	if opts.close ~= false then ctl.close = R.close(frame) end
+	return ctl
+end
+
+-- 按钮
+local RBtn = {}
+RBtn.__index = RBtn
+local ctls = setmetatable({}, { __mode = "k" })
+
+function R.button(btn, tone, opts)
+	opts = opts or {}
+	for _, c in ipairs(btn:GetChildren()) do
+		if c:IsA("UICorner") or c:IsA("UIStroke") or c:IsA("UIGradient") then c:Destroy() end
+	end
+	btn.AutoButtonColor = false
+	btn.BackgroundTransparency = 1
+	btn.TextTransparency = 1
+	btn.BorderSizePixel = 0
+	btn.ClipsDescendants = false
+	local z = btn.ZIndex
+	local scale = btn:FindFirstChildOfClass("UIScale") or new("UIScale", {}, btn)
+	local lip = new("Frame", { Name = "Lip", BackgroundColor3 = R.OUT, BorderSizePixel = 0, Position = UDim2.fromOffset(0, 4), Size = UDim2.fromScale(1, 1), ZIndex = z }, btn)
+	corner(lip)
+	rstroke(lip, 3, nil, true)
+	local fill = new("Frame", { Name = "Fill", BackgroundColor3 = WHITE, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = z + 1 }, btn)
+	corner(fill)
+	rstroke(fill, 3, nil, true)
+	local grad = new("UIGradient", { Rotation = 30 }, fill)
+	local shine = new("Frame", { Name = "Shine", BackgroundColor3 = WHITE, BackgroundTransparency = 0.62, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.1, 0), Size = UDim2.new(1, -18, 0.32, 0), ZIndex = z + 2 }, btn)
+	corner(shine)
+	local label = new("TextLabel", { Name = "Label", Text = btn.Text, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -24, 0.6, 0), TextScaled = true, ZIndex = z + 4 }, btn)
+	R.text(label, nil, nil, opts.thick or 3)
+	new("UITextSizeConstraint", { MaxTextSize = opts.maxText or 40 }, label)
+	local icon
+	if opts.icon then
+		icon = R.icon(btn, opts.icon)
+		icon.AnchorPoint = Vector2.new(0, 0.5)
+		icon.Position = UDim2.new(0, 12, 0.5, 0)
+		icon.Size = UDim2.fromScale(0.72, 0.72)
+		icon.ZIndex = z + 4
+		label.Position = UDim2.new(0.5, 16, 0.5, 0)
+		label.Size = UDim2.new(1, -64, 0.6, 0)
+	end
+	local self = setmetatable({ btn = btn, grad = grad, label = label, fill = fill, shine = shine, scale = scale, icon = icon }, RBtn)
+	self:set(nil, tone or "ember")
+	btn:GetPropertyChangedSignal("Text"):Connect(function() label.Text = btn.Text end)
+	btn.InputBegan:Connect(function(i)
+		if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
+		TweenService:Create(scale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), { Scale = 0.94 }):Play()
+	end)
+	btn.InputEnded:Connect(function(i)
+		if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
+		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end)
+	ctls[btn] = self
+	return self
+end
+
+function RBtn:set(text, tone)
+	if text then self.btn.Text = text end
+	if tone then
+		local t = R.BTN[tone] or R.BTN.ember
+		self.toneName = tone
+		self.grad.Color = ColorSequence.new(t[1], t[2])
+		self.label.TextColor3 = t[3]
+		self.label.RStroke.Enabled = t[3] == WHITE
+		self.shine.Visible = tone ~= "off"
+	end
+end
+
+function R.tab(btn, active)
+	local c = ctls[btn] or R.button(btn, "blue", { maxText = 24 })
+	c:set(nil, active and "blue" or "off")
+	return c
+end
+
+function R.reddot(parent, n)
+	local d = parent:FindFirstChild("RedDot")
+	if n == false then
+		if d then d.Visible = false end
+		return d
+	end
+	if not d then
+		d = new("Frame", { Name = "RedDot", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), BackgroundColor3 = H("FF3B5C"),
+			BorderSizePixel = 0, ZIndex = parent.ZIndex + 8 }, parent)
+		corner(d)
+		rstroke(d, 3, nil, true)
+		R.text(new("TextLabel", { Name = "N", Size = UDim2.fromScale(1, 1), TextSize = 16, ZIndex = d.ZIndex + 1 }, d), 16)
+	end
+	d.Visible = true
+	d.N.Text = n and tostring(n) or ""
+	d.Size = n and UDim2.fromOffset(math.max(26, 14 + #tostring(n) * 10), 26) or UDim2.fromOffset(18, 18)
+	return d
+end
+
+function R.tile(btn, color, icon, label, dot)
+	local c = R.TILE[color] or R.TILE.blue
+	btn.AutoButtonColor = false
+	btn.BackgroundTransparency = 1
+	btn.TextTransparency = 1
+	btn.BorderSizePixel = 0
+	local z = btn.ZIndex
+	new("UIAspectRatioConstraint", {}, btn)
+	local scale = btn:FindFirstChildOfClass("UIScale") or new("UIScale", {}, btn)
+	local lip = new("Frame", { Name = "Lip", BackgroundColor3 = R.OUT, BorderSizePixel = 0, Position = UDim2.new(0, 0, 0.05, 0), Size = UDim2.fromScale(1, 1), ZIndex = z }, btn)
+	corner(lip, UDim.new(0.2, 0))
+	rstroke(lip, 3.5, nil, true)
+	local fill = new("Frame", { Name = "Fill", BackgroundColor3 = WHITE, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = z + 1 }, btn)
+	corner(fill, UDim.new(0.2, 0))
+	rstroke(fill, 3.5, nil, true)
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(c[1], c[2]) }, fill)
+	local shine = new("Frame", { Name = "Shine", BackgroundColor3 = WHITE, BackgroundTransparency = 0.65, BorderSizePixel = 0, Position = UDim2.fromScale(0.1, 0.06),
+		Size = UDim2.fromScale(0.8, 0.22), ZIndex = z + 2 }, btn)
+	corner(shine)
+	local img = R.icon(btn, icon)
+	img.AnchorPoint = Vector2.new(0.5, 0.5)
+	img.Position = UDim2.fromScale(0.5, 0.44)
+	img.Size = UDim2.fromScale(0.72, 0.72)
+	img.ZIndex = z + 3
+	if label then
+		local l = new("TextLabel", { Name = "Label", Text = label, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.98),
+			Size = UDim2.fromScale(1.1, 0.3), TextScaled = true, ZIndex = z + 5 }, btn)
+		R.text(l, nil, nil, 3)
+	end
+	if dot ~= nil then R.reddot(btn, dot) end
+	btn.InputBegan:Connect(function(i)
+		if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
+		TweenService:Create(scale, TweenInfo.new(0.08), { Scale = 0.92 }):Play()
+	end)
+	btn.InputEnded:Connect(function(i)
+		if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
+		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end)
+	return btn
+end
+
+function R.card(frame, rarity, state)
+	state = state or "own"
+	local c = (type(rarity) == "number" and R.TIER[rarity]) or R.RARITY[rarity] or R.RARITY["普通"]
+	local legend = rarity == "传说" or rarity == 5
+	frame.BorderSizePixel = 0
+	if not frame:FindFirstChildOfClass("UICorner") then corner(frame, UDim.new(0, 14)) end
+	local s = frame:FindFirstChild("RStroke") or rstroke(frame, 3.5, nil, true)
+	s.Name = "RStroke"
+	local g = frame:FindFirstChild("RarityGrad") or new("UIGradient", { Name = "RarityGrad", Rotation = 90 }, frame)
+	local rb = frame:FindFirstChild("Rainbow")
+	if state == "own" then
+		frame.BackgroundColor3 = WHITE
+		frame.BackgroundTransparency = 0
+		g.Enabled = true
+		g.Color = ColorSequence.new(c[1], c[2])
+		s.Color = R.OUT
+		s.Transparency = 0
+		if legend and not rb then
+			rb = new("Frame", { Name = "Rainbow", BackgroundTransparency = 1, Position = UDim2.fromOffset(3, 3), Size = UDim2.new(1, -6, 1, -6), ZIndex = frame.ZIndex + 1 }, frame)
+			corner(rb, UDim.new(0, 11))
+			local rs = new("UIStroke", { Thickness = 3, Color = WHITE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, rb)
+			new("UIGradient", { Color = R.RAINBOW }, rs)
+		end
+		if rb then rb.Visible = legend end
+	else
+		frame.BackgroundColor3 = H("141836")
+		frame.BackgroundTransparency = 0
+		g.Enabled = false
+		s.Color = c[1]
+		s.Transparency = state == "lock" and 0.6 or 0.4
+		if rb then rb.Visible = false end
+	end
+	return frame
+end
+
+function R.progress(frame, nodes)
+	frame.BackgroundColor3 = H("1A1F48")
+	frame.BorderSizePixel = 0
+	corner(frame)
+	rstroke(frame, 3.5, nil, true)
+	local z = frame.ZIndex
+	local fill = new("Frame", { Name = "Fill", BackgroundColor3 = WHITE, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), ZIndex = z + 1 }, frame)
+	corner(fill)
+	rstroke(fill, 3.5, nil, true)
+	new("UIGradient", { Color = ColorSequence.new(H("56E0FF"), H("7C58FF")) }, fill)
+	local ctl = { frame = frame, fill = fill, nodes = {} }
+	for i, nd in ipairs(nodes or {}) do
+		local n = new("Frame", { Name = "Node" .. i, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(nd.f, 0.5), Size = UDim2.new(0, 34, 0, 34),
+			BackgroundTransparency = 1, ZIndex = z + 3 }, frame)
+		local img = R.icon(n, "gift")
+		img.ZIndex = z + 3
+		local t = new("TextLabel", { Name = "Text", Text = nd.text or "", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 4),
+			Size = UDim2.fromOffset(90, 26), TextSize = 22, ZIndex = z + 3 }, n)
+		R.text(t, 22, R.GOLD)
+		ctl.nodes[i] = { frame = n, img = img, text = t }
+	end
+	function ctl:set(f, states)
+		self.fill.Size = UDim2.fromScale(math.clamp(f, 0, 1), 1)
+		self.fill.Visible = f > 0
+		for i, nd in ipairs(self.nodes) do
+			local st = states and states[i] or "lock"
+			nd.img.ImageTransparency = st == "lock" and 0.5 or 0
+			nd.frame.Size = st == "ready" and UDim2.fromOffset(46, 46) or UDim2.fromOffset(34, 34)
+			nd.text.TextColor3 = st == "lock" and Style.muted or R.GOLD
+		end
+	end
+	return ctl
+end
+
+function R.counter(frame)
+	frame.BackgroundColor3 = R.PANEL
+	frame.BackgroundTransparency = 0.05
+	frame.BorderSizePixel = 0
+	corner(frame)
+	rstroke(frame, 4, nil, true)
+	local z = frame.ZIndex
+	local img = R.icon(frame, "coins")
+	img.AnchorPoint = Vector2.new(0, 0.5)
+	img.Position = UDim2.new(0, 6, 0.5, 0)
+	img.Size = UDim2.fromScale(0.9, 0.9)
+	local v = new("TextLabel", { Name = "Value", Text = "0", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 64, 0.5, 0), Size = UDim2.new(1, -116, 0.72, 0),
+		TextScaled = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z + 2 }, frame)
+	R.text(v, nil, R.GOLD, 3)
+	local plus = new("TextButton", { Name = "Plus", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0),
+		Size = UDim2.fromScale(0.78, 0.78), BackgroundColor3 = H("2FD36B"), BorderSizePixel = 0, ZIndex = z + 2 }, frame)
+	new("UIAspectRatioConstraint", {}, plus)
+	corner(plus)
+	rstroke(plus, 3.5, nil, true)
+	R.text(new("TextLabel", { Text = "+", Size = UDim2.fromScale(1, 1), TextScaled = true, ZIndex = z + 3 }, plus), nil, nil, 2.5)
+	local ctl = { frame = frame, value = v, plus = plus }
+	function ctl:set(n) self.value.Text = Style.fmt(n) end
+	return ctl
+end
+
 return Style
