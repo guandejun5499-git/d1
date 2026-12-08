@@ -1,10 +1,12 @@
+-- M2 rules: cheapest combination per planet (经济数值表第 3 节) plus a few edge cases.
+-- {eq, twr, Δv, destIndex, laps, coins, duration (12-03: galaxy v2 hops = distance / 400, Neptune lap 9 s)}; the full 625-combination check is T10 (m2_economy.py --dump-json).
 return function(R)
 	local rows={
-		{1111,2.12,285,1,0,10,16.4},{1211,1.37,489,2,0,25,22.4},
-		{1221,2.08,552,3,0,45,22.4},{1321,1.41,683,4,0,70,27.1},
-		{3332,1.23,887,5,0,220,27.8},{2233,1.92,888,5,0,130,27.8},
-		{2231,2,937,1,1,130,21.4},{1331,1.3,1004,1,1,100,21.4},
-		{2332,1.32,1107,1,2,286,26.7},{1311,.92,nil,0,0},{3111,1.89,191,0,0}
+		{1111,2.12,285,1,1,100,16.4},{2221,2.16,643,2,2,650,24.0},
+		{2231,2,937,3,2,1300,26.7},{2341,2.32,1430,4,2,2600,29.0},
+		{2444,1.71,1795,5,2,5200,33.7},{2451,2.46,2210,6,2,10400,35.4},
+		{1211,1.37,489,1,2,250,22.4},{1131,2.94,504,1,2,250,15.8},
+		{1311,.92,nil,0,0},{3111,1.89,191,0,0},
 	}
 	for _,row in rows do
 		local n,t,e,f=tostring(row[1]):match("(.)(.)(.)(.)")
@@ -14,10 +16,28 @@ return function(R)
 		end
 		check(math.round(p.twr*100)/100,row[2])
 		check(p.dv and math.round(p.dv),row[3])
-		check(p.legs[1] and p.legs[1].orbits or 0,row[4])
-		check(p.legs[2] and p.legs[2].orbits or 0,row[5])
-		check(p.coins,row[6])
-		check(p.duration and math.round(p.duration*10)/10,row[7])
+		check(p.destIndex or 0,row[4])
+		check(p.lapCount or 0,row[5])
+		if p.route=="orbit" then
+			check(p.coins,row[6])
+			check(math.round(p.duration*10)/10,row[7])
+			-- gate sequence: one flyby per planet passed, the entry gate (outer planets, 12-02), then the laps; gates strictly increasing
+			local entry=if p.destIndex>1 then 1 else 0
+			check(#p.laps,p.flybys+entry+p.lapCount)
+			local prev=0
+			for i,g in p.laps do
+				check(g.kind,if i<=p.flybys then "flyby" elseif i<=p.flybys+entry then "entry" else "lap")
+				assert(g.gate>prev and g.gate<p.landStart)
+				prev=g.gate
+			end
+		end
 	end
+	-- A5: the teaser shifts the return and landing by 6 s, starting at the last gate
+	local p=R.performance({nose=2,tank=4,engine=5,fins=1})
+	local land,dur,last=p.landStart,p.duration,p.laps[#p.laps].gate
+	R.teaser(p)
+	R.teaser(p)
+	assert(p.teaser.body=="neptune" and p.teaser.start==last and p.teaser.finish==last+6)
+	assert(p.landStart==land+6 and p.duration==dur+6)
 	return #rows
 end

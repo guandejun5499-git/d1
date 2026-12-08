@@ -1,191 +1,454 @@
+--[[
+	WorkshopView · 家园面板和 HUD 接线（StarterPlayer.StarterPlayerScripts.WorkshopView，逻辑会话）
+	12-01：外观改用 UIStyle.R（A-F1 定稿：夜空面板 + 粗黑描边 + 胶囊按钮），文字改英文（logic.Text）。
+	面板：组装舱 / 背包（U11）、Roll 升级 + 部件（U1 / U2 / U3）、支架（U12）、开蛋（U5）、机器人（U7）、回收站（U4）、商店（U9 / U10）、测试。
+	HUD：左侧入口栏（U14）、增益图标（U18）、引导 / 提示气泡 + 箭头（U20）、下一站进度。
+]]
 local Run=game:GetService("RunService")
+local Tween=game:GetService("TweenService")
 local Players=game:GetService("Players")
 local shared=game.ReplicatedStorage.OrbitShared
 local Parts=require(shared.PartPad)
 local Arms=require(shared.CatchArms)
 local Rules=require(shared.logic.Rules)
 local Workshop=require(shared.logic.Workshop)
+local E=require(shared.logic.Economy)
+local T=require(shared.logic:WaitForChild("Text"))
+local Robots=require(shared.logic.Robots)
 local AB=require(shared.AssemblyBay)
 local RR=require(shared.RollReveal)
 local JR=require(shared.JupiterReveal)
+local Gate=require(shared.OrbitGate)
 local RK=require(shared.RocketKit)
 local Catch=require(shared.CatchShow)
+-- U3 odds board (art module, five tiers); the sign keeps its old text until it exists
+local OddsBoard=shared:FindFirstChild("OddsBoard") and require(shared.OddsBoard)
+-- S2 Roll upgrade board beside the Roll button (art module; the board shows its defaults until it exists)
+local RollBoard=shared:FindFirstChild("RollBoard") and require(shared.RollBoard)
+local PlanetFX=shared:FindFirstChild("PlanetFX") and require(shared.PlanetFX)
+-- Art F1: unlock show for Mars / Saturn / Uranus / Neptune (Jupiter keeps JupiterReveal)
+local PR=shared:FindFirstChild("PlanetReveal") and require(shared.PlanetReveal)
+-- F12 catcher upgrade effect (art, 12-02): play(area, level) waits for CatchArms.Level, ~2 s, cleans itself up
+local CatchUpgrade=shared:FindFirstChild("CatchUpgrade") and require(shared.CatchUpgrade)
+-- F5 egg-opening show (art, 12-02): play({stand, egg, robots, onReveal}) blocks ~4.4 s (1) / 5.3 s (3) and takes the camera
+local EggShow=shared:FindFirstChild("EggShow") and require(shared.EggShow)
+-- 12-03: art F8 sell show (optional)
+local SellShow=shared:FindFirstChild("SellShow") and require(shared.SellShow)
 
 local View={}
 View.__index=View
 local style=require(shared.UIStyle)
+local R=style.R
 local sound=require(shared.SoundBank)
-local navy=style.panel
-local blue=Color3.fromRGB(39,72,100)
-local accent=style.accent
-local muted=Color3.fromRGB(57,63,76)
-local guidance={
-	assembly="① 前往组装舱 · 用四件基础部件组装首飞火箭",
-	launch="② 到发射台点火 · 绿区松手",
-	roll="首航完成 · 前往 Roll 台免费抽取四件部件",
-	tank="大燃料舱已在背包 · 回组装舱装入燃料舱槽，再点组装",
-	second="去发射台试飞新组合 · 大燃料舱可绕月两圈",
-	free="自由飞行 · Roll 新部件，或到橙色升级牌提升回收支架",
-}
-local function box(parent,class,name)
-	local obj=Instance.new(class)
-	obj.Name=name
-	obj.BorderSizePixel=0
-	obj.BackgroundColor3=navy
-	obj.Parent=parent
-	Instance.new("UICorner",obj).CornerRadius=UDim.new(0,8)
-	return obj
+-- Part icons: R.ICONS.nose / tank / engine / fins once the art uploads them, the rocket until then
+local SLOT_ICON={}
+for _,slot in {"nose","tank","engine","fins"} do SLOT_ICON[slot]=if R.ICONS and R.ICONS[slot] then slot else "rocket" end
+-- Full panels start under the coin counter and the boost icons (U13 / U18) so they never overlap
+local PANEL_TOP=152
+
+local function new(class,props,parent)
+	local o=Instance.new(class)
+	for k,v in props do o[k]=v end
+	o.Parent=parent
+	return o
 end
-local function textBox(parent,title,fn,enabled)
-	local obj=box(parent,fn and "TextButton" or "TextLabel",title)
-	-- Glass rows: info rows are plain panels, clickable rows get the slate tone, disabled rows are dimmed
-	style.apply(obj,fn and enabled~=false and "slate" or nil)
-	if enabled==false then obj.TextColor3=style.muted obj.BackgroundTransparency=.45 end
-	obj.TextWrapped=true
-	obj.TextSize=15
-	obj.Text=title
-	obj.AutomaticSize=Enum.AutomaticSize.Y
-	obj.Size=UDim2.new(1,-6,0,34)
-	if fn then
-		obj.AutoButtonColor=enabled~=false
-		if enabled~=false then obj.Activated:Connect(fn) end
+local function corner(o,r) new("UICorner",{CornerRadius=r or UDim.new(0,12)},o) end
+local function outline(o,th) new("UIStroke",{Thickness=th or 2.5,Color=R.OUT,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o) end
+local function label(parent,text,size,color,props)
+	local l=new("TextLabel",{Text=text,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},parent)
+	R.text(l,size,color)
+	for k,v in props or {} do l[k]=v end
+	return l
+end
+-- 12-04 (spec 3.3): on touch screens a button gets an invisible TouchPad so its tap area is at least 44 × 44 screen px (the
+-- panel's PhoneScale shrinks small buttons below that); the pad runs the same fn and hides when the button is big enough
+local UIS=game:GetService("UserInputService")
+local TOUCH=44
+local function scaleOf(inst)
+	local s=1
+	while inst do
+		local u=inst:FindFirstChildWhichIsA("UIScale")
+		if u then s*=u.Scale end
+		inst=inst.Parent
 	end
-	return obj
+	return s
 end
-local function billboard(part,name)
-	local b=Instance.new("BillboardGui")
-	b.Name=name
-	b.Adornee=part
-	b.Size=UDim2.fromOffset(170,42)
-	b.StudsOffsetWorldSpace=Vector3.new(0,5,0)
-	b.AlwaysOnTop=true
-	b.MaxDistance=120
-	b.Parent=part
-	local t=Instance.new("TextLabel",b)
-	t.BackgroundTransparency=1
-	t.Size=UDim2.fromScale(1,1)
-	t.TextScaled=true
-	t.TextStrokeTransparency=.12
-	t.Font=Enum.Font.GothamBold
-	t.TextColor3=Color3.fromRGB(255,213,69)
-	return b,t
+local function addPad(b,fn)
+	local pad=new("TextButton",{Name="TouchPad",Text="",BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
+		ZIndex=b.ZIndex+10},b)
+	local function fit()
+		local s,a=scaleOf(b),b.AbsoluteSize
+		local dx,dy=math.max(0,TOUCH-a.X),math.max(0,TOUCH-a.Y)
+		pad.Visible=a.X>0 and (dx>0 or dy>0)
+		pad.Size=UDim2.new(1,math.ceil(dx/s),1,math.ceil(dy/s))
+	end
+	fit()
+	b:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	pad.Activated:Connect(fn)
+	-- the pad takes the touch, so it plays the button's own press feedback (UIStyle R.button: its UIScale to 0.94, Back out to 1)
+	local press=b:FindFirstChildOfClass("UIScale")
+	if press then
+		local function touch(i) return i.UserInputType==Enum.UserInputType.Touch or i.UserInputType==Enum.UserInputType.MouseButton1 end
+		pad.InputBegan:Connect(function(i) if touch(i) then Tween:Create(press,TweenInfo.new(.08,Enum.EasingStyle.Quad),{Scale=.94}):Play() end end)
+		pad.InputEnded:Connect(function(i) if touch(i) then Tween:Create(press,TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Scale=1}):Play() end end)
+	end
 end
+local function tap(b,fn)
+	b.Activated:Connect(fn)
+	if UIS.TouchEnabled then addPad(b,fn) return end
+	-- a laptop that is touched later (LastInputTypeChanged) or a device that turns touch on later (TouchEnabled, the
+	-- Studio device emulator only fires this one): the pad is added then, buttons built once (panel close X) included
+	local cs,done={},false
+	local function stop() for _,c in cs do c:Disconnect() end end
+	local function arm()
+		if done then return end
+		done=true
+		stop()
+		if b.Parent then addPad(b,fn) end
+	end
+	cs[1]=UIS.LastInputTypeChanged:Connect(function(t) if t==Enum.UserInputType.Touch then arm() end end)
+	cs[2]=UIS:GetPropertyChangedSignal("TouchEnabled"):Connect(function() if UIS.TouchEnabled then arm() end end)
+	b.Destroying:Connect(stop)
+end
+-- A Roblox-style pill button; fn runs only while enabled
+local function button(parent,text,tone,fn,opts)
+	opts=opts or {}
+	local b=new("TextButton",{Text=text,Size=opts.size or UDim2.fromOffset(150,44),ZIndex=(if parent:IsA("GuiObject") then parent.ZIndex else 1)+1},parent)
+	if opts.props then for k,v in opts.props do b[k]=v end end
+	local ctl=R.button(b,opts.enabled==false and "slate" or tone,{icon=opts.icon,maxText=opts.maxText or 24})
+	if fn and opts.enabled~=false then tap(b,fn) end
+	return b,ctl
+end
+local function billboard(part,name,size)
+	local b=new("BillboardGui",{Name=name,Adornee=part,Size=size or UDim2.fromOffset(170,42),StudsOffsetWorldSpace=Vector3.new(0,5,0),AlwaysOnTop=true,
+		MaxDistance=120,ResetOnSpawn=false},Players.LocalPlayer:WaitForChild("PlayerGui"))
+	return b
+end
+local function percent(x) return ("%d%%"):format(math.round(x*100)) end
+
 function View.new(ctx)
 	local self=setmetatable(ctx,View)
 	self.tab="tank"
 	self.rollArea=self.home:WaitForChild("RollArea")
 	self.rollPart=self.rollArea:WaitForChild("RollButton"):WaitForChild("Button")
 	self.upPart=self.area:WaitForChild("FrameBoard"):WaitForChild("UpgradeButton")
-	self.rollPrompt=self.prompt(self.rollPart,"免费 Roll")
-	self.upPrompt=self.prompt(self.upPart,"升级回收支架")
+	self.rollPrompt=self.prompt(self.rollPart,"FREE ROLL")
 	self.rollPrompt.MaxActivationDistance=13
-	self.upPrompt.MaxActivationDistance=8
+	-- 12-03: both upgrade boards are bought by clicking the price capsule (art hit parts with a ClickDetector; maxed = distance 0).
+	-- Roll board: LuckButton / RollsButton (past level 3 the pads capsule is the Robux pad pass); Catcher board: UpgradeButton.
+	-- Can't afford → the matching page opens (red NEED x + GET COINS), same as the old prompts' page.
+	local rollBoard=self.rollArea:WaitForChild("RollBoard",10)
+	self.boardPart=rollBoard and rollBoard:WaitForChild("Board",10)
+	local function click(part,fn)
+		local cd=part and part:WaitForChild("ClickDetector",10)
+		if cd then cd.MouseClick:Connect(function(who) if who==Players.LocalPlayer then fn() end end) end
+	end
+	click(self.upPart,function() self:boardBuy("upgrade") end)
+	if rollBoard then
+		click(rollBoard:WaitForChild("LuckButton",10),function() self:boardBuy("upgradeLuck") end)
+		click(rollBoard:WaitForChild("RollsButton",10),function() self:boardBuy("upgradeRolls") end)
+	end
+	-- L7 (12-04): other homes' boards (other players, empty and NPC homes) only answer their owner, so no hand cursor
+	-- on them here. Local only; the server's distance changes for that home are pushed back to 0.
+	local function mute(cd)
+		if not cd:IsA("ClickDetector") or cd:IsDescendantOf(self.home) then return end
+		cd.MaxActivationDistance=0
+		cd:GetPropertyChangedSignal("MaxActivationDistance"):Connect(function()
+			if cd.MaxActivationDistance~=0 then cd.MaxActivationDistance=0 end
+		end)
+	end
+	for _,d in self.home.Parent:GetDescendants() do mute(d) end
+	self.home.Parent.DescendantAdded:Connect(mute)
+	-- One buy prompt per part pad: row 1 is PartPad_<i>, back rows (art S1) are PartPad_<i>_<k> when they exist
 	self.padPrompts={}
 	for i,slot in Parts.SLOTS do
-		local pad=self.rollArea:WaitForChild("PartPad_"..i)
-		local buy=self.prompt(pad:WaitForChild("Cap"),"购买"..Parts.SLOT_NAMES[slot])
-		buy.MaxActivationDistance=6
-		buy.Triggered:Connect(function() self:command("buy",slot,self.data.offers[slot]) end)
-		self.padPrompts[slot]=buy
+		for k=1,4 do
+			local pad=if k==1 then self.rollArea:WaitForChild("PartPad_"..i) else self.rollArea:FindFirstChild("PartPad_"..i.."_"..k)
+			local cap=pad and (if k==1 then pad:WaitForChild("Cap") else pad:FindFirstChild("Cap"))
+			if cap then
+				local buy=self.prompt(cap,"BUY "..T.SLOT[slot])
+				buy.MaxActivationDistance=6
+				buy.Triggered:Connect(function() self:command("buy",slot,k) end)
+				self.padPrompts[buy]={slot=slot,k=k,pad=pad}
+			end
+		end
 	end
+	-- Shops (left of the home): recycle (T6), egg stand (T7), gift stand (T9)
+	local shops=self.home:WaitForChild("ShopSlots")
+	-- Art S3: find the shop by its ShopKind attribute and hang the prompt on its ShopPrompt attachment (waits for streaming)
+	local function shop(kind,text,mode)
+		local part
+		for _=1,100 do
+			for _,s in shops:GetChildren() do
+				if s:GetAttribute("ShopKind")==kind then part=s:FindFirstChild("ShopPrompt",true) end
+			end
+			if part then break end
+			task.wait(.1)
+		end
+		local p=self.prompt(part,text)
+		p.MaxActivationDistance=10
+		p.Triggered:Connect(function() self:open(mode) end)
+		return p,part
+	end
+	self.sellPrompt=shop("sell","RECYCLE","sell")
+	-- 12-03: art F11 PotionAura shows the potion timer under the coin counter, so the U18 potion icon stays hidden then
+	self.potionAura=script.Parent:FindFirstChild("PotionAura")~=nil
+	self.eggPrompt,self.eggPart=shop("eggs","HATCH","egg")
+	self.giftPrompt=shop("gift","SHOP","shop")
+	self.oddsSign=self.rollArea:FindFirstChild("OddsSign")
 	self.rollPrompt.Triggered:Connect(function() self:command("roll") end)
-	self.upPrompt.Triggered:Connect(function() self:open("upgrade") end)
-	self.progress=textBox(self.gui,"木星航线",nil)
-	self.progress.Position=UDim2.fromScale(.015,.16)
-	self.progress.Size=UDim2.new(.24,0,0,26)
-	self.progress.AutomaticSize=Enum.AutomaticSize.None
-	self.progress.TextScaled=true
-	self.bagButton=textBox(self.gui,"背包",function() self:open("bag") end)
-	self.bagButton.AutomaticSize=Enum.AutomaticSize.None
-	self.bagButton.Position=UDim2.fromScale(.015,.09)
-	self.bagButton.Size=UDim2.fromOffset(66,32)
-	if Run:IsStudio() then
-		self.testButton=textBox(self.gui,"测试配置",function() self:open("test") end)
-		self.testButton.Name="TestConfig"
-		self.testButton.AnchorPoint=Vector2.new(1,0)
-		self.testButton.Position=UDim2.fromScale(.985,.09)
-		self.testButton.AutomaticSize=Enum.AutomaticSize.None
-		self.testButton.Size=UDim2.fromOffset(96,34)
+	-- Next planet (top left, under the Roblox buttons)
+	self.progress=label(self.gui,"",20,R.GOLD,{Name="NextPlanet",Position=UDim2.new(0,14,0,58),Size=UDim2.fromOffset(330,28),TextWrapped=false})
+	-- U14 entry bar (left middle)
+	self.tiles={}
+	local index=require(script.Parent:WaitForChild("IndexView"))
+	self.indexView=index.new(self)
+	for i,t in {{"INDEX","blue","book",function() self:close() self.indexView:toggle() end},{"ROBOTS","orange","bot",function() self:open("robots") end},
+		{"PARTS","yellow","bag",function() self:open("bag") end},{"SHOP","pink","basket",function() self.shopTab="coins" self:open("shop") end}} do
+		local b=new("TextButton",{Name="Tile"..t[1],Text="",AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,14,.36,(i-1)*100),Size=UDim2.fromOffset(74,74)},self.gui)
+		R.tile(b,t[2],t[3],t[1])
+		b.Activated:Connect(t[4])
+		self.tiles[t[1]]=b
 	end
-	self.panel=box(self.gui,"Frame","WorkshopPanel")
-	style.apply(self.panel)
-	self.panel.BackgroundTransparency=.08
-	local scroll=Instance.new("ScrollingFrame",self.panel)
-	scroll.Name="Contents"
-	scroll.Size=UDim2.new(1,-16,1,-16)
-	scroll.Position=UDim2.fromOffset(8,8)
-	scroll.ScrollBarThickness=4
-	scroll.BackgroundTransparency=1
-	scroll.BorderSizePixel=0
-	scroll.AutomaticCanvasSize=Enum.AutomaticSize.Y
-	scroll.CanvasSize=UDim2.new()
+	if Run:IsStudio() then
+		-- Studio-only debug button, bottom left (away from the coin counter and the boost row)
+		self.testButton=button(self.gui,"TEST","blue",function() self:open("test") end,{size=UDim2.fromOffset(96,40),
+			props={Name="TestConfig",AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,14,1,-14)}})
+	end
+	-- U18 boosts under the coin counter: luck potion (with its timer) and the owned money / luck passes
+	self.boosts=new("Frame",{Name="Boosts",BackgroundTransparency=1,AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-14,0,74),Size=UDim2.fromOffset(200,48)},self.gui)
+	new("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,HorizontalAlignment=Enum.HorizontalAlignment.Right,Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},self.boosts)
+	self.boostIcons={}
+	for i,b in {{"potion","potion"},{"money2","coins"},{"luck2","clover"}} do
+		local f=new("Frame",{Name=b[1],LayoutOrder=i,BackgroundColor3=R.PANEL,Size=UDim2.fromOffset(44,44),Visible=false},self.boosts)
+		corner(f)
+		new("UIStroke",{Thickness=3,Color=if b[1]=="money2" then R.GOLD else R.GREEN,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},f)
+		local img=R.icon(f,b[2])
+		img.Size=UDim2.fromScale(.8,.8)
+		img.AnchorPoint=Vector2.new(.5,.5)
+		img.Position=UDim2.fromScale(.5,.5)
+		local t=label(f,if b[1]=="potion" then "" else "x2",15,nil,{AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,1,0),Size=UDim2.fromOffset(60,18),
+			TextXAlignment=Enum.TextXAlignment.Center,TextWrapped=false,ZIndex=5})
+		self.boostIcons[b[1]]={frame=f,text=t}
+	end
+	-- Panel (one frame, the content is rebuilt per mode)
+	self.panel=new("Frame",{Name="WorkshopPanel",Visible=false,ZIndex=5},self.gui)
+	local p=R.panel(self.panel,"",{})
+	self.panelTitle=p.title
+	self.panelSub=label(self.panel,"",15,style.muted,{Name="Subtitle",Size=UDim2.new(.6,0,0,18),TextWrapped=false,ZIndex=7})
+	self.body=new("Frame",{Name="Body",Position=UDim2.fromOffset(16,62),Size=UDim2.new(1,-32,1,-78),BackgroundTransparency=1,Visible=false,ZIndex=6},self.panel)
+	tap(p.close,function() self:close() self.tell(self:hint()) end)
+	local scroll=new("ScrollingFrame",{Name="Contents",Position=UDim2.fromOffset(14,58),Size=UDim2.new(1,-28,1,-70),ScrollBarThickness=6,
+		BackgroundTransparency=1,BorderSizePixel=0,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ZIndex=6},self.panel)
+	new("UIListLayout",{Padding=UDim.new(0,8),SortOrder=Enum.SortOrder.LayoutOrder},scroll)
+	new("UIPadding",{PaddingRight=UDim.new(0,8),PaddingTop=UDim.new(0,4),PaddingBottom=UDim.new(0,8),PaddingLeft=UDim.new(0,4)},scroll)
 	self.scroll=scroll
-	local layout=Instance.new("UIListLayout",scroll)
-	layout.Padding=UDim.new(0,5)
-	layout.SortOrder=Enum.SortOrder.LayoutOrder
-	self.panel.Visible=false
-	self.arrow,self.arrowText=billboard(self.bay.Turntable,"GuideArrow")
-	self.arrowText.Text="▼"
+	-- U20 guide / hint bubble with the arrow (a BillboardGui in PlayerGui so the X can be clicked)
+	self.arrow=billboard(self.bay.Turntable,"GuideArrow",UDim2.fromOffset(300,150))
 	self.arrow.Enabled=false
-	self.streakSign,self.streakText=billboard(self.upPart,"CatchRecord")
+	local bubble=new("Frame",{Name="Bubble",AnchorPoint=Vector2.new(.5,0),Position=UDim2.fromScale(.5,0),Size=UDim2.new(1,0,0,62),BackgroundColor3=Color3.new(1,1,1)},self.arrow)
+	corner(bubble,UDim.new(0,14))
+	outline(bubble,3.5)
+	self.arrowText=new("TextLabel",{Name="Text",BackgroundTransparency=1,Position=UDim2.fromOffset(10,4),Size=UDim2.new(1,-20,1,-8),TextScaled=true,
+		FontFace=R.font,TextColor3=R.OUT,Text=""},bubble)
+	new("UITextSizeConstraint",{MaxTextSize=22},self.arrowText)
+	self.hintClose=new("TextButton",{Name="Close",Text="",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(1,-4,0,4),Size=UDim2.fromOffset(30,30),
+		BackgroundColor3=Color3.fromHex("FF3B4E"),Visible=false,ZIndex=3},bubble)
+	corner(self.hintClose,UDim.new(1,0))
+	outline(self.hintClose,2.5)
+	label(self.hintClose,"X",18,nil,{Size=UDim2.fromScale(1,1),TextXAlignment=Enum.TextXAlignment.Center,ZIndex=4})
+	self.hintClose.Activated:Connect(function() if self.hintKey then self:command("dismissHint",self.hintKey) end end)
+	local arrowGlyph=label(self.arrow,"▼",64,R.GOLD,{AnchorPoint=Vector2.new(.5,1),Position=UDim2.fromScale(.5,1),Size=UDim2.fromOffset(90,80),
+		TextXAlignment=Enum.TextXAlignment.Center,TextWrapped=false})
+	arrowGlyph.TextScaled=true
+	self.streakSign=billboard(self.upPart,"CatchRecord",UDim2.fromOffset(180,30))
 	self.streakSign.StudsOffsetWorldSpace=Vector3.new(0,3,0)
-	self.streakSign.Size=UDim2.fromOffset(150,27)
 	self.streakSign.MaxDistance=40
+	self.streakText=label(self.streakSign,"",18,R.GOLD,{Size=UDim2.fromScale(1,1),TextScaled=true,TextXAlignment=Enum.TextXAlignment.Center})
 	local nextCheck=0
 	Run.RenderStepped:Connect(function()
 		if os.clock()>=nextCheck then
 			nextCheck=os.clock()+.12
 			self:controls()
 		end
-		if self.arrow.Enabled then self.arrow.StudsOffsetWorldSpace=Vector3.new(0,6+.5*math.sin(os.clock()*4),0) end
+		if self.arrow.Enabled then self.arrow.StudsOffsetWorldSpace=Vector3.new(0,7+.5*math.sin(os.clock()*4),0) end
 	end)
-	self.coins.Changed:Connect(function() if self.mode then self:render() end end)
+	self.coins.Changed:Connect(function()
+		if self.data then self:offers() end -- world price cards turn red / back when the balance changes
+		if self.mode then self:render() end
+	end)
 	self:controls()
 	return self
 end
 function View:hint()
-	if self.data and self.data.guide=="tank" and self.data.staged.tank==2 then return "大燃料舱已装入 · 点组装，再去发射台" end
-	return self.data and guidance[self.data.guide] or "正在载入进度…"
+	if self.data and self.data.guide=="tank" and self.data.staged.tank==2 then return "Large Fuel Tank is in · ASSEMBLE, then go to the LAUNCH PAD" end
+	return self.data and T.GUIDE[self.data.guide] or "Loading..."
 end
 function View:controls()
 	local w=self.data
 	local idle=w and self.idle() and not self.busy and not self.mode and not self.animating
 	local free=idle and self.flights.Value>0
-	self.bagButton.Visible=free==true
+	for _,t in self.tiles do t.Visible=free==true end
+	if not free and self.indexView.open and not self.busy then self.indexView:close() end
+	-- 12-04: the status line shows through the see-through panels, so it hides while a panel or the index is open
+	local status=self.gui:FindFirstChild("Status")
+	if status then status.Visible=not self.mode and not self.indexView.open end
+	-- 12-04 (L2 phone fit): the touch thumbstick and jump button sit over the panels' bottom-right buttons, so they hide while a panel is open
+	game:GetService("UserInputService").ModalEnabled=self.mode~=nil or self.indexView.open==true
 	self.progress.Visible=free==true
 	if self.testButton then self.testButton.Visible=idle==true and not self.gui.Action.Visible end
-	self.assemblePrompt.ActionText=w and w.pad and "打开组装舱" or "组装基础火箭"
+	-- U18: the potion shows its minutes left; passes show while owned
+	local potion=self.ctx and self.ctx.potionUntil and self.ctx.potionUntil-os.time()
+	self.boostIcons.potion.frame.Visible=potion~=nil and potion>0 and not self.potionAura
+	if potion and potion>0 then self.boostIcons.potion.text.Text=("%d:%02d"):format(potion//60,potion%60) end
+	self.boostIcons.money2.frame.Visible=self.passes~=nil and self.passes.money2==true
+	self.boostIcons.luck2.frame.Visible=self.passes~=nil and self.passes.luck2==true
+	self.assemblePrompt.ActionText=w and w.pad and "OPEN WORKSHOP" or "BUILD ROCKET"
 	local nearest,best=nil,math.huge
 	local character=Players.LocalPlayer.Character
 	local root=character and character:FindFirstChild("HumanoidRootPart")
 	local function consider(prompt,available)
-		if not available or not root then return end
-		local distance=(root.Position-prompt.Parent.Position).Magnitude
+		local at=prompt.Parent
+		if not available or not root or not at then return end
+		local distance=(root.Position-(if at:IsA("Attachment") then at.WorldPosition else at.Position)).Magnitude
 		if distance<=prompt.MaxActivationDistance and distance<best then nearest,best=prompt,distance end
 	end
 	consider(self.assemblePrompt,idle and (self.flights.Value>0 or w.guide=="assembly"))
 	consider(self.padPrompt,idle and w.pad)
 	consider(self.rollPrompt,free)
-	consider(self.upPrompt,free)
-	for slot,p in self.padPrompts do
-		local tier=w and w.offers[slot]
-		local offer=free and tier and tier>1 and not w.sold[slot]
+	consider(self.sellPrompt,free)
+	consider(self.eggPrompt,free)
+	consider(self.giftPrompt,free)
+	for p,at in self.padPrompts do
+		local tier=w and w.offers[at.slot] and w.offers[at.slot][at.k]
+		local offer=free and tier and tier>1 and not w.sold[at.slot][at.k]
 		consider(p,offer)
-		if offer then p.ActionText=("%s · %d 金币"):format(Parts.NAMES[slot][tier],Parts.PRICES[slot][tier]) end
+		if offer then p.ActionText=("%s · %s"):format(T.part(at.slot,tier),T.n(E.PRICE[at.slot][tier])) end
 	end
-	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.upPrompt} do p.Enabled=p==nearest end
-	for _,p in self.padPrompts do p.Enabled=p==nearest end
-	local target
+	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.sellPrompt,self.eggPrompt,self.giftPrompt} do p.Enabled=p==nearest end
+	for p in self.padPrompts do p.Enabled=p==nearest end
+	local target,text
 	if idle then
 		if w.guide=="assembly" or w.guide=="tank" then target=self.bay.Turntable
 		elseif w.guide=="launch" or w.guide=="second" then target=self.pad
-		elseif w.guide=="roll" then target=self.rollPart end
+		elseif w.guide=="roll" then target=self.rollPart
+		elseif w.guide=="egg" then target=self.eggPart end
+		text=target and T.GUIDE[w.guide]
 	end
+	local hint=free and not target and Workshop.hint({workshop=w,coins=self.coins.Value})
+	self.hintKey=hint and hint.key
+	self.hintClose.Visible=hint~=nil and hint~=false
+	if hint then
+		text=T.HINT[hint.key]
+		target=if hint.target=="upgrade" then self.upPart else self.boardPart or self.rollPart
+	end
+	if text then self.arrowText.Text=text end
 	self.arrow.Adornee=target
 	self.arrow.Enabled=target~=nil
 end
+-- 12-03: click on an upgrade board's price capsule (upgrade / upgradeLuck / upgradeRolls)
+function View:boardBuy(op)
+	local w=self.data
+	if not w or self.busy or self.mode or self.animating or not self.idle() or self.flights.Value<=0 then return end
+	local cost
+	if op=="upgrade" then
+		if not E.BRACKET[w.level+1] then return end
+		cost=E.BRACKET[w.level].cost
+	elseif op=="upgradeLuck" then
+		if not E.LUCK[w.luckLv+1] then return end
+		local lock=Workshop.tierLocks(self.maxDest,self.maxDest)[3]
+		if lock then self.tell(T.LUCK_LOCKED:format(lock)) return end
+		cost=E.LUCK[w.luckLv].cost
+	else
+		if not E.ROLLS[w.rollsLv+1] then
+			if not (self.passes and self.passes.extraPad) then self.robux("pass","extraPad") end
+			return
+		end
+		cost=E.ROLLS[w.rollsLv].cost
+	end
+	if cost and self.coins.Value<cost then
+		self.tell(("NEED %s MORE COINS"):format(T.n(cost-self.coins.Value)))
+		self:open(if op=="upgrade" then "upgrade" else "roll")
+		return
+	end
+	self:command(op)
+end
+-- 12-03: the HUD coin counter keeps the old number from the sell command until the F8 show has flown the coins in
+function View:holdCoins(on)
+	if self.balance then self.balance:SetAttribute("CoinHold",if on then true else nil) end
+	if not on then self:slide(false) end -- L3: the recycle panel comes back when the coins have landed (or on error / timeout)
+	if on then
+		self.holdSerial=(self.holdSerial or 0)+1
+		local serial=self.holdSerial
+		task.delay(8,function() if self.holdSerial==serial then self:holdCoins(false) end end) -- safety
+	end
+end
+-- F8 (art SellShow): parts sold = bag drop between the two snapshots, coloured by tier; coins = their sell price
+function View:sellShow(prev,w,op)
+	local items,coins={},0
+	for key,n in prev and prev.bag or {} do
+		local part,t=string.match(key,"^(%a+)_(%d)$")
+		t=tonumber(t)
+		local gone=n-(w.bag[key] or 0)
+		if part and t and gone>0 then
+			table.insert(items,{color=R.TIER[t] and R.TIER[t][1] or R.GOLD,count=gone})
+			coins+=gone*Workshop.sellPrice(part,t)
+		end
+	end
+	local shop=self.sellPrompt and self.sellPrompt.Parent
+	while shop and shop.Parent~=self.home.ShopSlots do shop=shop.Parent end
+	if not (SellShow and shop and #items>0) then
+		sound.play("buy")
+		if coins>0 then self.tell(("+%s COINS"):format(T.n(coins))) end
+		self:holdCoins(false)
+		return
+	end
+	task.spawn(function()
+		local ok,err=pcall(SellShow.play,{shop=shop,items=items,coins=coins,counter=self.balance,all=op=="sellDuplicates",gui=self.gui})
+		-- the show floats its own green +N by the counter (art A3); the status line only reports it when the show failed
+		if not ok then warn("SellShow",err) self.tell(("+%s COINS"):format(T.n(coins))) end
+		self:holdCoins(false)
+	end)
+end
+-- L3 (12-04): the recycle panel slides off to the left while the F8 sell show plays at the shop and comes back with the updated
+-- list when the show ends (its length is the art's SellShow); no clicks while it moves or is away
+function View:offscreen()
+	local home=self.panelHome or self.panel.Position
+	return UDim2.new(-1,-40,home.Y.Scale,home.Y.Offset) -- a screen width to the left: off screen for any anchor
+end
+function View:slide(out)
+	if (self.slidOut or false)==out then return end
+	self.slidOut=out
+	self.panel.Interactable=false
+	local tw=Tween:Create(self.panel,TweenInfo.new(.25,Enum.EasingStyle.Quad,if out then Enum.EasingDirection.In else Enum.EasingDirection.Out),
+		{Position=if out then self:offscreen() else self.panelHome or self.panel.Position})
+	tw:Play()
+	if not out then tw.Completed:Once(function() if not self.slidOut then self.panel.Interactable=true end end) end
+end
+-- 12-04 (art A1): the server rebuilds the catcher at Pose 0 when its level changes; once the new model has replicated, close it
+-- onto the rocket on the pad (CatchShow.fitClose: narrow rockets close past 0 so the claws touch)
+function View:fitArms(level)
+	local model=math.min(level,#Arms.LEVELS)
+	task.spawn(function()
+		for _=1,30 do
+			local arms=self.area:FindFirstChild("CatchArms")
+			local rocket=self.area:FindFirstChild("PadRocket")
+			if arms and rocket and arms:GetAttribute("Level")==model then
+				task.wait(.1) -- parts finish replicating
+				Arms.setPose(arms,Catch.fitClose(arms,rocket))
+				return
+			end
+			task.wait(.1)
+		end
+	end)
+end
 function View:command(op,slot,tier)
-	if self.busy or self.animating or not self.data or not self.idle() then return end
+	if self.busy or self.animating or self.slidOut or not self.data or not self.idle() then return end
+	if op=="buy" then self.lastBuy=tier end
+	if op=="sell" or op=="sellDuplicates" then
+		self:holdCoins(true)
+		if self.mode=="sell" and self.panel.Visible then self:slide(true) end
+	end
 	self.busy=true
 	self:controls()
 	self.send(self.data.revision,op,slot,tier)
@@ -197,10 +460,14 @@ function View:close()
 	end
 	self.mode=nil
 	self.panel.Visible=false
+	self.slidOut=false
+	self.panel.Interactable=true
 	self:controls()
 end
 function View:open(mode)
 	if not self.data or not self.idle() or self.animating then return end
+	self.indexView:close()
+	if mode=="robux" then mode="shop" self.shopTab="coins" end
 	self.mode=mode
 	if mode=="bay" then
 		self.tab=self.data.guide=="tank" and "tank" or self.tab
@@ -211,116 +478,150 @@ function View:open(mode)
 		self.bayCamera=true
 	end
 	self:render()
+	if mode=="robots" then self.newRobots=nil self:dots() end
 	self:controls()
 end
 local function route(p)
+	if p.route~="orbit" then return "CAN'T REACH ORBIT" end
 	local result={}
-	for _,leg in p.legs do table.insert(result,(leg.body=="moon" and "月球" or "木星").." ×"..leg.orbits) end
-	return table.concat(result," → ")
+	for _,leg in p.legs do table.insert(result,leg.flyby and T.planet(leg.body) or (T.planet(leg.body).." x"..leg.orbits)) end
+	return table.concat(result," > ")
 end
-local function difference(w,slot,tier)
-	local eq=table.clone(Rules.basic)
-	for s,value in w.staged do eq[s]=value end
-	local base=Rules.performance(eq)
-	eq[slot]=tier
-	local nextPlan=Rules.performance(eq)
-	if nextPlan.route=="ground" then return ("无法起飞 · 推重比 %.2f"):format(nextPlan.twr) end
-	return ("Δv %+d · 金币/趟 %+d"):format(math.round((nextPlan.dv or 0)-(base.dv or 0)),(nextPlan.coins or 0)-(base.coins or 0))
+local function oddsText(odds)
+	local parts={}
+	for i,p in odds do
+		local pct=p*100
+		table.insert(parts,("%s %s%%"):format(T.TIER[i],if pct>=10 then ("%d"):format(math.round(pct)) else ("%.1f"):format(pct)))
+	end
+	return table.concat(parts,"  ")
 end
+--[[ Layout helpers of render (all children of the scroll, in order) ]]
+local Build={}
+Build.__index=Build
+function Build:place(o) self.order+=1 o.LayoutOrder=self.order o.Parent=self.view.scroll return o end
+-- Small section heading
+function Build:note(text,color)
+	local l=label(nil,text,18,color or style.muted,{Size=UDim2.new(1,-4,0,0),AutomaticSize=Enum.AutomaticSize.Y,ZIndex=7})
+	return self:place(l)
+end
+-- A row: {icon, title, sub, color, buttons = {{text, tone, fn, enabled, icon, width}}, tier = 1–5 / rarity (colour chip)}
+function Build:row(spec)
+	local f=new("Frame",{BackgroundColor3=R.ROW,Size=UDim2.new(1,-4,0,spec.height or 64),ZIndex=7})
+	corner(f)
+	outline(f)
+	local x=14
+	if spec.icon or spec.tier then
+		local chip=new("Frame",{BackgroundColor3=R.PANEL,AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,10,.5,0),Size=UDim2.fromOffset(46,46),ZIndex=8},f)
+		corner(chip,UDim.new(0,10))
+		if spec.tier then R.card(chip,spec.tier) end
+		if spec.icon then
+			local img=R.icon(chip,spec.icon)
+			img.AnchorPoint=Vector2.new(.5,.5)
+			img.Position=UDim2.fromScale(.5,.5)
+			img.Size=UDim2.fromScale(.8,.8)
+			img.ZIndex=10
+		end
+		x=66
+	end
+	local right=0
+	for i=#(spec.buttons or {}),1,-1 do
+		local b=spec.buttons[i]
+		local width=b.width or 140
+		right+=width+8
+		button(f,b.text,b.tone or "ember",b.fn,{enabled=b.enabled,icon=b.icon,size=UDim2.fromOffset(width,42),
+			props={AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-(right-width)-10,.5,-2),ZIndex=9}})
+	end
+	label(f,spec.title or "",spec.sub and 21 or 20,spec.color,{Position=UDim2.new(0,x,0,if spec.sub then 7 else 0),Size=UDim2.new(1,-x-right-14,if spec.sub then 0 else 1,if spec.sub then 26 else 0),
+		TextScaled=true,ZIndex=9})
+	if spec.sub then
+		local s=label(f,spec.sub,15,style.muted,{Position=UDim2.new(0,x,0,34),Size=UDim2.new(1,-x-right-14,0,22),TextScaled=true,ZIndex=9})
+		new("UITextSizeConstraint",{MaxTextSize=16},s)
+	end
+	return self:place(f)
+end
+-- A bar of equal buttons
+function Build:bar(list)
+	local f=new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,-4,0,48),ZIndex=7})
+	for i,b in list do
+		button(f,b.text,b.tone or "blue",b.fn,{enabled=b.enabled,icon=b.icon,size=UDim2.new(1/#list,-8,0,42),props={Position=UDim2.new((i-1)/#list,4,0,2),ZIndex=8}})
+	end
+	return self:place(f)
+end
+-- A-F1 pages (U1 / U4–U7 / U9–U12 / U16 / U19), built from the same helpers
+local Pages=require(script.Parent:WaitForChild("Pages"))({new=new,corner=corner,outline=outline,label=label,button=button,tap=tap,R=R,style=style,T=T,E=E,
+	Workshop=Workshop,Robots=Robots,Rules=Rules,SLOTS=Parts.SLOTS,SLOT_ICON=SLOT_ICON,percent=percent})
+View.pages=Pages
+local PAGE={roll="roll",sell="sell",egg="egg",robots="robots",robux="shop",shop="shop",bay="bay",bag="bay",upgrade="upgrade"}
+-- Panel size per page (desktop; portrait is always 96% × 86%)
+-- {width share, height share, max height px}: the workshop and the catcher board shrink to their content
+-- L2 (12-04): HATCH / ROBOTS / RECYCLE (and the index) share one size, Pages.SPLIT_SIZE
+local PAGE_SIZE={roll={.42,.56,390},sell=Pages.SPLIT_SIZE,egg=Pages.SPLIT_SIZE,robots=Pages.SPLIT_SIZE,shop={.72,.76},bay={.8,.52,390},upgrade={.26,.56,390}}
+
 function View:render()
 	local mode,w=self.mode,self.data
 	if not mode or not w then return end
-	local portrait=workspace.CurrentCamera.ViewportSize.X<650
-	self.panel.Size=if portrait then UDim2.fromScale(.96,.56) else UDim2.fromScale(.43,.70)
-	self.panel.Position=if portrait then UDim2.fromScale(.02,.42) else UDim2.fromScale(.55,.20)
+	local portrait=workspace.CurrentCamera.ViewportSize.X<700
+	self.panel.Size=if portrait then UDim2.fromScale(.96,.62) else UDim2.fromScale(.5,.74)
+	self.panel.Position=if portrait then UDim2.fromScale(.02,.36) else UDim2.fromScale(.47,.16)
+	if self.panel:FindFirstChild("PhoneScale") then self.panel.PhoneScale.Scale=1 end -- set again by Pages.place for full pages
 	for _,child in self.scroll:GetChildren() do if child:IsA("GuiObject") then child:Destroy() end end
-	local order=0
-	local function row(label,fn,enabled)
-		local item=textBox(self.scroll,label,fn,enabled)
-		order+=1
-		item.LayoutOrder=order
-		return item
+	local b=setmetatable({view=self,order=0},Build)
+	local titles={test="TEST",unlock="NEW PLANET!",upgrade="CATCHER",roll="ROLL UPGRADES",egg="HATCH",robots="ROBOTS",sell="RECYCLE",robux="SHOP",shop="SHOP",bay="WORKSHOP",bag="PARTS"}
+	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Switch eggs with the arrows · coins only",sell="Sell your dupes, one of each part is kept",
+		robots="Equipped robots add coins and luck",shop="Robux packs and passes",upgrade="Bigger catch bonus and PERFECT window",bay="Pick a part for each slot, then ASSEMBLE"}
+	self.panelTitle.Text=titles[mode] or ""
+	self.panelSub.Text=subs[mode] or subs[PAGE[mode] or ""] or ""
+	self.panelSub.Position=UDim2.fromOffset(34+self.panelTitle.TextBounds.X,22)
+	for _,child in self.body:GetChildren() do child:Destroy() end
+	local chip=self.panel:FindFirstChild("HeaderCoins")
+	if chip then chip:Destroy() end
+	local page=PAGE[mode]
+	self.scroll.Visible=page==nil
+	self.body.Visible=page~=nil
+	if page then
+		local size=PAGE_SIZE[page]
+		-- 12-03 (user): the recycle page sits to one side so the F8 sell show at the shop stays in view
+		-- 12-04 (L2 phone fit): Pages.place moves short screens (phones in landscape) to the top edge and scales the panel down
+		Pages.place(self.panel,self.gui,{top=PANEL_TOP,width=if portrait then .96 else size[1],share=if portrait then .86 else size[2],maxH=size[3],
+			x=if page=="sell" and not portrait then 104 else nil})
+		self.panelHome=self.panel.Position
+		if self.slidOut then self.panel.Position=self:offscreen() end -- L3: re-rendered while away for the sell show
+		Pages[page](self,self.body,w,portrait,mode=="bay")
+		self.panel.Visible=true
+		return
 	end
-	local dismiss=function() self:close() self.tell(self:hint()) end
-	row(mode=="unlock" and "返回组装舱" or "关闭 ×",mode=="unlock" and function() self:open("bay") end or dismiss)
+	self.panel.AnchorPoint=Vector2.zero
 	if mode=="test" then
-		row(("测试配置   ·   %d 金币   ·   支架 L%d"):format(self.coins.Value,w.level))
-		local function choices(labels,callback,current)
-			local bar=Instance.new("Frame")
-			order+=1
-			bar.LayoutOrder=order
-			bar.BackgroundTransparency=1
-			bar.Size=UDim2.new(1,-6,0,40)
-			bar.Parent=self.scroll
-			for i,label in labels do
-				local item=textBox(bar,label,function() callback(i) end,i~=current and not self.busy)
-				item.AutomaticSize=Enum.AutomaticSize.None
-				item.Position=UDim2.fromScale((i-1)/#labels,0)
-				item.Size=UDim2.new(1/#labels,-3,1,0)
-				if i==current then style.apply(item,"boost") end
-			end
-		end
-		row("试飞配装 · 选择后自动组装并运上发射台")
-		for _,key in {"range","elite"} do
-			local kit=Workshop.testKits[key]
+		b:note(("%s COINS · CATCHER L%d · FARTHEST %s"):format(T.n(self.coins.Value),w.level,self.maxDest>0 and T.planet(E.PLANETS[self.maxDest].key) or "-"),R.GOLD)
+		b:note("TEST KITS · assembled and put on the pad")
+		for _,pl in E.PLANETS do
+			local kit=Workshop.testKits[pl.key]
 			local perf=Rules.performance(kit)
-			local title=key=="range" and "最远航程" or "全套精英"
-			row(("%s  ·  Δv %d  ·  %s"):format(title,math.round(perf.dv),route(perf)),
-				function() self:command("testKit",key) end,not self.busy)
+			b:row({icon="planet",title=T.planet(pl.key),sub=("Δv %d · %s · %.1fs"):format(math.round(perf.dv),route(perf),perf.duration),
+				buttons={{text="FLY",tone="blue",fn=function() self:command("testKit",pl.key) end,enabled=not self.busy,width=100}}})
 		end
-		row("回收支架 · "..Arms.LEVELS[w.level].name)
-		choices({"L1","L2","L3","L4"},function(i) self:command("testLevel",nil,i) end,w.level)
-		row("领取测试金币")
-		local labels={}
-		for i,amount in Workshop.testCoins do labels[i]="+"..amount end
-		choices(labels,function(i) self:command("testCoins",nil,Workshop.testCoins[i]) end)
+		local function choices(title,labels,callback,current)
+			b:note(title)
+			local list={}
+			for i,l in labels do list[i]={text=l,tone=if i==current then "emerald" else "blue",fn=function() callback(i) end,enabled=i~=current and not self.busy} end
+			b:bar(list)
+		end
+		local levels,luck,rolls={}, {}, {}
+		for i in E.BRACKET do levels[i]="L"..i end
+		for i,lv in E.LUCK do luck[i]=("%gx"):format(lv.mult) end
+		for i,lv in E.ROLLS do rolls[i]=tostring(lv.pads) end
+		choices("CATCHER",levels,function(i) self:command("testLevel",nil,i) end,w.level)
+		choices("LUCK",luck,function(i) self:command("testLuck",nil,i) end,w.luckLv)
+		choices("ROLLS",rolls,function(i) self:command("testRolls",nil,i) end,w.rollsLv)
+		local coins={}
+		for i,amount in Workshop.testCoins do coins[i]={text="+"..style.fmt(amount),tone="gold",fn=function() self:command("testCoins",nil,amount) end} end
+		b:note("TEST COINS")
+		b:bar(coins)
+		b:bar({{text="KUN EVENT",tone="pink",fn=function() self:command("testEvent") end,enabled=not self.busy},{text="SHOP (TEST BUY)",tone="robux",fn=function() self:open("robux") end}})
 	elseif mode=="unlock" then
-		row("新星球已解锁 · 木星")
-		row("月球后继续飞向木星\n每圈基础收益 60 金币\n继续提高 Δv 可增加木星圈数")
-	elseif mode=="upgrade" then
-		local lv=Arms.LEVELS[w.level]
-		row(("L%d %s · 回收奖金 %d · 完美窗口 %.2f 秒"):format(w.level,lv.name,lv.bonus,lv.win))
-		if lv.cost then
-			local nextLv=Arms.LEVELS[w.level+1]
-			row(("下一级 · %s · 回收 %d · 完美窗口 %.2f 秒"):format(nextLv.name,nextLv.bonus,nextLv.win))
-			local gap=lv.cost-self.coins.Value
-			row(gap>0 and ("还差 %d 金币"):format(gap) or ("升级 · %d 金币"):format(lv.cost),function() self:command("upgrade") end,gap<=0)
-		else row("支架已满级") end
-	elseif mode=="roll" then
-		row("免费 Roll · 基础 55% / 高级 35% / 精英 10%")
-		for _,slot in Parts.SLOTS do
-			local tier=w.offers[slot]
-			if tier then
-				local price=Parts.PRICES[slot][tier]
-				local owned=w.bag[slot.."_"..tier] or 0
-				local status=if w.sold[slot] then "已入包" elseif tier==1 then "不限量" elseif price>self.coins.Value then ("还差 %d 金币"):format(price-self.coins.Value) else ("购买 %d 金币"):format(price)
-				row(("%s · %s · 已有 %s\n%s"):format(Parts.NAMES[slot][tier],status,tier==1 and "∞" or owned,difference(w,slot,tier)),function() self:command("buy",slot,tier) end,not w.sold[slot] and tier>1 and price<=self.coins.Value)
-			end
-		end
-		row("再 Roll 一次",function() self:command("roll") end)
-	else
-		local editable=mode=="bay"
-		local p,reason=Workshop.preview(w.staged)
-		row(editable and "组装舱 · 待组装" or "背包 · 前往组装舱可装配")
-		if editable then
-			row(p and (("推重比 %.2f · 干重 %.1f / 湿重 %.1f t · Δv %d\n%s"):format(p.twr,p.dry,p.wet,math.round(p.dv or 0),reason or (route(p)..(" · %d 金币 / %.1f 秒"):format(p.coins,p.duration)))) or reason)
-			if p and p.ideal then row(("理想 Δv %d  − 重力 %d  − 阻力 %d  − 姿态 %d"):format(math.round(p.ideal),math.round(p.gravity),math.round(p.drag),math.round(p.stability))) end
-		end
-		for _,slot in Parts.SLOTS do
-			local selected=w.staged[slot]
-			row((slot==self.tab and "▾ " or "▸ ")..Parts.SLOT_NAMES[slot].."  ·  "..(selected and Parts.NAMES[slot][selected] or "空槽"),function() self.tab=slot self:render() end)
-			if slot==self.tab then
-				for tier=1,3 do
-					local count=w.bag[slot.."_"..tier] or 0
-					row(("%s · %s  |  %s"):format(Parts.NAMES[slot][tier],tier==1 and "∞" or ("×"..count),difference(w,slot,tier)),function() self:command("stage",slot,tier) end,editable and self.flights.Value>0 and selected~=tier and (tier==1 or count>0))
-				end
-				if editable and selected and self.flights.Value>0 then row("移出"..Parts.SLOT_NAMES[slot],function() self:command("stage",slot,0) end) end
-			end
-		end
-		if editable then
-			local go=row(reason or "组装并运上发射台",function() self:command("assemble") end,reason==nil)
-			if not reason then style.apply(go,"ember") go.FontFace=style.heavy end
-		end
+		local jupiter=E.PLANETS[E.PLANET_INDEX.jupiter]
+		b:row({icon="planet",title="JUPITER UNLOCKED!",color=R.GOLD,sub=("Fly past the Moon and Mars · %d coins per lap · more Δv = more laps (2-3)"):format(jupiter.base),height=74})
+		b:bar({{text="BACK TO WORKSHOP",tone="blue",fn=function() self:open("bay") end}})
 	end
 	self.panel.Visible=true
 end
@@ -335,22 +636,77 @@ function View:staging()
 	local _,reason=Workshop.preview(w.staged)
 	AB.setStatus(self.bay,reason and "staging" or "ready",count)
 end
+-- Every built pad shows its offer (pads beyond the current offers stay idle until the next roll)
+-- The beams of the last roll reveal (fading after settleAt): run them to the end and clean up
+function View:finishRoll()
+	local show=self.rollShow
+	if not show then return end
+	self.rollShow=nil
+	show:runTo(show.duration)
+	show:cleanup()
+end
 function View:offers()
 	local w=self.data
 	for i,slot in Parts.SLOTS do
-		local mode=if w.sold[slot] then "sold" elseif w.offers[slot] then "offer" else "idle"
-		Parts.setState(self.rollArea["PartPad_"..i],{mode=mode,tier=w.offers[slot]},{homeColor=self.color})
+		for k=1,4 do
+			local pad=self.rollArea:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
+			if pad then
+				local tier=w.offers[slot] and w.offers[slot][k]
+				local mode=if tier and w.sold[slot][k] then "sold" elseif tier then "offer" else "idle"
+				-- 12-01: the card only shows the price (no NEED x / GET COINS)
+				local price=tier and E.PRICE[slot][tier]
+				Parts.setState(pad,{mode=mode,tier=tier,price=price,name=tier and T.part(slot,tier)},{homeColor=self.color})
+			end
+		end
+	end
+	-- The odds sign shows the odds for the current total luck (paid random items must publish their odds)
+	-- 12-05: tiers not open yet show a lock and the planet that opens them (REACH MARS / REACH ???) instead of 0.0%
+	if OddsBoard and self.oddsSign and self.ctx then
+		OddsBoard.set(self.oddsSign,self.ctx.odds,self.ctx.luck,Workshop.tierLocks(self.maxDest,self.maxDest))
+	end
+	-- S2 board: luck level and pads per part; past level 3 the next pad is the Robux pass (3 → 4)
+	local board=RollBoard and self.rollArea:FindFirstChild("RollBoard")
+	if board then
+		local luck,nextLuck=E.LUCK[w.luckLv],E.LUCK[w.luckLv+1]
+		local rolls,nextRolls=E.ROLLS[w.rollsLv],E.ROLLS[w.rollsLv+1]
+		local extra=self.passes and self.passes.extraPad
+		local pads=rolls.pads+(if extra then 1 else 0)
+		local robux=nextRolls==nil and not extra
+		-- 12-01: prices only (no NEED x / GET COINS); 12-03: the upgrades are bought by clicking the price capsules
+		-- 12-05: before Mars the LUCK capsule reads REACH MARS (luckLock, art's grey MAX look)
+		RollBoard.set(board,{luck=luck.mult,luckNext=nextLuck and nextLuck.mult,luckPrice=luck.cost,luckLevel=w.luckLv,
+			luckLock=Workshop.tierLocks(self.maxDest,self.maxDest)[3],
+			rolls=pads,rollsNext=if nextRolls then nextRolls.pads+(if extra then 1 else 0) elseif robux then pads+1 else nil,
+			rollsPrice=if nextRolls then rolls.cost elseif robux then E.PASS_ROBUX.extraPad else nil,rollsRobux=robux})
 	end
 end
-function View:update(w,op,slot,reason,streak,best)
+function View:padsUnlocked(pads)
+	-- Art F3 plays the floor-slide / pad-rise show inside PartPad.setRows
+	if Parts.setRows then Parts.setRows(self.rollArea,pads,true) end
+	sound.chord("unlock")
+	if sound.has and sound.has("padRise") then sound.play("padRise") end -- art A7: the pads rising
+	self.tell(("ROLLS UPGRADED · %d PADS PER SLOT FROM THE NEXT ROLL"):format(pads))
+end
+function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	local prev=self.data
+	self.passes=passes or self.passes
+	local prevBots=self.bots
+	self.bots=bots or self.bots
+	local litBefore=self.indexView.data and table.clone(self.indexView.data.index.robots) or {}
+	self.indexView:update(index,maxDest)
 	self.data=w
+	self.maxDest=maxDest or 0
+	self.ctx=ctx or Workshop.context({workshop=w})
 	self.busy=false
 	local p=Workshop.preview(w.staged) or Rules.performance(w.pad or Rules.basic)
-	self.progress.Text=w.jupiter and "木星  ✓ 已解锁" or ("木星  Δv %d / 900"):format(math.round(p.dv or 0))
-	self.streakText.Text=("连续完美 %d · 最佳 %d"):format(streak,best)
-	if op=="error" then self.tell(reason) self:render() self:controls() return end
+	-- Next planet beyond the farthest one reached, and how far the staged rocket gets towards it
+	local target=E.PLANETS[math.max(self.maxDest,p.destIndex or 0)+1]
+	self.progress.Text=if target then ("NEXT: %s  Δv %s / %s"):format(T.where(target.key,self.maxDest),T.n(p.dv or 0),T.n(target.dv)) else "ALL 6 PLANETS ✓"
+	self.streakText.Text=("PERFECT STREAK %d · BEST %d"):format(streak,best)
+	if op=="error" then self:holdCoins(false) self.tell(reason) self:render() self:controls() return end
 	if op=="init" then
+		-- Art S1: raise the pad rows the player has (PartPad.setRows exists once the stepped part area is in)
+		if Parts.setRows then Parts.setRows(self.rollArea,self.ctx.pads) end
 		self:staging()
 		self:offers()
 		JR.setUnlocked(w.jupiter and 1 or 0)
@@ -359,6 +715,8 @@ function View:update(w,op,slot,reason,streak,best)
 			local rebuilt=RK.build(w.pad,self.color,old:GetPivot(),self.area)
 			old:Destroy()
 			rebuilt.Name="PadRocket"
+			-- 12-04 (art): a rocket that has flown sits on the pad with its T4 solar wings folded (fresh from the bay they stay open)
+			if RK.setWings and RK.hasWings(rebuilt) and self.maxDest>0 then RK.setWings(rebuilt,true) end
 			local arms=self.area:WaitForChild("CatchArms")
 			Arms.setPose(arms,Catch.fitClose(arms,rebuilt))
 		end
@@ -366,41 +724,118 @@ function View:update(w,op,slot,reason,streak,best)
 	elseif op=="roll" then
 		self.animating=true
 		self:controls()
+		self:finishRoll() -- the last roll's beams may still be fading: finish and clean them first so nothing is left
 		sound.play("roll",self.rollPart)
+		-- 12-05 (art, random hologram reveal): every row turns at once (w.offers, back rows too), in real time. Buying
+		-- opens at show.settleAt (all pads settled, price cards out); the beams fade on in the background to show.duration.
 		local show=RR.prepare(self.rollArea,w.offers,{homeColor=self.color})
+		self.rollShow=show
 		local start=os.clock()
 		repeat
-			show:runTo(math.min(1,(os.clock()-start)/1.2)*show.duration)
+			show:runTo(math.min(os.clock()-start,show.duration))
 			Run.RenderStepped:Wait()
-		until os.clock()-start>=1.2
-		show:runTo(show.duration)
-		show:cleanup()
+		until os.clock()-start>=show.settleAt
+		show:runTo(math.min(os.clock()-start,show.duration))
 		sound.chord("reveal")
-		self:offers()
+		self:offers() -- 12-05: PartPad.setState is idempotent (art), so pads RollReveal already settled keep their part and bump
 		self:staging()
 		self.animating=false
-		self:open("roll")
-		self.tell(w.rolls==1 and "首抽赠送 · 大燃料舱已入包，回组装舱替换基础燃料舱" or "部件已揭晓")
+		task.spawn(function()
+			while self.rollShow==show and os.clock()-start<show.duration do
+				show:runTo(os.clock()-start)
+				Run.RenderStepped:Wait()
+			end
+			if self.rollShow==show then self:finishRoll() end
+		end)
+		-- 12-01: no result panel, the parts wait on their pads; the first legendary of each slot gets a callout
+		local legend
+		for _,s in Parts.SLOTS do
+			if w.legend and w.legend[s] and not (prev and prev.legend and prev.legend[s]) then legend=s end
+		end
+		if legend then
+			sound.chord("unlock")
+			self.tell("LEGENDARY PART APPEARED! · "..T.part(legend,5))
+		else
+			self.tell(w.rolls==1 and "FREE GIFT · Large Fuel Tank is in your bag, put it in at the WORKSHOP" or "PARTS REVEALED · walk up to a part and press E to buy")
+		end
 	elseif op=="buy" then
 		sound.play("buy")
 		self.animating=true
 		self:controls()
-		local i=table.find(Parts.SLOTS,slot)
+		local i,k=table.find(Parts.SLOTS,slot),self.lastBuy or 1
+		local pad=self.rollArea:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
 		local root=Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if root then RR.buy(self.rollArea["PartPad_"..i],root,{homeColor=self.color}) end
+		if root and pad then RR.buy(pad,root,{homeColor=self.color}) end
 		self:offers()
 		self.animating=false
-		self.tell("已购买 · "..Parts.NAMES[slot][w.offers[slot]].."已入背包")
+		self.tell("BOUGHT · "..T.part(slot,w.offers[slot][k]).." is in your bag")
 	elseif op=="testKit" then
 		self:close()
 		self:staging()
 		JR.setUnlocked(w.jupiter and 1 or 0)
+		self:newReach(w,prev)
 	elseif op=="testLevel" then
-		self.tell(("测试支架已切换到 L%d · %s"):format(w.level,Arms.LEVELS[w.level].name))
+		self.tell(("TEST CATCHER L%d · %s"):format(w.level,T.CATCHER[w.level]))
+		if CatchUpgrade then CatchUpgrade.play(self.area,w.level) end
+		self:fitArms(w.level)
+	elseif op=="testLuck" or op=="upgradeLuck" then
+		if op=="upgradeLuck" then sound.chord("unlock") end
+		self:offers()
+		self.tell(("TOTAL LUCK %gx · chances updated"):format(self.ctx.luck))
+	elseif op=="sell" or op=="sellDuplicates" then
+		self.tell(op=="sell" and "SOLD" or "DUPES SOLD")
+		self:sellShow(prev,w,op)
+	elseif op=="hatch" then
+		-- F5 egg-opening show at the egg stand (art EggShow), then the U6 result overlay; new kinds get a red dot on ROBOTS
+		local old={}
+		for _,r in prevBots and prevBots.robots or {} do old[r.uid]=true end
+		local got={}
+		for _,r in self.bots.robots do if not old[r.uid] then table.insert(got,r) end end
+		self.newRobots=self.newRobots or {}
+		for _,r in got do if not litBefore[r.id] then self.newRobots[r.id]=true end end
+		-- the stand = the ShopSlots model the egg prompt hangs on (ShopKind "eggs")
+		local stand=self.eggPart
+		while stand and stand.Parent~=self.home.ShopSlots do stand=stand.Parent end
+		if #got>0 and EggShow and stand and slot then
+			self:close()
+			self.animating=true
+			self:controls()
+			task.spawn(function()
+				local ids={}
+				for _,r in got do table.insert(ids,r.id) end
+				local ok,err=pcall(EggShow.play,{stand=stand,egg=slot,robots=ids})
+				if not ok then warn("EggShow",err) end
+				self.animating=false
+				Pages.hatch(self,got,litBefore)
+			end)
+		elseif #got>0 then
+			sound.chord("unlock")
+			Pages.hatch(self,got,litBefore)
+		end
+	elseif op=="claimIndex" then
+		if not self.indexView:claimed() then sound.chord("unlock") end
+		local bonus=index and index.bonus
+		self.tell(bonus and ("INDEX BONUS +%s COINS%s"):format(percent(bonus.coin),bonus.luck>0 and (" · +%gx LUCK"):format(bonus.luck) or "") or "CLAIMED")
+	elseif op=="equip" or op=="unequip" or op=="equipBest" then
+		sound.play("buy")
+	elseif op=="skipEgg" then
+		self:close()
+		self.tell(self:hint())
 	elseif op=="testCoins" then
-		self.tell("测试金币已到账")
+		self.tell("TEST COINS ADDED")
+	elseif op=="grant" then
+		-- art A7: the Robux purchase cue (the old claim chord until the bank has it)
+		if sound.has and sound.has("robuxOk") then sound.play("robuxOk") else sound.chord("claim") end
+		self.tell("THANK YOU! PURCHASE ADDED")
+	elseif op=="passes" then
+		self.tell("PASSES UPDATED")
+	elseif op=="testEvent" then
+		self.tell("TEST · KUN ARRIVES IN 5s · LAUNCH NOW!")
+	elseif op=="dismissHint" then
+		self.tell(self:hint())
 	elseif op=="assemble" then
 		self:close()
+		self:newReach(w,prev)
 	elseif op=="stage" then
 		self.tell(self:hint())
 		self:staging()
@@ -408,16 +843,111 @@ function View:update(w,op,slot,reason,streak,best)
 			self.animating=true
 			self.panel.Visible=false
 			self:controls()
-			self.tell("木星进入射程！")
+			self.tell("JUPITER IN RANGE!")
 			task.wait(1)
 			sound.chord("unlock")
 			JR.play({camera=true})
 			self.animating=false
 			self:open("unlock")
 		end
-	elseif op=="upgrade" then sound.chord("unlock") self.tell(("支架已升级至 L%d"):format(w.level))
+	elseif op=="upgrade" then
+		sound.chord("unlock")
+		if CatchUpgrade then CatchUpgrade.play(self.area,w.level) end
+		self:fitArms(w.level)
+		self.tell(("CATCHER UPGRADED TO L%d"):format(w.level))
 	end
+	self:dots()
+	self:planets()
+	if op~="init" and op~="error" then self:offers() end -- odds sign, price cards and the Roll board follow every snapshot
 	self:render()
 	self:controls()
+end
+-- U14 red dots: index entries lit since joining (not seen yet), robot kinds hatched since the bag was last opened
+function View:dots()
+	local n=self.indexView:unseen()
+	R.reddot(self.tiles.INDEX,if n>0 then n else false)
+	local k=0
+	for _ in self.newRobots or {} do k+=1 end
+	R.reddot(self.tiles.ROBOTS,if k>0 then k else false)
+end
+-- Locked planets (art S4): Mars, Saturn, Uranus and Neptune drop their lock look once the farthest planet reached gets there
+-- (same parts JupiterReveal hides for Jupiter: shields, lock icon, lock label, lock glow; the orbit gate goes to normal).
+-- Jupiter itself stays with JupiterReveal (unlocked when a staged rocket can reach it). Client only, never re-locks.
+-- 12-01: a planet also opens as soon as an assembled rocket can reach it (workshop.reach).
+function View:planets()
+	local planets=workspace:FindFirstChild("OrbitWorld") and workspace.OrbitWorld:FindFirstChild("Planets")
+	if not planets then return end
+	self.openPlanets=self.openPlanets or {}
+	for i,pl in E.PLANETS do
+		local m=pl.key~="moon" and pl.key~="jupiter" and math.max(self.maxDest or 0,self.data and self.data.reach or 0)>=i and not self.openPlanets[pl.key]
+			and planets:FindFirstChild(pl.key:sub(1,1):upper()..pl.key:sub(2))
+		if m and PR then
+			-- Art F1: unlocked look without the show (save loaded, or a planet skipped on the way): body back to full
+			-- colour, orbit dashes white, shield / lock / label / glow off, gate normal, PlanetFX at full strength
+			self.openPlanets[pl.key]=true
+			PR.setUnlocked(pl.key,1)
+		elseif m then
+			self.openPlanets[pl.key]=true
+			for _,n in {"Shield","ShieldGlow","ShieldHex","LockIcon"} do
+				local part=m:FindFirstChild(n)
+				if part and part:IsA("BasePart") then part.LocalTransparencyModifier=1 end
+			end
+			for _,path in {{"LabelAnchor","LockLabel"},{"GlowAnchor","LockGlow"}} do
+				local anchor=m:FindFirstChild(path[1])
+				local gui=anchor and anchor:FindFirstChild(path[2])
+				if gui then gui.Enabled=false end
+			end
+			local gate=m:FindFirstChild("OrbitGate")
+			if gate then Gate.setState(gate,"normal") end
+			-- Art S4 / M5: the planet's feature effects come back to full strength
+			if PlanetFX then PlanetFX.setLocked(m,false) end
+		end
+	end
+end
+-- Assembled rocket (assemble, or the Studio test kit) reaches a new planet for the first time
+function View:newReach(w,prev)
+	-- 12-01: a rocket that can reach a new planet opens that planet (shield and lock drop in self:planets());
+	-- Jupiter keeps its own reveal (JupiterReveal when it is staged)
+	local reach=w.reach or 0
+	local planet=E.PLANETS[reach]
+	if planet and reach>=2 and planet.key~="jupiter" and reach>math.max(prev and prev.reach or 0,self.maxDest) then
+		sound.chord("unlock")
+		self.tell(("%s IN RANGE! · LAUNCH to fly there"):format(T.planet(planet.key)))
+		-- Art F1: the farthest new planet plays its unlock show once the assembly show is over (FirstFlight calls
+		-- self:revealPlanet() after AssemblyShow); any planet skipped on the way just opens in self:planets()
+		if PR and not (self.openPlanets and self.openPlanets[planet.key]) then
+			self.openPlanets=self.openPlanets or {}
+			self.openPlanets[planet.key]=true
+			self.pendingReveal=planet.key
+			-- the assemble event usually comes right with this snapshot; if no assembly show starts, play it now
+			task.delay(0.5,function() if not self.assembling then self:revealPlanet() end end)
+		end
+	end
+end
+-- Art F1: play the unlock show queued by an assemble snapshot (camera on the planet, ~6 s)
+function View:revealPlanet()
+	local key=self.pendingReveal
+	if not (key and PR) then return end
+	self.pendingReveal=nil
+	self.animating=true
+	self:controls()
+	self.tell(("%s IN RANGE!"):format(T.planet(key)))
+	sound.chord("unlock")
+	PR.play(key,{camera=true})
+	self.animating=false
+	self:controls()
+end
+-- U19: a new planet was reached (FirstFlight calls this after the receipt is claimed)
+function View:unlock(key)
+	local index=E.PLANET_INDEX[key]
+	if not index then return end
+	sound.chord("unlock")
+	Pages.unlock(self.gui,key,Pages.unlockText(index))
+end
+-- 12-03 (art planet reveal): the first landing that reaches Mars (MaxDest 2) makes Jupiter and every planet after it appear;
+-- FirstFlight calls this once, after the U19 banner (2.5 s) is gone. Only that landing has "mars" in firsts, so it never repeats.
+function View:galaxy()
+	sound.chord("unlock")
+	Pages.announce(self.gui,T.GALAXY[1],T.GALAXY[2])
 end
 return View

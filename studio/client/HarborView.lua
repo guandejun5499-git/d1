@@ -3,12 +3,16 @@ local Http=game:GetService("HttpService")
 local Run=game:GetService("RunService")
 local Build=require(RS.BuildLib)
 local Kit=require(RS.RocketKit)
+local Arms=require(RS.CatchArms)
+local Catch=require(RS.CatchShow)
 local Rules=require(RS.logic.Rules)
 local Flight=require(RS.FlightShow)
 local Assembly=require(RS.AssemblyShow)
 local Bay=require(RS.AssemblyBay)
 local Roll=require(RS.RollReveal)
 local Parts=require(RS.PartPad)
+local E=require(RS.logic.Economy)
+local Route=require(script.Parent:WaitForChild("RouteShow"))
 local Crash=require(RS.CrashShow)
 local visitors=require(RS.VisitorShow)
 local style=require(RS.UIStyle)
@@ -27,6 +31,32 @@ local function clearFlight(v)
 	if v.flight and v.rocket.Parent then v.flight:cleanup() end
 	v.flight=nil
 	v.flightId=nil
+end
+-- Neighbour pads (T4): offers[slot] / sold[slot] are arrays, one entry per pad (PartPad_<i>, back rows PartPad_<i>_<k>)
+local function frontOffers(data)
+	local front={}
+	-- Art F4: RollReveal takes tiers 1–5, so pass the real tier
+	for _,slot in Parts.SLOTS do front[slot]=data.offers and data.offers[slot] and data.offers[slot][1] end
+	return front
+end
+local function showPads(v,roll,data)
+	-- Art S1: a neighbour's raised rows = its pads per part (the length of its last roll)
+	if Parts.setRows then
+		local pads=1
+		for _,slot in Parts.SLOTS do pads=math.max(pads,data.offers and data.offers[slot] and #data.offers[slot] or 1) end
+		Parts.setRows(roll,pads)
+	end
+	for i,slot in Parts.SLOTS do
+		for k=1,4 do
+			local pad=roll:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
+			if pad then
+				local tier=data.offers and data.offers[slot] and data.offers[slot][k]
+				local sold=tier and data.sold and data.sold[slot] and data.sold[slot][k]
+				Parts.setState(pad,{mode=if sold then "sold" elseif tier then "offer" else "idle",tier=tier,
+					price=tier and E.PRICE[slot][tier],name=tier and E.PART_NAMES[slot][tier]},{homeColor=v.color,lite=true})
+			end
+		end
+	end
 end
 local function draw(v,data,now,near)
 	local home=v.home
@@ -60,15 +90,15 @@ local function draw(v,data,now,near)
 				v.rocket:Destroy()
 				v.rocket=Kit.build(eq,v.color,v.cf,area)
 				v.rocket.Name="PadRocket"
+				-- 12-04 (art): a neighbour's rocket on the pad has its T4 solar wings folded and the catcher closed onto it
+				if Kit.setWings and Kit.hasWings(v.rocket) then Kit.setWings(v.rocket,true) end
+				local arms=area:FindFirstChild("CatchArms")
+				if arms then Arms.setPose(arms,Catch.fitClose(arms,v.rocket)) end
 			end
 			if recent and data.event=="roll" then
-				v.reveal=Roll.prepare(roll,data.offers,{homeColor=v.color,lite=true})
+				v.reveal=Roll.prepare(roll,frontOffers(data),{homeColor=v.color,lite=true})
 			else
-				for i,slot in Parts.SLOTS do
-					local pad=roll:FindFirstChild("PartPad_"..i)
-					local tier=data.offers and data.offers[slot]
-					if pad then Parts.setState(pad,{mode=data.sold and data.sold[slot] and "sold" or tier and "offer" or "idle",tier=tier},{homeColor=v.color,lite=true}) end
-				end
+				showPads(v,roll,data)
 			end
 			local staged=data.staged or {}
 			local filled=0
@@ -101,26 +131,28 @@ local function draw(v,data,now,near)
 		v.reveal:runTo(v.reveal.duration*fraction)
 		if fraction==1 then
 			v.reveal:cleanup() v.reveal=nil
-			for i,slot in Parts.SLOTS do
-				if data.sold[slot] then Parts.setState(roll["PartPad_"..i],{mode="sold"},{lite=true}) end
-			end
+			showPads(v,roll,data)
 		end
 	end
 	local f=data.flight
 	if not f then return end
 	if not v.flight then
 		v.rocket.Parent=area
-		v.flight=Flight.prepare(v.rocket,v.cf,f.plan.legs,{speed=f.plan.speed,fromPad=true,worldFever=false,live=true,launchArea=area,landing="crash"})
+		-- Art F2 (12-02): the neighbour's rocket flies the same gate sequence from its pad (FS time = server time)
+		v.flight=Flight.prepare(v.rocket,v.cf,nil,{plan=Route.showPlan(f.plan),t0=0,speed=f.plan.speed,fromPad=true,worldFever=false,live=true,launchArea=area,landing="crash"})
 		v.flightId=f.id
 		if near and now-f.clock.wall<1 then visitors.cheer(v.cf.Position,1.2) Sound.play("launch",area.LaunchPad.FlameHole) end
 	end
 	local show=v.flight
-	if show.fever~=f.fever then show:setFever(f.fever,f.body or "moon") end
+	if show.fever~=f.fever then show:setFever(f.fever,Route.feverBody(f.body or "moon")) end
 	if f.catch and show.catchShow then show.catchShow.result=f.catch show.catchShow.inputLead=f.lead end
-	local t=math.clamp(Rules.position(f.clock,now),0,show.duration)
-	show:runTo(t)
-	local lap=0
-	for i,segment in f.plan.laps do if t>=segment.start then lap=i end end
+	local t=math.max(Rules.position(f.clock,now),0)
+	show:runTo(math.clamp(t,0,show.duration))
+	-- Pilot tag counts destination laps only (flyby gates are not laps)
+	local lap,laps=0,0
+	for _,segment in f.plan.laps do
+		if segment.kind=="lap" then laps+=1 if t>=segment.start then lap+=1 end end
+	end
 	if not v.tag or v.tag.Parent~=v.rocket then
 		v.tag=Instance.new("BillboardGui")
 		v.tag.Name="Pilot"
@@ -132,13 +164,13 @@ local function draw(v,data,now,near)
 		label.Size=UDim2.fromScale(1,1)
 		label.BackgroundTransparency=1 label.Font=style.font label.TextStrokeTransparency=.2 label.TextColor3=v.color
 	end
-	v.tag.TextLabel.Text=data.name.."  "..lap.."/"..#f.plan.laps
+	v.tag.TextLabel.Text=data.name.."  "..lap.."/"..laps
 end
 function Harbor.start(folder,own,gui)
 	local roster=Instance.new("TextButton",gui)
 	roster.Name="HarborRoster"
 	roster.Position=UDim2.new(1,-112,0,4) roster.Size=UDim2.fromOffset(108,28)
-	roster.Text="同服家园 ▾"
+	roster.Text="NEIGHBORS ▾"
 	style.apply(roster)
 	local panel=Instance.new("TextLabel",gui)
 	panel.Position=UDim2.new(1,-190,0,36) panel.Size=UDim2.fromOffset(186,150)
@@ -154,7 +186,7 @@ function Harbor.start(folder,own,gui)
 			v.data=json and Http:JSONDecode(json)
 			local lines={}
 			for k=0,5 do local seat=seats[k] local d=seat and seat.data
-				if d then table.insert(lines,("%s%s   %d 金币"):format(k==own and "★ " or "",d.name,d.coins)) end
+				if d then table.insert(lines,("%s%s   %d COINS"):format(k==own and "★ " or "",d.name,d.coins)) end
 			end
 			panel.Text=table.concat(lines,"\n")
 		end
