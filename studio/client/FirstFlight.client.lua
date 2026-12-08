@@ -42,13 +42,12 @@ local function widget(class,name,pos,size)
 	limit.MaxTextSize=22
 	return v
 end
--- Status line (12-01: Roblox-style white text with a thick outline, no panel)
+-- Status line (12-07 user: moved to the top centre as a night-glass capsule, Notice; important notices are Notice:big banners)
 local info=Instance.new("TextLabel")
-info.Name="Status" info.AnchorPoint=Vector2.new(.5,.5) info.Position=UDim2.fromScale(.5,.22) info.Size=UDim2.fromScale(.88,.05)
-info.TextScaled=true info.TextWrapped=true info.Parent=gui
-Style.R.text(info,24)
-Instance.new("UITextSizeConstraint",info).MaxTextSize=26
+info.Name="Status" info.Parent=gui
 info.Text="LOADING..."
+local notice=require(script.Parent:WaitForChild("Notice")).get(gui)
+notice:attach(info)
 -- U13 coin counter (top right) with the green + that opens the shop
 local balance=Instance.new("Frame")
 balance.Name="Coins" balance.AnchorPoint=Vector2.new(1,0) balance.Position=UDim2.new(1,-14,0,12) balance.Size=UDim2.fromOffset(250,54) balance.Parent=gui
@@ -107,7 +106,7 @@ local claimReceipt -- set once down() exists: the receipt's own CLAIM / OK butto
 local function prompt(part,title)
 	local p=Instance.new("ProximityPrompt")
 	p.ActionText=title
-	p.ObjectText="ORBIT WORKSHOP"
+	p.ObjectText="" -- 12-07 W1: the action says it all (BUILD ROCKET / GET READY)
 	p.MaxActivationDistance=22
 	p.RequiresLineOfSight=false
 	p.Parent=part
@@ -134,8 +133,9 @@ local function action(label,tone,opts)
 	act:set(label or "",tone or "ember",opts)
 	button.Visible=label~=nil
 end
-local function tell(text) info.Text=text end
-tell("Go to the WORKSHOP on the right · press E to check the 4 basic parts")
+-- kind = "event": back to the last standing line after 4 s (Notice)
+local function tell(text,kind) notice:tell(text,kind) end
+tell("Go to BUILD ROCKET on the right · press E to check the 4 basic parts")
 local work=require(script.Parent:WaitForChild("WorkshopView")).new({
 	gui=gui,home=home,bay=bay,area=area,pad=pad,color=color,frame=frame,coins=coins,balance=balance,
 	flights=player.leaderstats.Flights,assemblePrompt=assemblePrompt,padPrompt=padPrompt,
@@ -147,7 +147,10 @@ local work=require(script.Parent:WaitForChild("WorkshopView")).new({
 assemblePrompt.Triggered:Connect(function()
 	if not work.data then return end
 	if work.data.guide=="assembly" then
-		phase="confirm" tell("BASIC ROCKET · Δv 285 · 1 LAP AROUND THE MOON") action("ASSEMBLE")
+		-- 12-08 (user): E builds the first rocket straight away (no BUILD ROCKET button at the bottom any more);
+		-- phase "confirm" stays until the server answers, so a retry still sends the player back to the bay
+		phase="confirm" tell("BASIC ROCKET · Δv 285 · 1 LAP AROUND THE MOON")
+		work:command("assemble")
 	else work:open("bay") end
 end)
 padPrompt.Triggered:Connect(function()
@@ -165,7 +168,7 @@ padPrompt.Triggered:Connect(function()
 		if player.leaderstats.Flights.Value>0 and not work.data.superSeen then
 			tip="NEW · SUPER LAUNCH! Hold past green, let go at the 3rd rainbow mark for +60%"
 		end
-		tell(different and "New parts in the WORKSHOP · ASSEMBLE first, or launch now" or tip)
+		tell(different and "New parts in BUILD ROCKET · build first, or launch now" or tip)
 	end
 end)
 cancel.Activated:Connect(function()
@@ -178,7 +181,7 @@ cancel.Activated:Connect(function()
 	tell(work:hint())
 end)
 local launch,flight,clock,plan,id,chargeStart,holding
-local lapIndex,landing,streak,received,visualDone,lateCatch
+local lapIndex,landing,streak,received,visualDone,lateCatch,catchSent
 local shards={}
 local now=function() return workspace:GetServerTimeNow() end
 local function fire(kind,i,j) net:FireServer(kind,now(),id,i,j) end
@@ -195,6 +198,28 @@ local function restore()
 	if char then camera.CameraSubject=char:FindFirstChildOfClass("Humanoid") end
 end
 local RECEIPT_TIMEOUT=20
+local CATCH_CONFIRM=.6 -- 12-08: longest wait at touchdown for a catch press the server has not answered yet
+-- Repair crew before the receipt arrives (Robots.repairer on the client's robot view)
+local function localRepair()
+	local bots=work and work.bots
+	if not bots then return {} end
+	local byUid={}
+	for _,r in bots.robots do byUid[r.uid]=r end
+	local list={}
+	for i,uid in bots.equipped do
+		local r=byUid[uid]
+		local info=r and Robots.info(r.id)
+		if info then table.insert(list,{id=r.id,rarity=info.rarity,coin=info.coin,i=i}) end
+	end
+	table.sort(list,function(a,b)
+		if a.rarity~=b.rarity then return a.rarity>b.rarity end
+		if a.coin~=b.coin then return a.coin>b.coin end
+		return a.i<b.i
+	end)
+	local ids={}
+	for _,x in list do table.insert(ids,x.id) end
+	return ids
+end
 local function finish()
 	if not visualDone then return end
 	if not received then
@@ -321,7 +346,7 @@ local function down(input,pos)
 		if pos and kun:click(pos,input.UserInputType==Enum.UserInputType.Touch,function(event,orb) net:FireServer("kunClaim",now(),event,orb) end) then return end
 		local t=Rules.position(clock,now())
 		if t>=plan.landStart then
-			if not landing and t<=plan.duration then fire("catch") end
+			if not landing and t<=plan.duration then fire("catch") catchSent=true end
 		elseif lapIndex then
 			if pos then
 				for j,shard in shards do
@@ -397,7 +422,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		elseif a=="assemble" and phase=="confirm" then
 			phase="bay"
 			action(nil)
-			tell("Go to the WORKSHOP and press E to assemble")
+			tell("Go to BUILD ROCKET and press E to build")
 		end
 	elseif kind=="assemble" then
 		phase="assembly"
@@ -420,7 +445,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		holding=nil
 		gauge:hide(act)
 		phase="launch"
-		landing,lapIndex,received,visualDone,lateCatch=nil,nil,nil,false,false
+		landing,lapIndex,received,visualDone,lateCatch,catchSent=nil,nil,nil,false,false,false
 		if chargeAudio then chargeAudio:Destroy() chargeAudio=nil end
 		Sound.play(b=="super" and "super" or "launch",pad)
 		table.clear(beats)
@@ -562,17 +587,25 @@ Run.RenderStepped:Connect(function(dt)
 			Sound.fever(false) border.Visible=false fever:stop(false)
 			action(nil)
 			task.spawn(function()
-				-- Allow the server to confirm a last-frame catch before choosing crash FX (bounded wait).
+				-- 12-08 (user): a missed catch crashes on touchdown, without waiting for the receipt (settlement + save).
+				-- Only a catch press still on its way gets a short wait (a last-frame catch can be confirmed after touchdown);
+				-- a confirmed catch still waits for the receipt as before.
 				local waited=os.clock()
-				while not received and os.clock()-waited<RECEIPT_TIMEOUT do task.wait() end
+				if not landing and catchSent then
+					while not landing and not received and os.clock()-waited<CATCH_CONFIRM do task.wait() end
+				end
+				if landing then
+					while not received and os.clock()-waited<RECEIPT_TIMEOUT do task.wait() end
+				end
 				local result=received and received.result or landing or "crash"
 				-- Crash repair: 12-04 every equipped robot flies in (art F6: opts.robots, lead = opts.robot = robots[1]); without
 				-- a robot (only the first flight) opts.rebuild asks CrashShow to send the rocket back to the bay to be reassembled
 				if result=="crash" then
-					local robots=received and received.repair or {}
+					-- before the receipt: the same list the server sends (equipped robots, rarity then coin bonus first)
+					local robots=received and received.repair or localRepair()
 					if typeof(robots)=="string" then robots={robots} end
 					Sound.play("crash",pad)
-					callout(if #robots>1 then "CRASHED · ROBOTS TO THE RESCUE" elseif #robots==1 then "CRASHED · ROBOT TO THE RESCUE" else "CRASHED · BACK TO THE WORKSHOP",Color3.fromRGB(255,160,90))
+					callout(if #robots>1 then "CRASHED · ROBOTS TO THE RESCUE" elseif #robots==1 then "CRASHED · ROBOT TO THE RESCUE" else "CRASHED · BACK TO BUILD ROCKET",Color3.fromRGB(255,160,90))
 					crash.play(area,flight.rocket,{robots=robots,robot=robots[1],rebuild=#robots==0})
 				else
 					-- L4 (12-04): close the catcher arms if the confirmation came after touchdown, then let the close

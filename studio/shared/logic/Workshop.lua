@@ -113,6 +113,11 @@ function Workshop.duplicates(w)
 	return out
 end
 
+-- 12-07 W1: the first roll's Large Fuel Tank (tank pad 1) is the guide's gift: its pad shows FREE GIFT, not SOLD
+function Workshop.isGift(w,slot,k)
+	return w.rolls==1 and slot=="tank" and k==1
+end
+
 function Workshop.preview(staged)
 	for _,slot in E.SLOTS do
 		if not staged[slot] then return nil, "NEED A "..T.SLOT[slot] end

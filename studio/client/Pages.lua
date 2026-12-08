@@ -3,7 +3,7 @@
 	WorkshopView 把辅助函数传进来（require(...)(helpers)），这里按原画 A-F1-1 ~ A-F1-4 搭各页的版式，只用 UIStyle.R 控件和 logic.Text 英文。
 	  roll    U1 Roll 升级（12-04 简化：幸运 / 点位两张卡，图标同场景升级牌，只有数值变化和价格按钮）
 	  sell    U4 回收站（左：重复件 / 单件清单，右：选中部件 + SELL 1，底部 SELL ALL DUPES）
-	  egg     U5 开蛋页（左：这颗蛋里有，右：蛋 + 翻页 + HATCH 1 / 3）      hatch  U6 开蛋结果（全屏光芒 + 卡片 + EQUIP / OK）
+	  egg     U5 开蛋页（12-08 改版：左蛋卡 + 悬停详情小窗，右：大蛋 + HATCH 1 / 3）      hatch  U6 开蛋结果（全屏光芒 + 卡片 + EQUIP / OK）
 	  robots  U7 机器人背包 / 装备                         shop   U9 金币包 / U10 通行证（两个页签）
 	  bay/bag U11 组装舱（部位页签 + 部件卡 + 航线）       upgrade U12 支架升级牌
 	  receipt U16 结算单（正常 / 坠毁 · 保底金币）         unlock U19 新星球解锁提示
@@ -473,8 +473,80 @@ return function(H)
 		button(S.foot, if #dupes > 0 then ("SELL ALL DUPES · %s"):format(T.n(total)) else "NO DUPES", "danger", function() view:command("sellDuplicates") end,
 			{ enabled = #dupes > 0, icon = "coin", size = UDim2.fromScale(1, 1) })
 	end
-	------------------------------------------------------------------ U5 · Hatch
+	------------------------------------------------------------------ U5 · Hatch (12-08 U5 redesign, user approved the art's web mock-up)
+	-- Left: one card per egg (spinning egg, name, price; locked: lock + REACH planet); tap = pick it (gold outline).
+	-- Detail tip: mouse over a card for 0.15 s (touch: the tap that picks it) shows every robot inside: rarity dot, model
+	-- (black silhouette and ??? until hatched), coin / luck bonus, chance. Next to the card, never off screen; a touch
+	-- anywhere else closes it. Right: the picked egg, UNLOCKED / REACH line, HATCH 1 / HATCH 3 (no page arrows or dots).
+	local UIS = game:GetService("UserInputService")
 	local function eggOpen(view, egg) return (view.maxDest or 0) >= egg.unlock end
+	local function hideEggTip(view)
+		if view.eggTip then view.eggTip.Visible = false end
+		view.eggTipCard = nil
+	end
+	P.hideEggTip = hideEggTip
+	local function showEggTip(view, card, egg)
+		local gui = view.gui
+		if not card.Parent then return end
+		local tip = view.eggTip
+		if not tip or not tip.Parent then
+			tip = new("Frame", { Name = "EggTip", BackgroundColor3 = Color3.fromHex("0B0E26"), BorderSizePixel = 0, ZIndex = 60, Visible = false }, gui)
+			corner(tip, UDim.new(0, 14))
+			outline(tip, 3)
+			view.eggTip = tip
+		end
+		for _, c in tip:GetChildren() do if c:IsA("GuiObject") or c:IsA("UIListLayout") or c:IsA("UIPadding") then c:Destroy() end end
+		local lit = view.indexView.data and view.indexView.data.index.robots or {}
+		local W, RH, GAP = 260, 36, 4
+		new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }, tip)
+		new("UIListLayout", { Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder }, tip)
+		label(tip, T.EGG[egg.key] .. " · INSIDE", 18, nil, { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 1, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 61 })
+		new("Frame", { BackgroundColor3 = Color3.fromHex("2C3A7A"), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 2), LayoutOrder = 2, ZIndex = 61 }, tip)
+		for rarity, o in egg.odds do
+			local id = egg.key .. "_" .. rarity
+			local known = lit[id]
+			local colors = R.RARITY[T.CARD_RARITY[rarity]] or R.RARITY["普通"]
+			local row = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, RH), LayoutOrder = 2 + rarity, ZIndex = 61 }, tip)
+			local dot = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(10, 10), BackgroundColor3 = colors[1],
+				BorderSizePixel = 0, ZIndex = 62 }, row)
+			corner(dot, UDim.new(1, 0))
+			local chipF = new("Frame", { Position = UDim2.fromOffset(16, 1), Size = UDim2.fromOffset(RH - 2, RH - 2), ZIndex = 62 }, row)
+			R.card(chipF, T.CARD_RARITY[rarity], if known then "own" else "dim")
+			model(chipF, "robot", id, "bot", UDim2.fromScale(0.92, 0.92), UDim2.fromScale(0.5, 0.5), nil, { dark = not known, spin = false })
+			local x = 16 + RH + 6
+			label(row, if known then T.robot(id) else "???", 14, if known then nil else MUTED, { Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x - 56, 0, 18),
+				TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 62 })
+			label(row, ("+%s COINS%s"):format(H.percent(o.coin), o.luck > 0 and (" +%gx LUCK"):format(o.luck) or ""), 12, R.GOLD,
+				{ Position = UDim2.fromOffset(x, 18), Size = UDim2.new(1, -x - 56, 0, 16), TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 62 })
+			label(row, ("%g%%"):format(o.p * 100), 16, colors[1], { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(54, RH),
+				TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, ZIndex = 62 })
+		end
+		local h = 20 + 22 + 2 + #egg.odds * RH + (1 + #egg.odds) * GAP
+		tip.Size = UDim2.fromOffset(W, h)
+		local screen = gui.AbsoluteSize
+		local at = card.AbsolutePosition - gui.AbsolutePosition
+		local x = at.X + card.AbsoluteSize.X + 8
+		if x + W > screen.X - 8 then x = at.X - W - 8 end
+		tip.Position = UDim2.fromOffset(math.clamp(x, 8, math.max(8, screen.X - W - 8)), math.clamp(at.Y, 8, math.max(8, screen.Y - h - 8)))
+		tip.Visible = true
+		view.eggTipCard = card
+	end
+	-- A touch outside the egg cards closes the tip (one listener per view)
+	local function eggTipTouchClose(view)
+		if view.eggTipConn then return end
+		view.eggTipConn = UIS.InputBegan:Connect(function(i)
+			if i.UserInputType ~= Enum.UserInputType.Touch or not (view.eggTip and view.eggTip.Visible) then return end
+			local p = Vector2.new(i.Position.X, i.Position.Y)
+			for _, c in view.eggCards or {} do
+				if c.Parent then
+					local a, s = c.AbsolutePosition, c.AbsoluteSize
+					if p.X >= a.X and p.X <= a.X + s.X and p.Y >= a.Y and p.Y <= a.Y + s.Y then return end
+				end
+			end
+			hideEggTip(view)
+		end)
+	end
 	function P.egg(view, body, w, portrait)
 		local eggs = E.EGGS
 		if not view.eggIndex then
@@ -484,50 +556,60 @@ return function(H)
 		local i = math.clamp(view.eggIndex, 1, #eggs)
 		local egg = eggs[i]
 		local open = eggOpen(view, egg)
-		local lit = view.indexView.data and view.indexView.data.index.robots or {}
 		headerCoins(view)
-		local tabs = {}
-		for k, e in eggs do tabs[k] = { text = T.EGG[e.key], active = k == i, fn = function() view.eggIndex = k view:render() end } end
-		local S = P.split(body, portrait, { tabs = tabs })
-		-- Left: the four robots inside (rarity, chance, name or ??? until hatched, bonus)
-		list(S.list, 8)
-		heading(S.list, "INSIDE THIS EGG", 0)
-		for rarity, o in egg.odds do
-			local id = egg.key .. "_" .. rarity
-			local known = lit[id]
-			pickRow(S.list, { order = rarity, height = 76, rarity = T.CARD_RARITY[rarity], state = if known then "own" elseif open then "dim" else "lock", icon = "bot",
-				model = { "robot", id }, title = if known then T.robot(id) else "???", titleColor = if known then nil else MUTED,
-				sub = ("+%s COINS%s"):format(H.percent(o.coin), o.luck > 0 and (" · +%gx LUCK"):format(o.luck) or ""), subColor = R.GOLD,
-				right = ("%g%%"):format(o.p * 100), right2 = T.RARITY[rarity], rightWidth = 90 })
+		local S = P.split(body, portrait)
+		-- Left: the egg cards
+		cardGrid(S.list, 3, if portrait then 1.15 else 1.3, 10)
+		local keep = view.eggTipKeep -- the card that was tapped: its tip comes back on the rebuilt card
+		view.eggTipKeep = nil
+		view.eggCards = {}
+		eggTipTouchClose(view)
+		for k, e in eggs do
+			local unlocked = eggOpen(view, e)
+			local c
+			c = card(S.list, { order = k, rarity = T.CARD_RARITY[math.min(k, #T.CARD_RARITY)], state = if unlocked then "own" else "lock", icon = "egg_" .. e.key,
+				model = { "egg", e.key }, title = T.EGG[e.key],
+				sub = if unlocked then ("%s COINS"):format(T.n(e.price)) else ("REACH %s"):format(T.where(E.PLANETS[e.unlock].key, view.maxDest)),
+				subColor = if unlocked then R.GOLD else RED, size = UDim2.fromScale(1, 1),
+				fn = function()
+					local touch = UIS:GetLastInputType() == Enum.UserInputType.Touch
+					if touch or view.eggTipCard == c then view.eggTipKeep = k end
+					view.eggIndex = k
+					view:render()
+				end })
+			c.Name = "Egg_" .. e.key
+			if k == i then picked(c) end
+			view.eggCards[k] = c
+			-- mouse over for 0.15 s = the tip (a touch also fires MouseEnter: skipped, the tap shows it)
+			local hover = 0
+			c.MouseEnter:Connect(function()
+				if UIS:GetLastInputType() == Enum.UserInputType.Touch then return end
+				hover += 1
+				local n = hover
+				task.delay(0.15, function() if hover == n and c.Parent then showEggTip(view, c, e) end end)
+			end)
+			c.MouseLeave:Connect(function()
+				hover += 1
+				if view.eggTipCard == c then hideEggTip(view) end
+			end)
 		end
-		-- Right: the egg, its name and unlock line, arrows + page dots; bottom: HATCH 1 / HATCH 3
+		if keep and view.eggCards[keep] then
+			local c, e = view.eggCards[keep], eggs[keep]
+			task.spawn(function()
+				Run.RenderStepped:Wait() -- AbsolutePosition after the grid lays out
+				if c.Parent then showEggTip(view, c, e) end
+			end)
+		end
+		-- Right: the egg, its name and unlock line; bottom: HATCH 1 / HATCH 3
 		local d = S.detail
 		line(d, T.EGG[egg.key], nil, 0, 0.1, 34)
 		line(d, if open then ("UNLOCKED · %s EACH"):format(T.n(egg.price)) else ("REACH %s TO UNLOCK"):format(T.where(E.PLANETS[egg.unlock].key, view.maxDest)),
 			if open then R.GREEN else RED, 0.11, 0.06, 20)
 		-- 12-04 (controller): stage taller and the egg bigger, the HATCH 3 note just above the foot, so the column has no empty band
 		local stage = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0, 0.17), Size = UDim2.fromScale(1, if w.guide == "egg" then 0.6 else 0.68), ZIndex = z(d) }, d)
-		-- 12-04: the blue pedestal capsule under the egg was removed (empty, read as a button with no text)
 		local big = model(stage, "egg", egg.key, "egg_" .. egg.key, UDim2.fromScale(0.8, 0.94), UDim2.fromScale(0.5, 0.47), nil, { dark = not open, zoom = 1.25 })
 		if big:IsA("ImageLabel") then big.ImageColor3 = if open then WHITE else Color3.fromRGB(60, 64, 96) end
 		if not open then icon(stage, "lock", UDim2.fromScale(0.2, 0.2), UDim2.fromScale(0.5, 0.46)) end
-		for _, side in { -1, 1 } do
-			if eggs[i + side] then
-				local arrow = new("TextButton", { Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(if side < 0 then 0.08 else 0.92, 0.46),
-					Size = UDim2.fromOffset(42, 42), BackgroundColor3 = WHITE, ZIndex = stage.ZIndex + 3 }, stage)
-				corner(arrow, UDim.new(1, 0))
-				outline(arrow, 3)
-				label(arrow, if side < 0 then "<" else ">", 26, R.OUT, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = arrow.ZIndex + 1 }).TextStrokeTransparency = 1
-				tap(arrow, function() view.eggIndex = i + side view:render() end)
-			end
-		end
-		local dotsBar = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(80, 10),
-			ZIndex = stage.ZIndex }, stage)
-		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 8) }, dotsBar)
-		for k in eggs do
-			local dot = new("Frame", { LayoutOrder = k, Size = UDim2.fromOffset(10, 10), BackgroundColor3 = if k == i then WHITE else MUTED, ZIndex = dotsBar.ZIndex + 1 }, dotsBar)
-			corner(dot, UDim.new(1, 0))
-		end
 		if w.guide ~= "egg" then line(d, "HATCH 3 = 3x the price, saves time", MUTED, 0.9, 0.06, 16) end -- the guide's SKIP button takes that place
 		if w.guide == "egg" then
 			button(d, "SKIP FOR NOW", "slate", function() view:command("skipEgg") end, { size = UDim2.new(0.6, 0, 0, 32),
@@ -779,83 +861,312 @@ return function(H)
 		end
 	end
 
-	------------------------------------------------------------------ U11 · Workshop (bay) / parts bag
+	------------------------------------------------------------------ U11 · BUILD ROCKET (12-07 W1, user approved; was the WORKSHOP page)
+	-- Left: ALL / NOSE / TANK / ENGINE / FINS tabs and a grid of owned parts only (slot order, then tier high → low). A card is
+	-- the rarity background, the art's static 3D part (RocketKit.part), the tier badge and ✓ (in the rocket) or the count; the
+	-- name and numbers show in a tip (mouse over, or hold 0.35 s on touch; a tap still puts the part in).
+	-- Right: the assembly bay's cyan hologram between the four slot boxes (filled: part + red X to take it out; empty: breathing
+	-- cyan outline, big +, PICK A PART), the route, four numbers and BUILD ROCKET (slate until all four slots are filled).
+	-- compact (phones in landscape / portrait): 4 columns, the slot boxes in one row, the route as one line of text.
+	local BAY_TABS = { "all", "nose", "tank", "engine", "fins" }
+	local BAY_TAB_W = { 0.18, 0.19, 0.19, 0.25, 0.19 } -- by word length, so ENGINE stays on one line in the narrow column
+	local CYAN = Color3.fromHex("5BE7FF")
+	local CYAN_TEXT = Color3.fromHex("8FEFFF")
+	local function tipRows(slot, tier)
+		if slot == "nose" then local v = E.NOSE[tier] return { { "coin", ("x%g COINS"):format(v[3]) }, { "wrench", ("DRAG %g"):format(v[2]) }, { false, ("MASS %g"):format(v[1]) } } end
+		if slot == "tank" then local v = E.TANK[tier] return { { "tank", ("FUEL %g"):format(v[2]) }, { false, ("MASS %g"):format(v[1]) } } end
+		if slot == "engine" then local v = E.ENGINE[tier] return { { "engine", ("THRUST %g"):format(v[2]) }, { "rocket", ("SPEED %g"):format(v[4]) }, { false, ("MASS %g"):format(v[1]) } } end
+		local v = E.FINS[tier]
+		return { { "star", ("PERFECT %.2fs"):format(v[3]) }, { "fins", ("STABILITY %g"):format(v[2]) }, { false, ("MASS %g"):format(v[1]) } }
+	end
+	-- One tip per view, in the ScreenGui (above the panel, not clipped by the grid); next to the card, flips left at the edge
+	local function hideTip(view)
+		if view.partTip then view.partTip.Visible = false end
+		view.tipCard = nil
+		hideEggTip(view) -- U5 egg tip (12-08): WorkshopView closes both through P.hideTip
+	end
+	P.hideTip = hideTip
+	local function showTip(view, card, slot, tier, compact)
+		local gui = view.gui
+		local tip = view.partTip
+		if not tip or not tip.Parent then
+			tip = new("Frame", { Name = "PartTip", BackgroundColor3 = Color3.fromHex("0B0E26"), BorderSizePixel = 0, ZIndex = 60, Visible = false }, gui)
+			corner(tip, UDim.new(0, 14))
+			outline(tip, 3)
+			view.partTip = tip
+		end
+		for _, c in tip:GetChildren() do if c:IsA("GuiObject") or c:IsA("UIListLayout") or c:IsA("UIPadding") then c:Destroy() end end
+		local w = if compact then 184 else 228
+		local gap, rh = if compact then 3 else 4, if compact then 20 else 24
+		local titleH, tierH = if compact then 20 else 24, if compact then 14 else 16
+		new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }, tip)
+		new("UIListLayout", { Padding = UDim.new(0, gap), SortOrder = Enum.SortOrder.LayoutOrder }, tip)
+		label(tip, T.part(slot, tier), if compact then 17 else 20, nil, { Size = UDim2.new(1, 0, 0, titleH), LayoutOrder = 1, TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 61 })
+		label(tip, ("T%d · %s"):format(tier, T.TIER[tier]), if compact then 12 else 14, R.TIER[tier][1], { Size = UDim2.new(1, 0, 0, tierH), LayoutOrder = 2,
+			TextWrapped = false, ZIndex = 61 })
+		new("Frame", { BackgroundColor3 = Color3.fromHex("2C3A7A"), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 2), LayoutOrder = 3, ZIndex = 61 }, tip)
+		local rows = tipRows(slot, tier)
+		for i, r in rows do
+			local row = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, rh), LayoutOrder = 3 + i, ZIndex = 61 }, tip)
+			if r[1] then
+				local img = R.icon(row, r[1], rh - 2)
+				img.AnchorPoint, img.Position = Vector2.new(0, 0.5), UDim2.new(0, 0, 0.5, 0)
+			end
+			label(row, r[2], if compact then 13 else 15, if i == 1 then R.GREEN else nil, { Position = UDim2.fromOffset(rh + 4, 0), Size = UDim2.new(1, -(rh + 4), 1, 0),
+				TextWrapped = false, ZIndex = 62 })
+		end
+		label(tip, T.SLOT[slot], if compact then 11 else 12, MUTED, { Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 20, TextWrapped = false, ZIndex = 61 })
+		local h = 20 + titleH + tierH + 2 + #rows * rh + 14 + (3 + #rows) * gap
+		tip.Size = UDim2.fromOffset(w, h)
+		local screen = gui.AbsoluteSize
+		local at = card.AbsolutePosition - gui.AbsolutePosition
+		local x = at.X + card.AbsoluteSize.X + 8
+		if x + w > screen.X - 8 then x = at.X - w - 8 end
+		tip.Position = UDim2.fromOffset(math.max(8, x), math.clamp(at.Y + 6, 8, math.max(8, screen.Y - h - 8)))
+		tip.Visible = true
+		view.tipCard = card
+	end
+	-- Hover (mouse) and hold (touch) on a part card
+	local function tipOn(view, card, slot, tier, compact)
+		card.MouseEnter:Connect(function() showTip(view, card, slot, tier, compact) end)
+		card.MouseLeave:Connect(function() if view.tipCard == card then hideTip(view) end end)
+		local holding = 0
+		card.InputBegan:Connect(function(i)
+			if i.UserInputType ~= Enum.UserInputType.Touch then return end
+			card:SetAttribute("Held", nil)
+			holding += 1
+			local n = holding
+			task.delay(0.35, function()
+				if holding == n and card.Parent then
+					card:SetAttribute("Held", true)
+					showTip(view, card, slot, tier, compact)
+				end
+			end)
+		end)
+		card.InputEnded:Connect(function(i)
+			if i.UserInputType ~= Enum.UserInputType.Touch then return end
+			holding += 1
+			if view.tipCard == card then hideTip(view) end
+		end)
+	end
+	-- Breathing outline (1.2 s a cycle) on an empty slot box
+	local function breathe(st)
+		st.Thickness, st.Transparency = 2, 0.55
+		Tween:Create(st, TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Thickness = 4.5, Transparency = 0 }):Play()
+	end
+	-- Tutorial arrow (guide "tank"): a bouncing gold ▼ over the Large Fuel Tank card, then over BUILD ROCKET; in the ScreenGui
+	-- so the grid does not clip it, following the target every frame until it is gone
+	local function bayArrow(view, target)
+		if view.bayArrow then view.bayArrow:Destroy() view.bayArrow = nil end
+		if not target then return end
+		local a = label(view.gui, "▼", 44, R.GOLD, { Name = "BayGuideArrow", AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(60, 52), TextWrapped = false,
+			TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 58 })
+		view.bayArrow = a
+		local conn
+		conn = Run.RenderStepped:Connect(function()
+			if not a.Parent or not target.Parent or not view.panel.Visible then
+				conn:Disconnect()
+				if a.Parent then a:Destroy() end
+				return
+			end
+			local at = target.AbsolutePosition - view.gui.AbsolutePosition
+			a.Position = UDim2.fromOffset(at.X + target.AbsoluteSize.X / 2, at.Y + 4 - 8 * math.abs(math.sin(os.clock() * 4)))
+		end)
+	end
 	function P.bay(view, body, w, portrait, editable)
-		local left, right = columns(body, portrait, if portrait then 0.55 else 0.62)
-		local tabs = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), ZIndex = z(left) }, left)
-		for k, slot in SLOTS do
-			local b = new("TextButton", { Text = T.SLOT[slot] .. (if w.staged[slot] then "" else " !"), Position = UDim2.new((k - 1) * 0.25, 0, 0, 0),
-				Size = UDim2.new(0.25, -8, 1, -4), ZIndex = tabs.ZIndex + 1 }, tabs)
-			R.tab(b, view.tab == slot)
-			tap(b, function() view.tab = slot view:render() end)
+		hideTip(view)
+		local compact = portrait or view.gui.AbsoluteSize.Y < 520
+		-- title row: rocket icon left of BUILD ROCKET (WorkshopView.render puts the title back for the other pages)
+		local ti = R.icon(view.panel, "rocket", if compact then 34 else 40)
+		ti.Name = "TitleIcon"
+		ti.Position = UDim2.fromOffset(20, if compact then 12 else 11)
+		view.panelTitle.Position = UDim2.fromOffset(if compact then 60 else 66, 10)
+		local left, right = columns(body, portrait, if portrait then 0.48 elseif compact then 0.47 else 0.38)
+		local canEdit = editable and view.flights.Value > 0
+		-- tabs
+		local tab = if table.find(BAY_TABS, view.tab) then view.tab else "all"
+		local tabs = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), ZIndex = z(left) }, left)
+		local x0 = 0
+		for k, key in BAY_TABS do
+			local b = new("TextButton", { Name = "Tab_" .. key, Text = if key == "all" then "ALL" else T.SLOT[key], Position = UDim2.new(x0, 2, 0, 0),
+				Size = UDim2.new(BAY_TAB_W[k], -4, 1, 0), ZIndex = tabs.ZIndex + 1 }, tabs)
+			x0 += BAY_TAB_W[k]
+			R.tab(b, tab == key)
+			local tl = b:FindFirstChild("Label")
+			if tl then
+				tl.TextScaled, tl.TextWrapped, tl.TextSize = false, false, 13
+				tl.Size = UDim2.new(1, -4, 1, 0)
+				local c = tl:FindFirstChildOfClass("UITextSizeConstraint")
+				if c then c:Destroy() end
+			end
+			tap(b, function() view.tab = key view:render() end)
 		end
-		local slot = view.tab
-		local g = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 0, 0), ZIndex = z(left) }, left)
-		local layout = cardGrid(g, 5, 1.32, 8)
-		local function fitH() g.Size = UDim2.new(1, 0, 0, layout.CellSize.Y.Offset + 4) end
-		fitH()
-		layout:GetPropertyChangedSignal("CellSize"):Connect(fitH)
-		for tier = 1, E.TIERS do
-			local count = w.bag[slot .. "_" .. tier] or 0
-			local has = tier == 1 or count > 0 or w.staged[slot] == tier
-			local canStage = editable and view.flights.Value > 0 and w.staged[slot] ~= tier and (tier == 1 or count > 0)
-			local c = card(g, { order = tier, rarity = tier, state = if has then "own" else "dim", icon = SLOT_ICON[slot], title = if has then T.part(slot, tier) else "???",
-				check = w.staged[slot] == tier, fn = canStage and function() view:command("stage", slot, tier) end or nil })
-			if has then pill(c, if tier == 1 then "x∞" else "x" .. count, nil, UDim2.fromOffset(6, 6)) end
-		end
-		local foot = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 44), ZIndex = z(left) }, left)
-		if editable and w.staged[slot] and view.flights.Value > 0 then
-			button(foot, "TAKE OUT " .. T.SLOT[slot], "slate", function() view:command("stage", slot, 0) end, { size = UDim2.fromOffset(220, 40) })
-		elseif not editable then
-			text(foot, "Go to the WORKSHOP to change parts · RECYCLE to sell", MUTED, { Position = UDim2.fromOffset(4, 10), Size = UDim2.new(1, -8, 0, 20) })
-		end
-		-- Right: ROUTE (planet chain with the destination and laps, Δv bar with the planet marks), then ASSEMBLE
-		local p, reason = Workshop.preview(w.staged)
-		local rb = box(right, { Size = UDim2.new(1, 0, 1, if editable then -66 else 0) }, R.PANEL)
-		text(rb, "ROUTE", nil, { Position = UDim2.fromOffset(14, 10), Size = UDim2.fromOffset(120, 28) })
-		local dest = p and p.destIndex or 0
-		local chain = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 56), Size = UDim2.new(1, -28, 0, 84), ZIndex = rb.ZIndex + 1 }, rb)
-		local line = new("Frame", { BackgroundColor3 = Color3.fromHex("1A1F48"), Position = UDim2.new(0, 10, 0, 33), Size = UDim2.new(1, -20, 0, 4), ZIndex = chain.ZIndex }, chain)
-		-- 12-03: only discovered planets (T.seen) and the staged rocket's own destination are on the chain
-		local shown = {}
-		for k, pl in E.PLANETS do if k <= dest or T.seen(pl.key, view.maxDest) then table.insert(shown, k) end end
-		local span = math.max(1, #shown - 1)
-		local reach = new("Frame", { BackgroundColor3 = R.GOLD, Size = UDim2.fromScale(math.max(0, (math.min(dest, #shown) - 1) / span), 1), ZIndex = chain.ZIndex }, line)
-		reach.Visible = dest > 1
-		for j, k in shown do
-			local pl = E.PLANETS[k]
-			local x = if #shown == 1 then 0.5 else (j - 1) / span
-			local isDest = k == dest
-			local size = if isDest then 40 else 22
-			local d = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(x, if #shown == 1 then 0 elseif j == 1 then 10 elseif j == #shown then -10 else 0, 0, 35), Size = UDim2.fromOffset(size, size),
-				BackgroundColor3 = if k <= dest then PLANET_COLOR[pl.key] else Color3.fromHex("141836"), ZIndex = chain.ZIndex + 2 }, chain)
-			corner(d, UDim.new(1, 0))
-			outline(d, 2.5)
-			text(chain, T.planet(pl.key), if k <= dest then nil else MUTED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(x, if #shown == 1 then 0 elseif j == 1 then 10 elseif j == #shown then -10 else 0, 0, 60),
-				Size = UDim2.fromOffset(66, 16) }, Enum.TextXAlignment.Center, 14)
-			if isDest and p.lapCount then
-				text(chain, ("x%d LAPS"):format(p.lapCount), R.GOLD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(x, 0, 0, 12), Size = UDim2.fromOffset(90, 18) },
-					Enum.TextXAlignment.Center)
+		-- owned parts only: slot order, then tier high → low
+		local owned, total = {}, 0
+		for _, slot in SLOTS do
+			for tier = E.TIERS, 1, -1 do
+				local count = w.bag[slot .. "_" .. tier] or 0
+				if tier == 1 or count > 0 or w.staged[slot] == tier then
+					total += 1
+					if tab == "all" or tab == slot then table.insert(owned, { slot = slot, tier = tier, count = count }) end
+				end
 			end
 		end
-		local dv = p and p.dv or 0
-		text(rb, ("Δv %s"):format(T.n(math.max(dv, 0))), nil, { Position = UDim2.fromOffset(14, 150), Size = UDim2.fromOffset(200, 26) })
-		local top = E.PLANETS[#E.PLANETS].dv * 1.12
-		local track = new("Frame", { BackgroundColor3 = Color3.fromHex("1A1F48"), Position = UDim2.fromOffset(14, 184), Size = UDim2.new(1, -28, 0, 16), ZIndex = rb.ZIndex + 1 }, rb)
-		corner(track, UDim.new(1, 0))
-		local fill = new("Frame", { BackgroundColor3 = WHITE, Size = UDim2.fromScale(math.clamp(dv / top, 0, 1), 1), ZIndex = track.ZIndex + 1 }, track)
-		corner(fill, UDim.new(1, 0))
-		new("UIGradient", { Color = ColorSequence.new(Color3.fromHex("4FD8FF"), Color3.fromHex("A45CFF")) }, fill)
-		for k, pl in E.PLANETS do
-			if k > dest and not T.seen(pl.key, view.maxDest) then continue end
-			new("Frame", { BackgroundColor3 = WHITE, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(pl.dv / top, 0.5), Size = UDim2.fromOffset(2, 24), ZIndex = track.ZIndex + 2,
-				BorderSizePixel = 0 }, track)
+		text(left, ("MY PARTS · %d OWNED"):format(total), R.GOLD, { Position = UDim2.fromOffset(4, 50), Size = UDim2.new(1, -8, 0, 22) }, nil, if compact then 15 else 18)
+		local grid = scroller(left, { Name = "Parts", BackgroundTransparency = 0.35, BackgroundColor3 = R.ROW, Position = UDim2.fromOffset(0, 76), Size = UDim2.new(1, 0, 1, -76) })
+		corner(grid)
+		cardGrid(grid, if compact then 4 else 3, 1, if compact then 6 else 8)
+		local guideCard
+		for i, o in owned do
+			local slot, tier = o.slot, o.tier
+			local c = new("TextButton", { Name = slot .. "_" .. tier, Text = "", AutoButtonColor = false, LayoutOrder = i, ZIndex = z(grid) }, grid)
+			R.card(c, tier, "own")
+			local badge = new("Frame", { BackgroundColor3 = R.OUT, Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(28, 20), ZIndex = c.ZIndex + 4 }, c)
+			corner(badge, UDim.new(1, 0))
+			label(badge, "T" .. tier, 13, R.TIER[tier][1], { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = badge.ZIndex + 1 })
+			model(c, "part", slot .. "_" .. tier, SLOT_ICON[slot], UDim2.new(0.84, 0, 0.8, 0), UDim2.new(0.5, 0, 0.5, 6), nil, { spin = false, color = view.color })
+			if w.staged[slot] == tier then
+				local k = checkMark(c, UDim2.new(1, -4, 0, 4))
+				k.Size = UDim2.fromOffset(22, 22)
+			else
+				local n = new("Frame", { BackgroundColor3 = R.OUT, BackgroundTransparency = 0.2, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, 4),
+					Size = UDim2.fromOffset(30, 20), ZIndex = c.ZIndex + 4 }, c)
+				corner(n, UDim.new(1, 0))
+				label(n, if tier == 1 then "x∞" else "x" .. o.count, 12, nil, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false,
+					ZIndex = n.ZIndex + 1 })
+			end
+			local canStage = canEdit and w.staged[slot] ~= tier
+			tap(c, function()
+				if c:GetAttribute("Held") then c:SetAttribute("Held", nil) return end -- a hold showed the tip: no tap
+				if canStage then hideTip(view) view:command("stage", slot, tier) end
+			end)
+			tipOn(view, c, slot, tier, compact)
+			if slot == "tank" and tier == 2 then guideCard = c end
 		end
-		local info = if p and p.duration then ("TWR %.2f · %s COINS · %.1fs"):format(p.twr, T.n(p.coins or 0), p.duration) else (reason or "")
-		text(rb, info, if p and p.duration then MUTED else RED, { Position = UDim2.fromOffset(14, 212), Size = UDim2.new(1, -28, 0, 18) })
+		-- right: hologram + slot boxes, route, numbers, BUILD ROCKET
+		local filled = 0
+		for _, s in SLOTS do if w.staged[s] then filled += 1 end end
+		local btnH, statH, routeH = if compact then 48 else 58, if compact then 40 else 60, if compact then 18 else 48
+		local footH = if editable then btnH else 22
+		local stage = new("Frame", { Name = "Stage", BackgroundColor3 = Color3.fromHex("0A0D24"), BackgroundTransparency = 0.2, BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 1, -(footH + statH + routeH + (if compact then 12 else 24))), ZIndex = z(right) }, right)
+		corner(stage, UDim.new(0, 14))
+		new("UIStroke", { Thickness = 2, Color = Color3.fromHex("2C3A7A"), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, stage)
+		local holo = ModelView.hologram(stage, w.staged, view.color)
+		if holo then
+			holo.AnchorPoint, holo.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+			holo.Size = if compact then UDim2.new(0.3, 0, 1, -6) else UDim2.new(0.42, 0, 1, -16)
+			holo.ZIndex = stage.ZIndex + 1
+		end
+		local slotBox = if compact then 56 else 104
+		local where = if compact then { nose = { 0, 6 }, tank = { 0, 6 + slotBox + 6 }, engine = { 1, -(6 + slotBox + 6) }, fins = { 1, -6 } }
+			else { nose = { 0, 12, 0.32 }, tank = { 0, 12, 0.74 }, engine = { 1, -12, 0.32 }, fins = { 1, -12, 0.74 } }
+		for _, slot in SLOTS do
+			local at = where[slot]
+			local b = new("TextButton", { Name = "Slot_" .. slot, Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(at[1], 0.5),
+				Position = UDim2.new(at[1], at[2], at[3] or 0.6, 0), Size = UDim2.fromOffset(slotBox, slotBox + (if compact then 8 else 12)), ZIndex = stage.ZIndex + 2 }, stage)
+			local tier = w.staged[slot]
+			if tier then
+				R.card(b, tier, "own")
+				model(b, "part", slot .. "_" .. tier, SLOT_ICON[slot], if compact then UDim2.new(1, -6, 1, -20) else UDim2.new(1, -12, 1, -50),
+					UDim2.new(0.5, 0, 0, if compact then 3 else 6), Vector2.new(0.5, 0), { spin = false, color = view.color })
+				if not compact then
+					label(b, T.part(slot, tier), 14, nil, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -22), Size = UDim2.new(1, -8, 0, 16),
+						TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = b.ZIndex + 3 })
+				end
+				label(b, T.SLOT[slot], 12, if compact then nil else Color3.fromHex("D2D6E2"), { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -5),
+					Size = UDim2.new(1, -4, 0, 14), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = b.ZIndex + 3 })
+				if canEdit then
+					-- removable: small red X on the corner, the whole box is the tap target
+					local xb = new("Frame", { BackgroundColor3 = Color3.fromHex("FF3B5C"), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -4, 0, 4),
+						Size = UDim2.fromOffset(if compact then 18 else 22, if compact then 18 else 22), ZIndex = b.ZIndex + 5 }, b)
+					corner(xb, UDim.new(1, 0))
+					outline(xb, 2)
+					label(xb, "X", if compact then 11 else 13, nil, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = xb.ZIndex + 1 })
+					tap(b, function() hideTip(view) view:command("stage", slot, 0) end)
+				end
+				tipOn(view, b, slot, tier, compact)
+			else
+				-- missing part: breathing cyan outline, big +, slot name, PICK A PART; a tap shows that slot's parts
+				b.BackgroundColor3 = Color3.fromHex("10203A")
+				corner(b, UDim.new(0, 14))
+				breathe(new("UIStroke", { Name = "PickPulse", Color = CYAN, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b))
+				label(b, "+", if compact then 34 else 56, CYAN_TEXT, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then -2 else 4),
+					Size = UDim2.new(1, 0, 0, if compact then 34 else 56), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = b.ZIndex + 1 })
+				label(b, T.SLOT[slot], if compact then 12 else 15, nil, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if compact then -15 else -24),
+					Size = UDim2.new(1, 0, 0, 16), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = b.ZIndex + 1 })
+				label(b, "PICK A PART", if compact then 10 else 12, CYAN_TEXT, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if compact then -3 else -8),
+					Size = UDim2.new(1, -4, 0, 13), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = b.ZIndex + 1 })
+				tap(b, function() view.tab = slot view:render() end)
+			end
+		end
+		-- numbers: the staged rocket, with basic parts standing in for empty slots (the hologram shows them faint)
+		local p, reason = Workshop.preview(w.staged)
+		local eq = {}
+		for _, s in SLOTS do eq[s] = w.staged[s] or 1 end
+		local shown = p or Workshop.preview(eq)
+		local dest = shown and shown.destIndex or 0
+		local routeAt = UDim2.new(0, 0, 1, -(footH + statH + routeH + (if compact then 6 else 16)))
+		if not compact then
+			local rb = box(right, { Name = "Route", Position = routeAt, Size = UDim2.new(1, 0, 0, routeH), BackgroundTransparency = 0.3 }, R.ROW)
+			text(rb, "ROUTE", MUTED, { Position = UDim2.fromOffset(12, 0), Size = UDim2.fromOffset(64, routeH) }, nil, 16)
+			local list2 = {}
+			for k, pl in E.PLANETS do if k <= dest or T.seen(pl.key, view.maxDest) then table.insert(list2, k) end end
+			local n = #list2
+			local function xAt(j) return if n == 1 then 0.55 else 0.2 + (j - 1) * (0.72 / (n - 1)) end
+			for j, k in list2 do
+				local pl = E.PLANETS[k]
+				local isDest = k == dest
+				if j < n then
+					new("Frame", { BackgroundColor3 = if list2[j + 1] <= dest then R.GOLD else Color3.fromHex("1A1F48"), BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5),
+						Position = UDim2.new(xAt(j), 0, 0, 18), Size = UDim2.new(xAt(j + 1) - xAt(j), 0, 0, 4), ZIndex = rb.ZIndex + 1 }, rb)
+				end
+				local d = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(xAt(j), 0, 0, 18), Size = UDim2.fromOffset(if isDest then 24 else 16, if isDest then 24 else 16),
+					BackgroundColor3 = if k <= dest then PLANET_COLOR[pl.key] else Color3.fromHex("141836"), ZIndex = rb.ZIndex + 2 }, rb)
+				corner(d, UDim.new(1, 0))
+				outline(d, 2)
+				label(rb, T.planet(pl.key) .. (if isDest and shown.lapCount then (" x%d"):format(shown.lapCount) else ""), 12, if k <= dest then nil else MUTED,
+					{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(xAt(j), 0, 0, 32), Size = UDim2.fromOffset(110, 14), TextXAlignment = Enum.TextXAlignment.Center,
+						TextWrapped = false, ZIndex = rb.ZIndex + 2 })
+			end
+		else
+			local where2 = if dest > 0 then T.planet(E.PLANETS[dest].key) .. (if shown.lapCount then (" x%d LAPS"):format(shown.lapCount) else "") else "CAN'T REACH ORBIT"
+			text(right, "ROUTE  ·  " .. where2, R.GOLD, { Position = routeAt + UDim2.fromOffset(4, 0), Size = UDim2.new(1, -8, 0, routeH) }, Enum.TextXAlignment.Center, 13)
+		end
+		local stats = new("Frame", { Name = "Stats", BackgroundTransparency = 1, Position = UDim2.new(0, 0, 1, -(footH + statH + (if compact then 4 else 8))),
+			Size = UDim2.new(1, 0, 0, statH), ZIndex = z(right) }, right)
+		local ok = shown and shown.duration
+		local cells = {
+			{ "Δv", shown and T.n(math.max(shown.dv or 0, 0)) or "—" }, { "TWR", shown and ("%.2f"):format(shown.twr or 0) or "—" },
+			{ "COINS", ok and ("~" .. T.n(shown.coins or 0)) or "—" }, { "TIME", ok and ("%.1fs"):format(shown.duration) or "—" },
+		}
+		for i, cd in cells do
+			local c = box(stats, { Position = UDim2.new((i - 1) / 4, 3, 0, 0), Size = UDim2.new(1 / 4, -6, 1, 0) }, R.ROW)
+			if compact then
+				text(c, cd[1] .. " " .. cd[2], if i == 3 then R.GOLD else nil, { Size = UDim2.fromScale(1, 1) }, Enum.TextXAlignment.Center, 14)
+			else
+				text(c, cd[1], MUTED, { Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 16) }, Enum.TextXAlignment.Center, 13)
+				text(c, cd[2], if i == 3 then R.GOLD else nil, { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 28) }, Enum.TextXAlignment.Center, 24)
+			end
+		end
+		local buildButton
 		if editable then
-			button(right, reason or "ASSEMBLE", if reason then "slate" else "gold", function() view:command("assemble") end, { enabled = reason == nil, icon = not reason and "rocket" or nil,
-				size = UDim2.new(1, 0, 0, 58), props = { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) } })
+			-- grey until all four slots are filled; a full rocket that can't fly shows why (TOO HEAVY / NEED Δv)
+			local label2 = if filled < 4 or not reason then "BUILD ROCKET" else reason
+			buildButton = button(right, label2, if reason then "slate" else "ember", function() view:command("assemble") end, { enabled = reason == nil, icon = "rocket",
+				size = UDim2.new(1, 0, 0, btnH), props = { Name = "BuildRocket", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) } })
+		else
+			text(right, "Go to BUILD ROCKET to change parts · RECYCLE to sell", MUTED, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 20) },
+				Enum.TextXAlignment.Center, 15)
+		end
+		-- tutorial (guide "tank"): the Large Fuel Tank card first, then BUILD ROCKET
+		if editable and w.guide == "tank" then
+			local target = if w.staged.tank ~= 2 then guideCard else buildButton
+			if target == guideCard and guideCard then picked(guideCard) end
+			bayArrow(view, target)
+		else
+			bayArrow(view, nil)
 		end
 	end
 
@@ -966,25 +1277,8 @@ return function(H)
 	end
 	-- 12-03 galaxy discovered (art planet reveal: Jupiter and beyond appear once Mars was reached): top-of-screen notice, ~4.5 s
 	function P.announce(gui, title, sub)
-		local old = gui:FindFirstChild("GalaxyNotice")
-		if old then old:Destroy() end
-		local o = box(gui, { Name = "GalaxyNotice", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -120), Size = UDim2.fromOffset(620, 92), ZIndex = 34 }, R.PANEL)
-		outline(o, 3)
-		o:FindFirstChildOfClass("UIStroke").Color = R.GOLD
-		icon(o, "planet", UDim2.fromOffset(60, 60), UDim2.new(0, 46, 0.5, 0))
-		label(o, title, nil, R.GOLD, { Position = UDim2.fromOffset(88, 8), Size = UDim2.new(1, -100, 0, 46), TextScaled = true, TextWrapped = false,
-			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 36 })
-		if sub then
-			label(o, sub, nil, nil, { Position = UDim2.fromOffset(88, 54), Size = UDim2.new(1, -100, 0, 28), TextScaled = true, TextWrapped = false,
-				TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 36 })
-		end
-		Tween:Create(o, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 86) }):Play()
-		task.delay(4.5, function()
-			if not o.Parent then return end
-			Tween:Create(o, TweenInfo.new(0.4), { Position = UDim2.new(0.5, 0, 0, -120) }):Play()
-			task.delay(0.45, function() if o.Parent then o:Destroy() end end)
-		end)
-		return o
+		-- 12-07 (user): important notices share the top gold banner (Notice:big): drop-in, gold sweep, icon pulse, rays
+		return require(script.Parent:WaitForChild("Notice")).get(gui):big("galaxy", title, sub, { icon = "planet", hold = 4.5 })
 	end
 	-- Unlock line under the banner: new egg and the extra equip slot (Economy)
 	function P.unlockText(index)

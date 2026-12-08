@@ -5,25 +5,35 @@
 	ModelView.new(parent, kind, id, opts) → ViewportFrame 或 nil
 		kind = "robot" | "egg"；opts.dark = 黑剪影；opts.spin = false 不转（3/4 侧面定格）；opts.zoom 推近（默认 1 = 包围球贴边）
 	每个 id 只建一次模型（缓存模板，之后 Clone）；所有在显示的 ViewportFrame 共用一个 RenderStepped，没有了就断开。
+	12-07 W1 Build Rocket：
+	  kind = "part"，id = "tank_2"：美术 RocketKit.part(slot, tier, homeColor) 的单个部件（opts.color = 家园色，静态卡片传 spin = false）
+	  ModelView.hologram(parent, staged, homeColor)：组装舱同款青色全息火箭（AssemblyBay.setHolo：BuildLib.rocket + holo，
+	    透明 0.72；缺的部位用基础件、透明 0.9），静止不转；每次重建（组合会变，不缓存）
 ]]
 local Run = game:GetService("RunService")
 local SH = game:GetService("ReplicatedStorage"):WaitForChild("OrbitShared")
 local M = {}
 
-local KIT = { robot = "RobotKit", egg = "EggKit" }
+local KIT = { robot = "RobotKit", egg = "EggKit", part = "RocketKit" }
 local FOV = 30
 local SPIN = 0.8 -- rad / s
 local templates = {}
 local live = {}
 local conn
 
-local function template(kind, id)
+local function template(kind, id, color)
 	local key = kind .. ":" .. id
 	if templates[key] == nil then
 		templates[key] = false
 		local kit = KIT[kind] and SH:FindFirstChild(KIT[kind])
 		if kit then
-			local ok, model = pcall(function() return require(kit).build(id) end)
+			local ok, model = pcall(function()
+				if kind == "part" then
+					local slot, tier = string.match(id, "^(%a+)_(%d)$")
+					return require(kit).part(slot, tonumber(tier), color)
+				end
+				return require(kit).build(id)
+			end)
 			if ok and typeof(model) == "Instance" and model:IsA("Model") then
 				-- 卡片里不需要粒子 / 拖尾 / 声音（ViewportFrame 也不渲染粒子）
 				for _, d in model:GetDescendants() do
@@ -61,7 +71,7 @@ end
 
 function M.new(parent, kind, id, opts)
 	opts = opts or {}
-	local t = id and template(kind, id)
+	local t = id and template(kind, id, opts.color)
 	if not t then return nil end
 	local vp = Instance.new("ViewportFrame")
 	vp.Name = "Model"
@@ -88,6 +98,42 @@ function M.new(parent, kind, id, opts)
 		live[vp] = s
 		if not conn then conn = Run.RenderStepped:Connect(step) end
 	end
+	return vp
+end
+
+local SLOT_OF = { Nose = "nose", Tank = "tank", Engine = "engine", Fins = "fins" }
+function M.hologram(parent, staged, homeColor)
+	local ok, B = pcall(require, SH:WaitForChild("BuildLib"))
+	if not ok then return nil end
+	local vp = Instance.new("ViewportFrame")
+	vp.Name = "Hologram"
+	vp.BackgroundTransparency = 1
+	vp.Ambient, vp.LightColor = Color3.fromRGB(200, 220, 255), Color3.new(1, 1, 1)
+	vp.LightDirection = Vector3.new(-1, -1, -1)
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+	local full = {}
+	for _, s in { "nose", "tank", "engine", "fins" } do full[s] = staged[s] or 1 end
+	local built, holo = pcall(B.rocket, full, homeColor, CFrame.new(), world)
+	if not built or not holo then vp:Destroy() return nil end
+	B.holo(holo, B.C.cyan)
+	for _, ch in holo:GetChildren() do
+		local slot = SLOT_OF[ch.Name]
+		if slot and not staged[slot] then
+			for _, d in ch:GetDescendants() do if d:IsA("BasePart") then d.Transparency = 0.9 end end
+		end
+	end
+	for _, d in holo:GetDescendants() do
+		if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Sound") or d:IsA("Light") then d:Destroy() end
+	end
+	local cf, size = holo:GetBoundingBox()
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = FOV
+	camera.Parent = vp
+	vp.CurrentCamera = camera
+	local dist = (size.Y * 0.5) / math.tan(math.rad(FOV / 2)) * 1.08
+	camera.CFrame = CFrame.lookAt(cf.Position + Vector3.new(dist * 0.55, size.Y * 0.05, dist * 0.84), cf.Position)
+	vp.Parent = parent
 	return vp
 end
 

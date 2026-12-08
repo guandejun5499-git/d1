@@ -1318,3 +1318,54 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
   - maxDest 1：CHANCES 牌 LUCK 行是灰色 #8794AE。升级牌写「LUCK / 1x / REACH MARS」，ClickDetector 距离 0；1000 金币时也不显示 NEED。
   - maxDest 2：LUCK 行恢复成 #7CF29A。升级牌写「1x → 1.25x / 800」，ClickDetector 距离 40，升级后变成 1.5x / 5,000。
   - Roll Upgrades 页（月球阶段点 PADS 买不起时打开）：LUCK 卡是「1x」、小字「Luck boosts ELITE and up」、灰色 REACH MARS 按钮；PADS 卡照常显示 NEED 3,900 和 GET COINS。
+
+## [逻辑] W1 Build Rocket 页面（12-07，feat/build-rocket-ui）
+
+- 文件：
+  - `client/Pages.lua`：U11 段重写，`P.bay`；新增 `P.hideTip`。
+  - `client/ModelView.lua`：kind = "part" 走 `RocketKit.part(slot, tier, homeColor)`（opts.color）；新函数 `ModelView.hologram(parent, staged, homeColor)`（BuildLib.rocket + B.holo，缺的部位 0.9 透明，相机 FOV 30）。
+  - `client/WorkshopView.lua`：bayShares 算面板尺寸（不再用 PAGE_SIZE.bay）、默认页签 "all"、标题 BUILD ROCKET + TitleIcon（每次 render 先删、标题位置复原到 (22,10)）、close / render 时收浮窗和箭头、offers() 加 gift 模式。
+  - `client/FirstFlight.client.lua`、`shared/logic/Text.lua`：文案；Prompt ObjectText = ""。
+  - `shared/logic/Workshop.lua`：`Workshop.isGift(w, slot, k)` = rolls == 1 且 tank 1 号台（不改存档结构）。
+- 实现要点：
+  - 浮窗、教程箭头放在 view.gui（ScreenGui）里，不被网格裁掉；浮窗靠卡片右侧，超屏翻到左侧；手机长按后用属性 Held 吞掉这次点按。
+  - 空槽呼吸用 Tween（0.6 s 往返无限）改 UIStroke `PickPulse` 的 Thickness 2 → 4.5、Transparency 0.55 → 0。
+  - 箭头 `BayGuideArrow` 用 RenderStepped 跟随目标，面板关掉或目标销毁就自删。
+  - 坑：WorkshopView 里 `Pages` 是第 552 行才 require 的 local，`View:close` 在前面，只能用 `View.pages`；Pages 里 `box()` 是辅助函数，别用同名局部变量。
+- 依赖：美术的 RocketKit.part / K.stripFX、PartPad gift 模式、BuildLib（feat/tutorial-arrows，未提交，Studio 里已有）。
+- **W2 引导箭头（12-07）**：`WorkshopView` 顶部 `require(shared.GuideArrows)`；`View:controls()` 末尾 `GuideArrows.setTarget(target)`，target 和 U20 气泡同一个（新手步骤 / T13 提示），非 idle 时为 nil 就收起。箭头文件夹在运行时叫 `workspace._GuideArrows`（Archivable = false）。到达判定、淡入淡出都在 GuideArrows 内部。
+  - 坑：商店台（egg / sell）的目标是 Attachment，传给 GuideArrows 前要换成 `WorldPosition`。
+  - 引导只留气泡：`View:quietStatus()` 在气泡开着时清掉状态栏（FirstFlight 的 `Status`）里属于 `GUIDE_LINE` 的句子，以「 · 引导句」结尾的行只留前半句（12-08）；新增引导句时要同时加进 `GUIDE_LINE`，否则会和气泡重复。
+
+## [逻辑] 状态栏两级通知 Notice（12-07，feat/build-rocket-ui）
+
+- 新文件 `client/Notice.lua`（StarterPlayerScripts 的 ModuleScript）。每个 ScreenGui 一个实例：`Notice.get(gui)`。
+  - `N:attach(label)`：把 FirstFlight 的 `Status` TextLabel 放进胶囊 `StatusBar`。标签名仍叫 `Status`，所以别处要用 `FindFirstChild("Status", true)` 找。
+  - `N:tell(text, kind)`：kind 为 `"event"` 时显示图标，4 秒后回到常驻句。
+  - `N:big(key, title, sub, {icon, hold, timer, sound})`：显示金色横幅 `NoticeBanner`；同一个 key 再调用只更新文字和计时，不重播入场。
+  - `N:release(key)`：收起横幅。
+- 调用方：
+  - FirstFlight 的 `tell(text, kind)`。
+  - WorkshopView：除常驻提示外，`self.tell` 都传 `"event"`；IN RANGE 用 `big("range_"..key)`。
+  - Pages.announce：`big("galaxy")`。
+  - KunHud：`big("kun:"..title)`，带倒计时，没有文字时 release。
+- 常量：TOP 72、CAP_MAX 640、BIG 460×84、EVENT_HOLD 4。
+- 坑：
+  - 模块里的数据字段别和方法同名。`self.big` 曾经覆盖了 `N:big`，报错 "attempt to index function"。
+  - 在 Client 的 execute_luau 里 require 到的是另一个实例，看不到真实实例怎样让胶囊避开横幅。
+- **开蛋不自动装备（12-07 用户定）**：`Robots.apply("hatch")` 只把机器人放进背包；装备靠开蛋结果页的 EQUIP（equipBest）或机器人背包页。`Robots.give`（非蛋来源）仍会自动装备。
+
+## [逻辑] U5 开蛋页改版（12-08，feat/build-rocket-ui）
+
+- `client/Pages.lua` 的 U5 段：`eggOpen`、`hideEggTip`（也挂在 `P.hideEggTip`）、`showEggTip(view, card, egg)`、`eggTipTouchClose(view)`（每个 view 一个 `UIS.InputBegan` 连接，存在 `view.eggTipConn`）、`P.egg`。
+- 视图状态：
+  - `view.eggIndex`：选中的蛋。
+  - `view.eggCards`：当前的卡。
+  - `view.eggTip` / `view.eggTipCard`：小窗和它对应的卡。
+  - `view.eggTipKeep`：点卡后要在重建的卡上重新弹小窗时用，`P.egg` 读完就清掉。
+- 悬停判定：`MouseEnter` 时如果 `GetLastInputType` 是 Touch 就跳过（触摸也会触发 MouseEnter），由点击负责弹出。
+- 小窗放在 ScreenGui 里（ZIndex 60），不会被列表裁掉。
+- 测试方法：在客户端 require `WorkshopView`，拿 `View.pages`，用假 view（gui / panel / coins / maxDest / indexView.data / render）渲染；鼠标用 `user_mouse_input`。注意 instance_path 定位会有偏差，最后以 `GetMouseLocation` 读到的位置为准。
+- **引导气泡位置（12-08 定稿）**：U20 气泡始终 `StudsOffsetWorldSpace = 0`（锚在目标 = E 提示的锚点）、`SizeOffset = (0, 1 ± 0.06)`（正值向上，单位是自身高度 150 px），▼ 尖端在交互点上方约 75 px，比提示上沿高约 40 px，远近一致（用户定，不再按距离切换）。screen_capture 拍不到 Billboard / Prompt，要用 WorldToViewportPoint 算像素。
+- **新存档空发射台（12-08）**：`WorkshopView:snapshot` 的 init 分支里，没有 `w.pad` 时隐藏 `LaunchArea.PadRocket`（只在客户端隐藏，不 Destroy，AssemblyShow 要用它的 pivot）。HarborView 画邻居家时，没有 pad 也会用 `Rules.basic` 补一枚基础火箭，但会把它隐藏、不夹 catcher（12-08 用户定，邻居也去掉）。注意：只改 pad、不改 eventAt 的 Activity 更新会被 sameEvent 跳过，不会重画。
+- **坠毁不等结算单（12-08）**：FirstFlight 落地分支里，`landing` 为空且 `catchSent` 为假时直接走 crash；`catchSent` 为真时最多等 `CATCH_CONFIRM`（0.6 s）。`localRepair()` 复刻 `Robots.repairer` 的排序（稀有度 → 金币加成 → 装备顺序）。坠毁表现本身（倾倒 0.6 s 后爆炸）在美术的 CrashShow 里。

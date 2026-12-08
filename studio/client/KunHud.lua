@@ -3,7 +3,7 @@
 	FirstFlight 把 kunWarn / kunStart / kunTaken / kunEnd / kunReward 转给 :event，把飞行中的点击转给 :click。
 	12-04 A4：巨鲲、天空、全场特效交给美术 F7 演出 OrbitShared.KunShow（方案 B6）：kunWarn（带 seed）就 KunShow.new(seed, {personal})，
 	  每帧 warn(t − startAt)（−20 → 0）/ run（0 → 20），抢到光球 take(orbId, mine, 光球位置, 火箭)，kunEnd（startAt + 20.5）cleanup。
-	  KunHud 保留：U17 横幅（英文 + 金色倒计时胶囊，UIStyle.R）、光球（M8 PickupKit，只在玩家正在绕的那颗星的轨道上显示）、点击、奖励飘字。
+	  KunHud 保留：U17 横幅（12-07 改用 Notice 顶部金边横幅 + 金色倒计时）、光球（M8 PickupKit，只在玩家正在绕的那颗星的轨道上显示）、点击、奖励飘字。
 	  KunShow 不在时退回占位：M7 KunPeng 沿贝塞尔路线从月球上空游到木星上空（再没有就是一串发光球）。
 	ctx.flight() 返回 {body = 当前门所在星 key, kind = "lap" / "flyby", rocket = 飞行中的火箭 Model} 或 nil（不在飞行）。
 ]]
@@ -17,6 +17,7 @@ local O = require(SH.Orbits)
 local Style = require(SH.UIStyle)
 local Sound = require(SH.SoundBank)
 local Route = require(script.Parent:WaitForChild("RouteShow"))
+local Notice = require(script.Parent:WaitForChild("Notice"))
 local K = E.KUN
 -- 12-03: the M7 whale is KunPeng (accepted; the old KunKit was deleted). Neon balls while it is missing
 local KunKit = SH:FindFirstChild("KunPeng") and require(SH.KunPeng)
@@ -75,39 +76,8 @@ end
 
 function Show.new(gui, ctx)
 	local self = setmetatable({ ctx = ctx, events = {} }, Show)
-	-- U17 banner: night panel, white outlined text, gold countdown pill on the right
-	local banner = Instance.new("Frame")
-	banner.Name = "KunBanner"
-	banner.AnchorPoint = Vector2.new(0.5, 0)
-	banner.Position = UDim2.new(0.5, 0, 0, 12)
-	banner.Size = UDim2.fromOffset(620, 58)
-	banner.Visible = false
-	banner.Parent = gui
-	Style.R.panel(banner, nil, { close = false })
-	local text = Instance.new("TextLabel")
-	text.Name = "Text"
-	text.Position = UDim2.fromOffset(18, 8)
-	text.Size = UDim2.new(1, -150, 1, -16)
-	text.TextScaled = true
-	text.TextXAlignment = Enum.TextXAlignment.Left
-	text.Parent = banner
-	Style.R.text(text, 24)
-	local pill = Instance.new("Frame")
-	pill.Name = "Timer"
-	pill.AnchorPoint = Vector2.new(1, 0.5)
-	pill.Position = UDim2.new(1, -10, 0.5, 0)
-	pill.Size = UDim2.fromOffset(112, 40)
-	pill.BackgroundColor3 = Style.R.GOLD
-	pill.Parent = banner
-	Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
-	local stroke = Instance.new("UIStroke", pill)
-	stroke.Thickness, stroke.Color, stroke.ApplyStrokeMode = 3, Style.R.OUT, Enum.ApplyStrokeMode.Border
-	local timer = Instance.new("TextLabel")
-	timer.Size = UDim2.fromScale(1, 1)
-	timer.TextScaled = true
-	timer.Parent = pill
-	Style.R.text(timer, 24)
-	self.banner, self.bannerText, self.timer = banner, text, timer
+	-- U17 banner → 12-07 (user): the shared top gold banner (Notice:big) with the gold countdown pill; drops in when the line changes
+	self.notice = Notice.get(gui)
 	self.folder = Instance.new("Folder")
 	self.folder.Name = "_KunShow"
 	self.folder.Parent = workspace
@@ -115,10 +85,21 @@ function Show.new(gui, ctx)
 	return self
 end
 
+-- One banner line → big title + small line: split after the first "!" or at " · "
+local function split(text)
+	local i = string.find(text, "! ", 1, true)
+	if i then return string.sub(text, 1, i), string.sub(text, i + 2) end
+	local a, b = string.find(text, " · ", 1, true)
+	if a then return string.sub(text, 1, a - 1), string.sub(text, b + 1) end
+	return text, nil
+end
+function Show:banner(text, clock)
+	local title, sub = split(text)
+	self.kunKey = "kun:" .. title -- a new title (coming → here → gone) drops in again; the clock only updates
+	self.notice:big(self.kunKey, title, sub, { icon = "star", timer = clock })
+end
 function Show:say(text, seconds)
-	self.bannerText.Text = text
-	self.timer.Parent.Visible = false
-	self.banner.Visible = true
+	self:banner(text, nil)
 	self.sayUntil = if seconds then os.clock() + seconds else nil
 end
 
@@ -282,12 +263,10 @@ function Show:step()
 		end
 	end
 	if text then
-		self.bannerText.Text = text
-		self.timer.Text = clock or ""
-		self.timer.Parent.Visible = clock ~= nil
-		self.banner.Visible = true
-	elseif not (self.sayUntil and os.clock() < self.sayUntil) then
-		self.banner.Visible = false
+		self:banner(text, clock)
+	elseif not (self.sayUntil and os.clock() < self.sayUntil) and self.kunKey then
+		self.notice:release(self.kunKey)
+		self.kunKey = nil
 	end
 end
 

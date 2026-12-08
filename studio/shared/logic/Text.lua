@@ -38,11 +38,11 @@ T.PASS_TEXT = { money2 = "Every flight pays x2", luck2 = "Total luck x2", extraP
 T.PACK = { "SMALL", "MEDIUM", "BIG" }
 T.HINT = { bracket = "300 COINS! UPGRADE YOUR CATCHER", rollUp = "800 COINS! UPGRADE YOUR LUCK" }
 T.GUIDE = {
-	assembly = "Go to the WORKSHOP and build your first rocket",
+	assembly = "Go to BUILD ROCKET and build your first rocket",
 	launch = "Go to the LAUNCH PAD · let go in the green zone",
 	egg = "HATCH ROBOTS HERE! A Moon Egg costs 200",
 	roll = "Go to the ROLL machine for 4 free parts",
-	tank = "Large Fuel Tank is in your bag · put it in at the WORKSHOP",
+	tank = "Large Fuel Tank is in your bag · put it in at BUILD ROCKET",
 	second = "Launch your new rocket · 2 laps around the Moon!",
 	free = "ROLL new parts, or upgrade your CATCHER",
 }

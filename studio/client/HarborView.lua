@@ -90,10 +90,20 @@ local function draw(v,data,now,near)
 				v.rocket:Destroy()
 				v.rocket=Kit.build(eq,v.color,v.cf,area)
 				v.rocket.Name="PadRocket"
-				-- 12-04 (art): a neighbour's rocket on the pad has its T4 solar wings folded and the catcher closed onto it
-				if Kit.setWings and Kit.hasWings(v.rocket) then Kit.setWings(v.rocket,true) end
-				local arms=area:FindFirstChild("CatchArms")
-				if arms then Arms.setPose(arms,Catch.fitClose(arms,v.rocket)) end
+				if not data.pad then
+					-- 12-08 (user): a neighbour who has not built a rocket yet has an empty pad. The basic rocket stays as a hidden
+					-- placeholder: AssemblyShow lands the first rocket at its pivot and removes it.
+					for _,d in v.rocket:GetDescendants() do
+						if d:IsA("BasePart") then d.Transparency=1 d.CanQuery=false
+						elseif d:IsA("Decal") or d:IsA("Texture") then d.Transparency=1
+						elseif d:IsA("Light") or d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("LayerCollector") then d.Enabled=false end
+					end
+				else
+					-- 12-04 (art): a neighbour's rocket on the pad has its T4 solar wings folded and the catcher closed onto it
+					if Kit.setWings and Kit.hasWings(v.rocket) then Kit.setWings(v.rocket,true) end
+					local arms=area:FindFirstChild("CatchArms")
+					if arms then Arms.setPose(arms,Catch.fitClose(arms,v.rocket)) end
+				end
 			end
 			if recent and data.event=="roll" then
 				v.reveal=Roll.prepare(roll,frontOffers(data),{homeColor=v.color,lite=true})

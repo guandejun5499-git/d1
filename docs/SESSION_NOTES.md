@@ -942,3 +942,52 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-05 [逻辑] CHANCES 牌锁定档位 + 月球阶段锁幸运升级**：70 / 30 是设计（只到月球）。未开放的档位改成锁 +「REACH 星名」（按发现规则，未发现写 ???）；没到火星时幸运升级被服务器拒绝，升级牌和升级页显示 REACH MARS。Play 实飞月球到土星四种进度都对。邻居牌本来没有牌面（lite 删 SurfaceGui），不接。美术补了 RollBoard 锁态和 LUCK 行变灰，Play 复验 maxDest 1 / 2 和 Roll Upgrades 页都对。Studio 未保存，未提交。
 - **12-05 CHANCES 牌 70/30 排查**：不是 bug，用户测试存档只到过月球（MaxDest 1，TIER_GATE[1] = 70/30），LUCK 2.5x 来自 TEST 面板。修显示：未开放档位显示锁 +「REACH 星球 / ???」；月球阶段升幸运无效 → LUCK 升级按钮到火星前锁住（总控定，用户授权直接修）。
 - 12-05：CHANCES 牌锁定档位 + 月球阶段锁幸运，逻辑 Play 复验 maxDest 1–4 通过，美术 OddsBoard / RollBoard 外观已同步，总控验收。Codex 额度用完（12-05 00:49 重置），已约 00:57 自动重试提交推送。
+
+## 12-07 · W1 Build Rocket 正式版
+
+- **12-07 [逻辑] W1 Build Rocket 正式代码**（feat/build-rocket-ui；用户已验收预览，正式版由用户本人验收）：
+  - 原 WORKSHOP 页（P.bay）重写为 BUILD ROCKET：左侧 ALL / NOSE / TANK / ENGINE / FINS 页签，只列已拥有部件（按部位、同部位稀有度高→低），卡片是美术 RocketKit.part 的静态 3D 件；鼠标悬停 / 手机长按 0.35 s 出浮窗。
+  - 右侧组装舱同款青色全息火箭（ModelView.hologram，缺的部位透明 0.9）+ 四个槽位（已装：3D 件 + 红 X 取下；空：呼吸青框 + PICK A PART）、航线、Δv / TWR / COINS / TIME、BUILD ROCKET 按钮（没装满是 slate 灰；装满但飞不了显示原因）。去掉 TAKE OUT。
+  - 面板尺寸：宽 = clamp(屏宽 × 0.58, 760, 1200)，高 = min(宽 / 1.32, 屏高 × 0.8)，居中；屏高 < 520 或竖屏用紧凑布局（4 列、槽位一排、航线一行字）。
+  - 文案：WORKSHOP / ASSEMBLE 全部改成 BUILD ROCKET（Text.GUIDE、FirstFlight 提示、Prompt ObjectText 清空）。
+  - 新手礼物：`Workshop.isGift`（第一次 Roll 的燃料舱 1 号台）→ 台子走美术 PartPad 的 gift 模式（FREE GIFT 卡），购买 Prompt 本来就因 sold 关闭；tank 步骤金色箭头先指大燃料舱卡片、装上后指 BUILD ROCKET。
+  - Studio 同步，6 个脚本字节一致；Play 启动无报错；客户端用假数据渲染 P.bay 7 种情况（新手两步、缺件、过重、竖屏、背包只读）全部通过。按总控转达的用户意见，不在 Play 从新存档走全流程。删掉 `_UIPreview_BuildRocket`。Studio 未保存，未提交。
+  - 依赖美术分支（feat/tutorial-arrows，未提交）里的 RocketKit.part / PartPad gift 模式，Studio 里已有；本分支合并前要先合美术。
+- **12-07 [逻辑] W2 引导箭头接线**（feat/build-rocket-ui，依赖美术 feat/tutorial-arrows 的 `GuideArrows.lua`）：`View:controls()` 设置气泡 Adornee 时同步调用 `GuideArrows.setTarget(target)`，覆盖新手 6 步（assembly / tank / launch / second / egg / roll）和 T13「金币够升级」提示（目标 = 对应升级牌）。打开面板、飞行中、演出中不算 idle，目标为 nil，箭头收起；结束后恢复；引导完成且没有提示时彻底收起。Studio 字节一致，Play 启动无报错；assembly 一步实际看过：12 个箭头指向转台，走到转台全部收起，走开后恢复。删掉美术预览 `_GuideArrowsPreview` / `_GiftPadPreview`。Studio 未保存，未提交。
+- **12-07 [逻辑] 修：抽蛋那一步没有地上箭头**（用户反馈）：蛋台目标是 Attachment（ShopPrompt），GuideArrows 只认 BasePart / Model / Vector3，找不到终点就不画。改成 Attachment 传 WorldPosition（出售台同理）。Play 用单独的 GuideArrows 实例验证：传 Attachment 0 个箭头，传世界坐标 36 个，走到蛋台全部收起。Studio 字节一致，未保存，未提交。
+- **12-07 [逻辑] 引导只留头顶气泡（用户定）**：气泡显示期间（新手 6 步、T13 升级提示），屏幕顶部状态栏不再重复写引导句。WorkshopView 新增 `GUIDE_LINE` 清单（T.GUIDE、T.HINT 和 FirstFlight / WorkshopView 里几句「去 BUILD ROCKET / 回发射台 / FREE GIFT」）和 `View:quietStatus()`：状态栏文字变化时、controls() 里都检查，是引导句就清空；BOUGHT、NEED x COINS 等事件提示照常显示，气泡不在时（飞行、打开面板、引导结束）状态栏不受影响。Play 验证：开局状态栏为空、气泡在转台；写入引导句被清空，写入 NEED 50 MORE COINS 保留。Studio 字节一致，未保存，未提交。
+- **12-07 [逻辑] 状态栏改版：两级通知（用户定）**：新模块 `client/Notice.lua`。
+  - 普通档：状态栏从左上角改成屏幕顶部居中的玻璃胶囊（距顶 72，宽度随文字变化，最宽 640），换字时会下滑并弹一下。事件提示（BOUGHT、NEED x COINS、支架升级、传说部件等）左侧带图标，4 秒后回到常驻句。
+  - 重要档：金色横幅从顶部弹入，带扫光、旋转光芒、图标脉动和可选倒计时，停留 3.5–4.5 s 后上滑收起；横幅显示时，胶囊让到横幅下方。只用于三种场合：星鲲巡游（KunHud，带倒计时）、星球进入航程（%s IN RANGE）、新星系（Pages.announce）。支架升级和传说部件按用户要求走普通档。
+  - 修了一处：横幅数据字段原叫 `self.big`，覆盖了 `N:big` 方法，改名为 `self.banner`。
+  - Play 验证：胶囊的位置、尺寸、长文字和空文字都正常；横幅弹入、计时更新、收起都正常；控制台无新报错。Studio 字节一致，未保存，未提交。
+- **12-07 [逻辑] 开蛋不再自动装备（用户定）**：用户反馈开蛋演出还在放，身后已经有机器人了。原因是 `Robots.apply("hatch")` 有空装备位就自动装备，服务器马上更新 `Robots` 属性，跟随模型提前出现。用户定：开蛋后在结果页点 EQUIP 才装备，点 OK 机器人就留在背包里。
+  - 改动：删掉 hatch 里的 `autoEquip`；结果页本来就有 EQUIP（equipBest）/ OK 两个按钮，不用改。先试过的客户端挂起方案（`RobotHold`）已撤回，WorkshopView / RobotFollow 回到原样。`Robots.give`（鲲鳞、Robux 给的机器人）仍然自动装备，没动。
+  - `tests/Robots.lua` 改成开蛋后 equipped 为空、手动 equip 后才装上；Edit 里跑通过（1 万次月球蛋 59.7 / 28.3 / 10.2 / 1.9%）。Studio 字节一致，未保存，未提交。M2 逻辑开发清单 T7 已同步。
+
+## 12-08 · U5 开蛋页改版
+
+- **12-08 [逻辑] U5 开蛋页改版**（版式由用户 12-08 确认，美术网页原型；规格见美术分支的设计方案 4.2 和美术清单 U5）：重写 `Pages.lua` 的 `P.egg`。
+  - 左栏：每种蛋一张卡（现在 3 张，按 `E.EGGS` 数量），卡上有自转的蛋、蛋名、价格；未解锁的显示锁和红字「REACH 星名」（未发现的星球写 ???）。点卡选中，选中的卡金色描边。
+  - 详情小窗：鼠标悬停 0.15 s 弹出，宽 260、高约 208，夜空玻璃面板。每款机器人一行：稀有度色点、模型头像（没开出的是黑剪影 + ???）、金币 / 幸运加成、概率（稀有度色）。贴在卡片右侧，放不下就翻到左侧，上下夹在屏内。手机上点卡 = 选中并弹小窗（重建后在新卡上重新弹），点卡片以外任何地方收起。
+  - 右栏保留大蛋、UNLOCKED / REACH 行、HATCH 1 / HATCH 3 和 SKIP FOR NOW（位置不变）；去掉翻页箭头、页码圆点、顶部蛋页签和左栏「INSIDE THIS EGG」长列表。
+  - `P.hideTip` 同时收起蛋小窗（WorkshopView 在 close / render 时调用）。
+  - Play 验证：测试存档不在开蛋引导这一步，蛋台 Prompt 是关的，所以用 `View.pages` 在客户端搭了一份假数据页面（maxDest 3，月球、木星开放，海王星锁定），用真实鼠标测试。悬停木星卡，小窗贴在卡右侧（x = 卡右边 + 8），4 行内容正确，开出过的显示名字；点卡后选中项和右栏切换，小窗留在原卡上；移开小窗收起；模拟手机点卡，小窗在重建后的卡上弹出。真实的触摸「点空白收起」没法模拟，只核对了代码。控制台无新报错，预览已删。Studio 字节一致，未保存，未提交。
+- **12-08 [逻辑] 引导气泡和 E 提示不再重叠**（用户反馈截图：转台的 BUILD ROCKET 提示被引导气泡挡住）：
+  - 改法：走到引导目标旁、目标上的 E 提示弹出时（判定为最近的可用 Prompt 离目标不到 12 格），气泡用 `BillboardGui.SizeOffset` 在屏幕上平滑上移自身高度的 0.8 倍（约 120 px）；走开后回原位。箭头 ▼ 仍指向下方的提示。这是屏幕空间的位移，远近都一样，不受深度影响。
+  - 适用于新手 6 步和 T13 提示。T13 的目标是 ClickDetector 牌子，没有 Prompt，不受影响。
+  - Play 验证：远处 SizeOffset = 0；走到转台 +X 侧，BUILD ROCKET 提示出现，SizeOffset 变成 0.8；走开回到 0。控制台无新报错。画面需要用户在 Studio 里看。Studio 字节一致，未保存，未提交。
+- **12-08 [逻辑] 新存档发射台不放火箭**（用户定）：场景建造（04_home_launch）在每个发射台放了一枚基础占位火箭 `PadRocket`。WorkshopView 在 init 时如果 `w.pad` 为空（还没组装过），就在本地把它全部隐藏：零件透明、关闭灯光 / 粒子 / Gui，之后流式加载进来的零件也隐藏。不删它，因为 AssemblyShow 要用它的 pivot 作新火箭的落点，第一次组装开始时会把它删掉（会在空台上冒一小团烟，属于美术的 AssemblyShow，没改）。
+  - 邻居也一样（用户定）：HarborView 画邻居家时，如果数据里没有 `pad`，就把补上的基础火箭隐藏，不夹 catcher；NPC 有 pad，不受影响。Play 验证：服务器把 Home_1 的 Activity 去掉 pad，客户端看到可见零件 0/40，NPC 家园 39/42、49/52；再发一次带 pad 的 assemble 事件，组装演出后新火箭落台（52/56 可见）。
+  - Play 验证（session-only 新存档）：家园 0 的 PadRocket 可见零件 0/40；走到转台按 E，再点 BUILD ROCKET，组装开始时占位件被删，10 s 后新火箭落到台上（37/40 可见）。控制台无新报错。Studio 字节一致，未保存，未提交。
+- **12-08 [逻辑] 没接住就立刻坠毁**（用户：现在坠毁有延迟）：
+  - 原因：FirstFlight 落地后一律先等服务器结算单（结算 + 存档，最多 20 s），收到后才调 CrashShow。
+  - 改法：落地时如果没接住，而且没有还在路上的 CATCH 请求，立刻调 `crash.play`。修理机器人列表由客户端用 `work.bots` 按 `Robots.repairer` 的规则先算出来，结算单之后照常显示。按过 CATCH 但服务器还没回的，最多等 `CATCH_CONFIRM` = 0.6 s，防止最后一帧接住误播坠毁。接住的情况不变。
+  - CrashShow 内部还有 0–0.6 s 的倾倒，之后才爆炸。CrashShow 归美术，已把用户的「即刻坠毁 + 爆炸特效」需求转给美术会话，由美术先出方案。
+  - Play 实飞首航，不按接住：GREEN · CATCH NOW! 出现在 19.08 s，CRASHED 提示在 19.49 s，也就是接住窗口一结束就坠毁；之后回舱重组、结算都正常，控制台无新报错。Studio 字节一致，未保存，未提交。
+- **12-08 [逻辑] 状态栏拼接的引导半句也去掉**（用户定）：首航结束时 FirstFlight 写「COINS ADDED · <引导句>」，整句不在 `GUIDE_LINE` 里，所以没被过滤。`quietStatus` 改成：气泡显示期间，以「 · 引导句」结尾的行只保留前半句。Play 验证：「COINS ADDED · 组装 / 蛋引导」→「COINS ADDED」，NEED 50 MORE COINS 保留，纯引导句清空；控制台无新报错。Studio 字节一致，未保存，未提交。
+- **12-08 [逻辑] 首次 BUILD ROCKET 只用 E + 气泡彻底让开 E 提示**（用户需求，经美术会话转达）：
+  - FirstFlight：assembly 引导步按 E 直接 `work:command("assemble")`，底部不再出现橙红 BUILD ROCKET 按钮。phase 仍先进 "confirm"，服务器回 retry 时照旧退回 bay。
+  - WorkshopView：上午只在屏幕上把气泡上移 0.8 倍高度，近处还是压住 E 提示。现在改成提示出现时，气泡的锚点从目标上方 7 格平滑落回目标本身（也就是 E 提示的锚点），再整体上移一个自身高度（SizeOffset Y = 1，带轻微浮动），▼ 的尖端停在提示上沿以上约 40 px，远近都一样。
+  - Play 验证：站转台出口一侧，按屏幕坐标算，提示约 467–539 px，气泡 276–338 px，▼ 尖端 426 px，间隔 41 px。按 E 后直接 ASSEMBLING，底部按钮不出现，10 s 后火箭上台。截图工具拍不到 BillboardGui / ProximityPrompt，所以重叠关系是用坐标算的；画面请用户在 Studio 里确认。控制台无新报错。Studio 字节一致，未保存，未提交。
+- **12-08 [逻辑] 引导气泡位置远近一致**（用户：远处会降低，靠近才抬高）：去掉「靠近才抬」的切换（`arrowLift` 已删）。气泡始终锚在目标本身（StudsOffset 0，和 E 提示同一锚点），在屏幕上整体上移一个自身高度（SizeOffset Y = 1，带 ±0.06 的浮动），▼ 尖端始终在交互点上方约 75 px。新手 6 步和 T13 提示共用这一个气泡，都一样。Play 在 30 / 18 / 9 格三个距离测得 ▼ 尖端离锚点 78 / 84 / 74 px（差异来自浮动），控制台无新报错。Studio 字节一致，未保存，未提交。

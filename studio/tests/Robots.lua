@@ -1,4 +1,4 @@
--- T7 robots: hatch prices and unlocks, auto-equip, equip slots, bonus, repairer, guide, rarity odds.
+-- T7 robots: hatch prices and unlocks, hatched robots go to the bag (no auto-equip, 12-07), equip slots, bonus, repairer, guide, rarity odds.
 return function(Robots,W,E)
 	local rng=Random.new(9157)
 	local function fresh(coins)
@@ -26,7 +26,9 @@ return function(Robots,W,E)
 	denied("hatch","jupiter",1)
 	denied("hatch","moon",2)
 	apply("hatch","moon",1)
-	assert(d.coins==0 and #d.robots==1 and d.equipped[1]==d.robots[1].uid and d.index.robots[d.robots[1].id])
+	assert(d.coins==0 and #d.robots==1 and #d.equipped==0 and d.index.robots[d.robots[1].id])
+	apply("equip",d.robots[1].uid)
+	assert(d.equipped[1]==d.robots[1].uid)
 	assert(d.workshop.guide=="roll")
 	denied("skipEgg")
 	-- one slot: the next robot stays in the bag; the bonus is the equipped one only
@@ -50,7 +52,7 @@ return function(Robots,W,E)
 	apply("equip",d.robots[4].uid,nil,{robotSlot=true})
 	d.coins=10000
 	apply("hatch","jupiter",1,{robotSlot=true})
-	assert(#d.equipped==3) -- slots full: the new robot stays in the bag
+	assert(#d.equipped==3) -- hatching never equips: the new robot stays in the bag
 	-- losing the pass keeps the first two equipped ones active
 	assert(#Robots.active(d)==2 and #Robots.view(d).equipped==2)
 	-- repairers (12-04): every equipped robot, highest rarity first
