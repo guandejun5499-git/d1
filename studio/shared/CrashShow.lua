@@ -1,9 +1,12 @@
 --[[
 	CrashShow · P1 第 17 项 华丽坠毁 + 维修无人机（ReplicatedStorage.OrbitShared.CrashShow）
-	客户端表现。没接住（landing = "crash"）时火箭落地后：
-	  0.0–0.6  火箭往一侧倾倒（绕底面边缘转 80°）
-	  0.6      卡通爆炸：橙色火球膨胀淡出 + 白热闪光 + 火花 + 弹跳火星 + 黑烟 / 橙烟 + 橙色冲击环 + 强震；
-	           火箭拆成发动机 / 燃料舱 / 鼻锥 / 四片尾翼，各自带速度和自转飞出去，落到台面 / 地面弹跳、冒烟
+	客户端表现。没接住（landing = "crash"）时火箭落地那一刻（12-08 用户：立即坠毁，去掉原来 0–0.6 s 的倾倒）：
+	  0.0      爆炸：白热闪光 + 主火球（核心黄白、外层橙 → 暗红，0.9 s 膨胀上浮淡出）+ 白色半透明气浪球（0.3 s 冲到 22 格）
+	           + 橙 / 白两道地面冲击环 + 火花 / 弹跳火星 + 橙烟 + 强震；台面留一块焦痕（修好时淡出）
+	  0.15     二次爆：偏一侧的小火球 + 冲击环 + 补震
+	  0.2–2.0  黑烟柱往上翻（小蘑菇云）；0.5–2.9 台面低烟
+	           火箭拆成发动机 / 燃料舱 / 鼻锥 / 四片尾翼，各自带速度和自转飞出去，落到台面 / 地面弹跳、冒烟，落过地的冒小火苗；
+	           另有 14 块金属碎块 / 余烬拖烟飞出，2.4–2.9 缩小消失
 	  2.2–2.9  维修无人机从组装舱上空飞来（四旋翼转动、上下浮动），悬停在台上方
 	  2.9–4.5  青色修复光锥照住发射台；部件一件件（间隔 0.12 s）沿弧线飞回原位，卡上时冒火花；
 	           无人机焊接臂迸蓝白焊花
@@ -195,7 +198,6 @@ function X.play(area, rocket, opts)
 	local deck = hole and (hole.Position + V(0, hole.Size.X / 2, 0)) or rocket:GetPivot().Position
 	local home = rocket:GetPivot()
 	local h = rocket:GetAttribute("Height") or 12
-	local dir = (math.random() < 0.5) and -1 or 1
 	-- 无人机出发点：组装舱上空（默认）
 	local bay = area.Parent and area.Parent:FindFirstChild("AssemblyBay")
 	local from = opts.droneFrom or ((bay and bay:GetPivot().Position or deck + V(30, 0, 20)) + V(0, 26, 0))
@@ -259,45 +261,79 @@ function X.play(area, rocket, opts)
 			end
 		end
 	end
-	-- 0–0.6 倾倒：绕底面边缘转
-	local edge = home * CFrame.new(dir * 1.8, 0, 0)
-	local t0 = os.clock()
-	FX.shake(deck, 0.3, 0.3)
-	while os.clock() - t0 < 0.6 do
-		local u = (os.clock() - t0) / 0.6
-		local a = dir * -1.4 * u * u
-		rocket:PivotTo(edge * CFrame.Angles(0, 0, a) * edge:ToObjectSpace(home))
-		task.wait()
-	end
-
-	-- 0.6 爆炸：各组从倾倒后的位置飞出
-	local tilted = rocket:GetPivot()
-	for _, g in ipairs(groups) do g.cf = tilted * home:ToObjectSpace(g.home) end
+	-- 12-08 用户：没接住落地那一刻立即爆炸（去掉原来 0–0.6 s 的倾倒），爆炸做足
+	-- 0.00 爆炸：白热闪光 + 主火球（核心黄白 → 外层橙 → 暗红淡出）+ 气浪球 + 两道地面冲击环 + 火花 / 火星 + 黑烟柱 + 强震
+	-- 0.15 二次爆（偏一侧的小火球 + 一道冲击环 + 补震）；碎片 / 金属碎块拖烟飞出，落地冒小火；台面留焦痕，修好时消失
 	local c = deck + V(0, 3, 0)
-	FX.flash(c, hex("FFB070"), 60, 12, 1.0)
-	FX.sparks(c, 80, 1.8)
-	FX.chunks(c, 16, 1.6)
-	FX.puff(c, 24, hex("2A2A33"), 10, 7, { life = 2.6, influence = 1, t0 = 0.15 })
-	FX.puff(c, 12, hex("FF8A3D"), 9, 5, { life = 0.9, light = 1, influence = 0, t0 = 0.1 })
-	FX.ring(CFrame.new(deck + V(0, 0.1, 0)), 2, 18, hex("FF8A3D"), 0.9, { width = 1 })
-	FX.shake(deck, 1.3, 0.7)
-	VS.knock(deck, 30) -- 爆炸掀翻附近的访客；爬起走回去后欢呼（看无人机修火箭）
+	-- 发光按规范第 2 节压着用：闪光短、橙色压深，Neon 火球带透明，避免被 Bloom 推成一片黄白
+	FX.flash(c, hex("FFE6B8"), 70, 9, 0.3) -- 白热：近处一瞬发亮
+	FX.flash(c, hex("FF7A2E"), 60, 5, 1.2) -- 橙色余光
+	FX.sparks(c, 120, 2.2)
+	FX.chunks(c, 24, 1.8)
+	FX.puff(c, 16, hex("FF8A3D"), 12, 6, { life = 0.8, light = 1, influence = 0, t0 = 0.05 })
+	FX.puff(c, 28, hex("24242C"), 12, 8, { life = 2.8, influence = 1, t0 = 0.15 })
+	FX.ring(CFrame.new(deck + V(0, 0.12, 0)), 2, 26, hex("FF8A3D"), 0.55, { width = 1.4 })
+	FX.ring(CFrame.new(deck + V(0, 0.14, 0)), 1, 16, hex("FFF1C8"), 0.35, { width = 0.6, t0 = 0.3 })
+	FX.shake(deck, 1.7, 0.9)
+	VS.knock(deck, 30) -- 爆炸掀翻附近的访客；爬起走回去后欢呼（看机器人修火箭）
 	VS.cheer(deck, 2.5)
-	-- 火球：橙色 Neon 球膨胀淡出
-	local fb = Instance.new("Part")
-	fb.Name = "Fireball"
-	fb.Shape = Enum.PartType.Ball
-	fb.Anchored, fb.CanCollide, fb.CanQuery, fb.CanTouch, fb.CastShadow = true, false, false, false, false
-	fb.Material = Enum.Material.Neon
-	fb.Color = hex("FF9A3D")
-	fb.CFrame = CFrame.new(c)
-	fb.Parent = folder()
-	local core = fb:Clone()
-	core.Color = hex("FFF1B8")
-	core.Parent = folder()
+	local function ball(name, color, material, transparency)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Shape = Enum.PartType.Ball
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Material = material or Enum.Material.Neon
+		p.Color = color
+		p.Transparency = transparency or 0
+		p.Size = V(1, 1, 1)
+		p.CFrame = CFrame.new(c)
+		p.Parent = folder()
+		return p
+	end
+	-- 火球：fb 外层（橙 → 暗红）、core 核心（黄白）、shock 气浪球（白色半透明，0.25 s 冲到 22 格）、fb2 二次爆
+	local FB_HOT, FB_MID, FB_DARK = hex("FF8A2A"), hex("E8501C"), hex("5A1A12")
+	local fb = ball("Fireball", FB_HOT)
+	local core = ball("FireballCore", hex("FFE2A0"), nil, 0.15)
+	-- 气浪球用 SmoothPlastic 半透明（ForceField / Glass 会让背后的火球不渲染，规范 1.4）
+	local shock = ball("Shockwave", hex("FFF4E8"), Enum.Material.SmoothPlastic, 0.75)
+	local side2 = CFrame.Angles(0, math.random() * math.pi * 2, 0):VectorToWorldSpace(V(2.6, 0, 0))
+	local c2 = c + side2 + V(0, 1.2, 0)
+	local fb2 = ball("Fireball2", FB_HOT, nil, 1)
+	local boom2 = false
+	-- 焦痕：台面上一块深色圆斑（中心离台面 0.05、厚 0.05，不和台面共面），修好时淡出
+	local scorch = Instance.new("Part")
+	scorch.Name = "Scorch"
+	scorch.Shape = Enum.PartType.Cylinder
+	scorch.Anchored, scorch.CanCollide, scorch.CanQuery, scorch.CanTouch, scorch.CastShadow = true, false, false, false, false
+	scorch.Material = Enum.Material.SmoothPlastic
+	scorch.Color = hex("1C1714")
+	scorch.Transparency = 0.2
+	scorch.Size = V(0.05, 11, 11)
+	scorch.CFrame = CFrame.new(deck + V(0, 0.05, 0)) * CFrame.Angles(0, 0, math.pi / 2) -- 底面离台面 0.025
+	scorch.Parent = folder()
+	local scorchFade -- 修好时刻
+	-- 金属碎块：深色小块 + 少量发光余烬，客户端逐帧算重力和反弹，拖烟，2.4–2.9 s 缩小消失
+	local debris = {}
+	for i = 1, 14 do
+		local hot = i <= 4
+		local p = Instance.new(i % 3 == 0 and "WedgePart" or "Part")
+		p.Name = "Debris"
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Material = hot and Enum.Material.Neon or Enum.Material.Metal
+		p.Color = hot and hex("FF8A3D") or (math.random() < 0.5 and hex("3A3D4A") or hex("5A5F70"))
+		local s = 0.35 + math.random() * 0.6
+		p.Size = V(s, s * (0.3 + math.random() * 0.5), s * (0.6 + math.random() * 0.8))
+		p.CFrame = CFrame.new(c + V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 2)
+		p.Parent = folder()
+		local a = math.random() * math.pi * 2
+		local out = 14 + math.random() * 20
+		table.insert(debris, { part = p, size = p.Size, cf = p.CFrame,
+			v = V(math.cos(a) * out, 16 + math.random() * 26, math.sin(a) * out),
+			w = V(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 20 })
+	end
 	for _, g in ipairs(groups) do
-		g.v = V((math.random() - 0.5) * 34, 20 + math.random() * 22, (math.random() - 0.5) * 34)
-		g.w = V((math.random() - 0.5) * 12, (math.random() - 0.5) * 12, (math.random() - 0.5) * 12)
+		g.v = V((math.random() - 0.5) * 42, 24 + math.random() * 26, (math.random() - 0.5) * 42)
+		g.w = V((math.random() - 0.5) * 14, (math.random() - 0.5) * 14, (math.random() - 0.5) * 14)
 	end
 	local flame = rocket:FindFirstChild("Flame")
 	if flame then
@@ -313,20 +349,88 @@ function X.play(area, rocket, opts)
 	local nextWeld = 0
 	local done = false
 	local beam
+	local nextSmoke, nextLow
 	while true do
 		local now = os.clock()
 		local dt = math.min(0.05, now - last)
 		last = now
-		local t = now - boomT + 0.6 -- 以倾倒开始为 0
-		-- 火球 0.6–1.3
-		local fu = clamp01((t - 0.6) / 0.7)
+		local t = now - boomT -- 以落地爆炸为 0（12-08 起没有倾倒段，后面各段时间点不变，总长仍约 5.4 s）
+		-- 主火球 0–0.9：先猛涨（三次缓出）再慢慢上浮；外层颜色 橙黄 → 橙红 → 暗红，核心更早淡掉
+		local fu = clamp01(t / 0.9)
 		if fb.Parent then
-			fb.Size = V(1, 1, 1) * (3 + 13 * (1 - (1 - fu) ^ 3))
-			core.Size = fb.Size * 0.55
-			fb.Transparency = 0.15 + 0.85 * fu
-			core.Transparency = 0.05 + 0.95 * math.min(1, fu * 1.4)
-			fb.CFrame, core.CFrame = CFrame.new(c + V(0, 2 * fu, 0)), CFrame.new(c + V(0, 2 * fu, 0))
+			local grow = 1 - (1 - math.min(1, t / 0.35)) ^ 3
+			local rise = c + V(0, 3.5 * fu * fu, 0)
+			fb.Size = V(1, 1, 1) * (3 + 15 * grow + 2 * fu)
+			core.Size = fb.Size * (0.6 - 0.2 * fu)
+			fb.Color = if fu < 0.4 then FB_HOT:Lerp(FB_MID, fu / 0.4) else FB_MID:Lerp(FB_DARK, (fu - 0.4) / 0.6)
+			fb.Transparency = 0.25 + 0.75 * fu ^ 1.5
+			core.Transparency = math.min(1, 0.15 + fu * 1.8)
+			fb.CFrame, core.CFrame = CFrame.new(rise), CFrame.new(rise)
 			if fu >= 1 then fb:Destroy() core:Destroy() end
+		end
+		-- 气浪球 0–0.3：冲到 22 格，同时变透明
+		if shock.Parent then
+			local su = clamp01(t / 0.3)
+			shock.Size = V(1, 1, 1) * (4 + 40 * (1 - (1 - su) ^ 2))
+			shock.Transparency = 0.75 + 0.25 * su
+			if su >= 1 then shock:Destroy() end
+		end
+		-- 二次爆 0.15–0.75：偏一侧的小火球
+		if t >= 0.15 and not boom2 then
+			boom2 = true
+			FX.flash(c2, hex("FFB070"), 50, 8, 0.6)
+			FX.sparks(c2, 50, 1.5)
+			FX.puff(c2, 10, hex("FF8A3D"), 9, 4, { life = 0.7, light = 1, influence = 0, t0 = 0.05 })
+			FX.ring(CFrame.new(deck + side2 + V(0, 0.16, 0)), 1, 14, hex("FFB347"), 0.45, { width = 0.9 })
+			FX.shake(deck, 0.9, 0.3)
+		end
+		if boom2 and fb2.Parent then
+			local u2 = clamp01((t - 0.15) / 0.6)
+			fb2.Size = V(1, 1, 1) * (2 + 8 * (1 - (1 - math.min(1, u2 * 2.5)) ^ 3))
+			fb2.Color = FB_HOT:Lerp(FB_DARK, u2)
+			fb2.Transparency = 0.25 + 0.75 * u2 ^ 1.4
+			fb2.CFrame = CFrame.new(c2 + V(0, 2 * u2, 0))
+			if u2 >= 1 then fb2:Destroy() end
+		end
+		-- 黑烟柱 0.2–2.0：每 0.12 s 往上补一团，越往上越大，像小蘑菇云；台面低烟 0.5–2.9
+		if t >= 0.2 and t < 2.0 and now >= (nextSmoke or 0) then
+			nextSmoke = now + 0.12
+			local hgt = 2 + t * 7
+			FX.puff(deck + V((math.random() - 0.5) * 3, hgt, (math.random() - 0.5) * 3), 2, hex("2A2A33"), 3, 5 + t * 3,
+				{ life = 1.8, influence = 1, t0 = 0.25, acc = V(0, 4, 0) })
+		end
+		if t >= 0.5 and t < 2.9 and now >= (nextLow or 0) then
+			nextLow = now + 0.25
+			local a = math.random() * math.pi * 2
+			FX.puff(deck + V(math.cos(a) * 4, 0.6, math.sin(a) * 4), 1, hex("4A4A55"), 2, 4, { life = 1.6, influence = 1, t0 = 0.45, acc = V(0, 0.6, 0) })
+		end
+		-- 金属碎块：拖烟飞出、弹跳，2.4–2.9 缩小消失
+		for _, b in ipairs(debris) do
+			if b.part.Parent then
+				b.v += V(0, -70 * dt, 0)
+				local p = b.cf.Position + b.v * dt
+				local d = Vector2.new(p.X - deck.X, p.Z - deck.Z).Magnitude
+				local floor = ((d < 7.6) and deck.Y or (deck.Y - 1.5)) + b.size.Y / 2 + 0.03 -- 落地后离台面 0.03，不共面
+				if p.Y < floor and b.v.Y < 0 then
+					p = V(p.X, floor, p.Z)
+					b.v = V(b.v.X * 0.6, -b.v.Y * 0.35, b.v.Z * 0.6)
+					b.w *= 0.5
+				end
+				b.cf = CFrame.new(p) * (b.cf - b.cf.Position) * CFrame.Angles(b.w.X * dt, b.w.Y * dt, b.w.Z * dt)
+				local k = 1 - smooth((t - 2.4) / 0.5)
+				b.part.Size = b.size * math.max(0.05, k)
+				b.part.CFrame = b.cf
+				if b.v.Magnitude > 8 and math.random() < 0.35 then
+					FX.puff(p, 1, hex("3A3A44"), 1, 1.4, { life = 0.7, influence = 1, t0 = 0.3 })
+				end
+				if k <= 0 then b.part:Destroy() end
+			end
+		end
+		-- 焦痕：修好时 0.4 s 淡出
+		if scorch.Parent and scorchFade then
+			local su = clamp01((now - scorchFade) / 0.4)
+			scorch.Transparency = 0.2 + 0.8 * su
+			if su >= 1 then scorch:Destroy() end
 		end
 		-- 碎片弹跳（2.9 s 前）
 		if t < (mode == "rebuild" and 2.2 or 2.9) then
@@ -339,10 +443,15 @@ function X.play(area, rocket, opts)
 					p = V(p.X, floor, p.Z)
 					g.v = V(g.v.X * 0.7, -g.v.Y * 0.4, g.v.Z * 0.7)
 					g.w *= 0.6
+					g.landed = true
 				end
 				g.cf = CFrame.new(p) * (g.cf - g.cf.Position) * CFrame.Angles(g.w.X * dt, g.w.Y * dt, g.w.Z * dt)
 				place(g)
-				if math.random() < 0.08 then FX.puff(p, 1, hex("3A3A44"), 2, 2.2, { life = 1.1, influence = 1 }) end
+				if math.random() < 0.12 then FX.puff(p, 1, hex("3A3A44"), 2, 2.4, { life = 1.2, influence = 1 }) end
+				-- 余火：落过地的部件冒小火苗（2.6 s 前）
+				if g.landed and t < 2.6 and math.random() < 0.18 then
+					FX.puff(p + V(0, 0.4, 0), 1, hex("FF7A2E"), 3, 1.6, { life = 0.45, light = 1, influence = 0, t0 = 0.1, acc = V(0, 9, 0), spread = 25 })
+				end
 			end
 		end
 		-- 无人机 2.2–5.2
@@ -572,6 +681,7 @@ function X.play(area, rocket, opts)
 				if all then
 					done = true
 					rocket.WorldPivot = home -- 零件已逐个摆好，只把轴心放回
+					scorchFade = os.clock()
 					FX.puff(deck + V(0, h * 0.5, 0), 20, CYAN, 10, 2.4, { light = 1, influence = 0, life = 0.9, t0 = 0.2 })
 					FX.flash(deck + V(0, h * 0.5, 0), CYAN, 30, 5, 0.6)
 					FX.ring(CFrame.new(deck + V(0, 0.15, 0)), 2, 10, CYAN, 0.6, { width = 0.6 })
@@ -583,6 +693,8 @@ function X.play(area, rocket, opts)
 		task.wait()
 	end
 	if drone then drone:Destroy() end
+	for _, p in ipairs({ fb, core, shock, fb2, scorch }) do p:Destroy() end
+	for _, b in ipairs(debris) do b.part:Destroy() end
 	if beam then beam.part:Destroy() end
 	if tractor then tractor.part:Destroy() end
 	for _, b in ipairs(bots) do
