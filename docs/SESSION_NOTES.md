@@ -2,6 +2,13 @@
 
 Sessions on 19–23 November 2026. This file collects everything discussed, in order, with the decisions that came out of each step. The full, current game design lives in `火箭发射游戏设计方案.md`.
 
+## 12-07–12-08 · 总控决策
+
+- 12-07 总控：8 个 PR 由 Codex 依次合并到 main（27528cd）。用户新提 W1 组装舱面板改为 Build Rocket（逻辑，feat/build-rocket-ui）与 W2 新手引导地面箭头（美术，feat/tutorial-arrows）；W1 预览经多轮反馈（悬停浮窗、只列已拥有、缺件槽高亮、全息火箭、参考图比例）用户验收通过，逻辑开始写正式代码；W2 箭头预览（V 形白 + 青、悬浮腰部、半透明、后仰 30°）待用户验收。设计方案已加 12-07 条目。
+- 12-07 总控：新增两份方案（均待用户后续安排）。`docs/D1_商业化设计方案.md` v0.1 草案：通行证 + 新手礼包 + 按进度金币包为主，首发不做付费抽奖，待用户定价格和上线时机。`docs/D1_开场演出脚本.md` v0.2：用户定稿 10 秒开场（救生艇撤离核战地球 → 教授 → 星鲲眨眼 → 递头锥「来，装上它」），**方案保留，后续再制作**；开工时新手引导第 1 步要改成鼻锥槽留空、玩家亲手装头锥。
+
+- 12-08 总控：开场演出脚本追加方案 2（9 秒，回收架教授接火箭、假发飞走、递扳手「下一架，你来造」），与方案 1 并存待用户选定。UI 设计流程定为草图 → 版式 → 确认后进 Studio（规范 8.9）。
+
 ## 1. Context
 
 - Independent Roblox developer. Projects mentioned: a "+1" incremental game, and the rocket-launch game this folder is about.
@@ -942,8 +949,3 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-05 [逻辑] CHANCES 牌锁定档位 + 月球阶段锁幸运升级**：70 / 30 是设计（只到月球）。未开放的档位改成锁 +「REACH 星名」（按发现规则，未发现写 ???）；没到火星时幸运升级被服务器拒绝，升级牌和升级页显示 REACH MARS。Play 实飞月球到土星四种进度都对。邻居牌本来没有牌面（lite 删 SurfaceGui），不接。美术补了 RollBoard 锁态和 LUCK 行变灰，Play 复验 maxDest 1 / 2 和 Roll Upgrades 页都对。Studio 未保存，未提交。
 - **12-05 CHANCES 牌 70/30 排查**：不是 bug，用户测试存档只到过月球（MaxDest 1，TIER_GATE[1] = 70/30），LUCK 2.5x 来自 TEST 面板。修显示：未开放档位显示锁 +「REACH 星球 / ???」；月球阶段升幸运无效 → LUCK 升级按钮到火星前锁住（总控定，用户授权直接修）。
 - 12-05：CHANCES 牌锁定档位 + 月球阶段锁幸运，逻辑 Play 复验 maxDest 1–4 通过，美术 OddsBoard / RollBoard 外观已同步，总控验收。Codex 额度用完（12-05 00:49 重置），已约 00:57 自动重试提交推送。
-
-- 12-07 总控：8 个 PR 由 Codex 依次合并到 main（27528cd）。用户新提 W1 组装舱面板改为 Build Rocket（逻辑，feat/build-rocket-ui）与 W2 新手引导地面箭头（美术，feat/tutorial-arrows）；W1 预览经多轮反馈（悬停浮窗、只列已拥有、缺件槽高亮、全息火箭、参考图比例）用户验收通过，逻辑开始写正式代码；W2 箭头预览（V 形白 + 青、悬浮腰部、半透明、后仰 30°）待用户验收。设计方案已加 12-07 条目。
-- 12-07 总控：新增两份方案（均待用户后续安排）。`docs/D1_商业化设计方案.md` v0.1 草案：通行证 + 新手礼包 + 按进度金币包为主，首发不做付费抽奖，待用户定价格和上线时机。`docs/D1_开场演出脚本.md` v0.2：用户定稿 10 秒开场（救生艇撤离核战地球 → 教授 → 星鲲眨眼 → 递头锥「来，装上它」），**方案保留，后续再制作**；开工时新手引导第 1 步要改成鼻锥槽留空、玩家亲手装头锥。
-
-- 12-08 总控：开场演出脚本追加方案 2（9 秒，回收架教授接火箭、假发飞走、递扳手「下一架，你来造」），与方案 1 并存待用户选定。UI 设计流程定为草图 → 版式 → 确认后进 Studio（规范 8.9）。
