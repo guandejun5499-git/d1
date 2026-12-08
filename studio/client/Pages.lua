@@ -487,7 +487,7 @@ return function(H)
 	P.hideEggTip = hideEggTip
 	local function showEggTip(view, card, egg)
 		local gui = view.gui
-		if not card.Parent then return end
+		if not card.Parent or view.mode ~= "egg" or not view.panel.Visible then return end
 		local tip = view.eggTip
 		if not tip or not tip.Parent then
 			tip = new("Frame", { Name = "EggTip", BackgroundColor3 = Color3.fromHex("0B0E26"), BorderSizePixel = 0, ZIndex = 60, Visible = false }, gui)
@@ -887,6 +887,7 @@ return function(H)
 	end
 	P.hideTip = hideTip
 	local function showTip(view, card, slot, tier, compact)
+		if not card.Parent or not view.panel.Visible or (view.mode ~= "bay" and view.mode ~= "bag") then return end
 		local gui = view.gui
 		local tip = view.partTip
 		if not tip or not tip.Parent then
@@ -1084,7 +1085,11 @@ return function(H)
 					corner(xb, UDim.new(1, 0))
 					outline(xb, 2)
 					label(xb, "X", if compact then 11 else 13, nil, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = xb.ZIndex + 1 })
-					tap(b, function() hideTip(view) view:command("stage", slot, 0) end)
+					tap(b, function()
+						if b:GetAttribute("Held") then b:SetAttribute("Held", nil) return end
+						hideTip(view)
+						view:command("stage", slot, 0)
+					end)
 				end
 				tipOn(view, b, slot, tier, compact)
 			else

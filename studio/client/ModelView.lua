@@ -23,6 +23,7 @@ local conn
 
 local function template(kind, id, color)
 	local key = kind .. ":" .. id
+	if kind == "part" and id:match("^tank_") and color then key ..= ":" .. color:ToHex() end
 	if templates[key] == nil then
 		templates[key] = false
 		local kit = KIT[kind] and SH:FindFirstChild(KIT[kind])

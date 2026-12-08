@@ -92,12 +92,16 @@ function N:layout(changed)
 	if icon then self.capIcon.Image = R.ICONS[icon] or "" end
 	local left = if icon then 44 else 18
 	local maxW = math.min(N.CAP_MAX, self.gui.AbsoluteSize.X - 24)
+	if maxW <= 0 then
+		cap.Visible = false
+		return
+	end
 	label.TextScaled = false
 	label.Size = UDim2.fromOffset(4000, N.CAP_H - 8)
 	local tw = label.TextBounds.X
-	local w = math.clamp(tw + left + 20, 160, maxW)
+	local w = math.clamp(tw + left + 20, math.min(160, maxW), maxW)
 	label.Position = UDim2.new(0, left, 0.5, 0)
-	label.Size = UDim2.fromOffset(w - left - 18, N.CAP_H - 10)
+	label.Size = UDim2.fromOffset(math.max(0, w - left - 18), N.CAP_H - 10)
 	label.TextScaled = tw > w - left - 18
 	cap.Size = UDim2.fromOffset(w, N.CAP_H)
 	local y = N.TOP + (if self.bigShown then self:bigHeight() + 10 else 0)
@@ -113,6 +117,7 @@ end
 -- kind = "event"：4 s 后退回常驻提示；否则这句就是常驻提示
 function N:tell(text, kind)
 	text = text or ""
+	local wasEvent = self.eventText == text
 	self.serial += 1
 	if kind == "event" and text ~= "" then
 		self.eventText = text
@@ -129,7 +134,11 @@ function N:tell(text, kind)
 		self.persist = text
 	end
 	if self.label then
-		if self.label.Text == text then self:layout(true) else self.label.Text = text end
+		if self.label.Text ~= text then
+			self.label.Text = text
+		elseif wasEvent ~= (self.eventText == text) then
+			self:layout(false)
+		end
 	end
 end
 

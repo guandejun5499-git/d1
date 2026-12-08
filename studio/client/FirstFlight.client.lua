@@ -135,7 +135,7 @@ local function action(label,tone,opts)
 end
 -- kind = "event": back to the last standing line after 4 s (Notice)
 local function tell(text,kind) notice:tell(text,kind) end
-tell("Go to BUILD ROCKET on the right · press E to check the 4 basic parts")
+tell("Go to BUILD ROCKET and press E to build")
 local work=require(script.Parent:WaitForChild("WorkshopView")).new({
 	gui=gui,home=home,bay=bay,area=area,pad=pad,color=color,frame=frame,coins=coins,balance=balance,
 	flights=player.leaderstats.Flights,assemblePrompt=assemblePrompt,padPrompt=padPrompt,

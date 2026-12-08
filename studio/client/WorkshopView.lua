@@ -296,7 +296,7 @@ end
 local GUIDE_LINE={}
 for _,list in {T.GUIDE,T.HINT} do for _,line in list do GUIDE_LINE[line]=true end end
 for _,line in {"Large Fuel Tank is in · BUILD ROCKET, then go to the LAUNCH PAD","FREE GIFT · Large Fuel Tank is in your bag, put it in at BUILD ROCKET",
-	"Go to BUILD ROCKET on the right · press E to check the 4 basic parts","Go to BUILD ROCKET and press E to build","Go back to the LAUNCH PAD",
+	"Go to BUILD ROCKET and press E to build","Go back to the LAUNCH PAD",
 	"Go back to the LAUNCH PAD and press E"} do GUIDE_LINE[line]=true end
 function View:quietStatus()
 	local status=self.gui:FindFirstChild("Status",true)
@@ -616,7 +616,7 @@ function View:render()
 	if titleIcon then titleIcon:Destroy() end
 	self.panelTitle.Position=UDim2.fromOffset(22,10)
 	local titles={test="TEST",unlock="NEW PLANET!",upgrade="CATCHER",roll="ROLL UPGRADES",egg="HATCH",robots="ROBOTS",sell="RECYCLE",robux="SHOP",shop="SHOP",bay="BUILD ROCKET",bag="PARTS"}
-	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Switch eggs with the arrows · coins only",sell="Sell your dupes, one of each part is kept",
+	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Select an egg card · coins only",sell="Sell your dupes, one of each part is kept",
 		robots="Equipped robots add coins and luck",shop="Robux packs and passes",upgrade="Bigger catch bonus and PERFECT window",bay=""}
 	self.panelTitle.Text=titles[mode] or ""
 	self.panelSub.Text=subs[mode] or subs[PAGE[mode] or ""] or ""
