@@ -184,7 +184,63 @@ function Show:event(kind, a, b, c, d)
 	end
 end
 
+-- 12-08 (user): on the ground the camera follows the whale while it swims (0 → duration); in flight the flight camera
+-- stays. It only takes a Custom camera, and lets go as soon as anything else moves the camera (bay page, launch).
+function Show:release(ev, reset)
+	local f = self.following
+	if not f or (ev and f.ev ~= ev) then return end
+	self.following = nil
+	local cam = workspace.CurrentCamera
+	if reset and cam.CameraType == Enum.CameraType.Scriptable and f.cf and (cam.CFrame.Position - f.cf.Position).Magnitude < 40 then
+		cam.CameraType = Enum.CameraType.Custom
+	end
+end
+function Show:follow(ev, s, flight)
+	local cam = workspace.CurrentCamera
+	local m = ev.show and ev.show.kun
+	local on = m ~= nil and m.Parent ~= nil and not flight and s >= 0 and s < K.duration - 0.3
+	local f = self.following
+	-- (ShowFX.shake nudges the camera by a few studs: only a jump of more than 40 studs means another owner)
+	if f and f.ev == ev and f.cf and (cam.CameraType ~= Enum.CameraType.Scriptable or (cam.CFrame.Position - f.cf.Position).Magnitude > 40) then
+		self:release(ev, false) -- someone else took the camera
+		ev.followDone = true
+		return
+	end
+	if not on then
+		self:release(ev, true)
+		return
+	end
+	if not f then
+		if ev.followDone or cam.CameraType ~= Enum.CameraType.Custom then return end
+		f = { ev = ev }
+		self.following = f
+		cam.CameraType = Enum.CameraType.Scriptable
+	elseif f.ev ~= ev then
+		return
+	end
+	-- head = the body segment with the smallest Offset (KunShow poses the segments along the path)
+	if not f.head then
+		local best
+		for _, seg in m:GetChildren() do
+			local off = seg:IsA("Model") and seg:GetAttribute("Offset")
+			if off and (not best or off < best) then best, f.head = off, seg end
+		end
+	end
+	local head = (f.head or m):GetPivot().Position
+	local step = if f.last then head - f.last else Vector3.zero
+	f.last = head
+	if step.Magnitude > 1e-3 then f.dir = if f.dir then f.dir:Lerp(step.Unit, 0.08).Unit else step.Unit end
+	local d = f.dir or Vector3.zAxis
+	local side = d:Cross(Vector3.yAxis)
+	side = if side.Magnitude < 1e-3 then Vector3.xAxis else side.Unit
+	-- behind and to the side of the head, a bit above: the whole whale (about 870 studs) crosses the frame
+	local want = CFrame.lookAt(head - d * 520 + side * 420 + Vector3.yAxis * 260, head + d * 120)
+	f.cf = if f.cf then f.cf:Lerp(want, 0.1) else want -- smoothed on our own copy, so a shake offset does not build up
+	cam.CFrame = f.cf
+end
+
 function Show:clear(ev)
+	self:release(ev, true)
 	if ev.show then pcall(ev.show.cleanup, ev.show) end
 	ev.show = nil
 	for _, p in ev.parts do p:Destroy() end
@@ -203,7 +259,10 @@ function Show:step()
 			if not ok then
 				ev.showFailed = true
 				warn("KunShow", err)
+				self:release(ev, true)
 				pcall(ev.show.cleanup, ev.show)
+			else
+				self:follow(ev, now - ev.startAt, flight)
 			end
 		end
 		if now < ev.startAt then

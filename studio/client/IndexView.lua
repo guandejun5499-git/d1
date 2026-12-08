@@ -3,6 +3,9 @@
 	12-04 L2：和工坊页共用 Pages.split 左右分栏。左：三类页签（ROCKETS / ROBOTS / PLANETS，红点 = 本次进游戏后新点亮、还没看过的条数）、
 	机器人类别再加 REGULAR / EVENT / LIMITED 页签、卡片网格；右：本类进度、竖向进度条（25 / 50 / 75 / 100% 四个节点 + 奖励 + CLAIM → claimIndex）、
 	图鉴加成合计，底部 CLAIM 主按钮。
+	12-08（用户确认新版式）：去掉右栏，卡片网格占满宽度（每行 6 张，机器人 REGULAR 页 = 蛋列 + 4 张；手机竖屏 4 张），上下滚动；
+	底部一行底栏（约卡高 1/3，比卡片区深）：左 书本 +「已点亮/总数」；中 横向进度条 + 25 / 50 / 75 / 100% 四个圆形礼物节点
+	（未达到灰、达到金；悬停 / 点击弹奖励气泡，可领取的节点点一下就领）；右 当前图鉴加成「+3%」+ 金币图标。三个页签共用，跟页签切换。
 	卡片：已拥有 = 稀有度底色 + 名字；未拥有 = 剪影「???」+ 条件（可买的机器人带 R$ 按钮，T9）；未解锁 = 锁 +「REACH X」。
 	卡面先用图标，ViewportFrame 模型和剪影等美术 RobotKit / 星球模型到位后替换。
 	数据：WorkshopView 转发快照里的 Index.view（index、tabs、bonus）；领取走 WorkshopView:command，购买走 work.robux。
@@ -16,11 +19,23 @@ local style = require(shared.UIStyle)
 local ModelView = require(script.Parent:WaitForChild("ModelView"))
 -- 12-03: art F9 claim show (optional): ready glow on claimable nodes, claim burst + badge into the coin counter
 local IndexShow = shared:FindFirstChild("IndexShow") and require(shared.IndexShow)
+-- 12-08 v1.0 (user confirmed): art's segmented hologram rocket for the rocket cards (ModelView until it is in place)
+local IndexRocket = shared:FindFirstChild("IndexRocket") and require(shared.IndexRocket)
 local R = style.R
 
 local H = Color3.fromHex
 local PLANET_COLOR = { moon = H("AAB2C4"), mars = H("D6603E"), jupiter = H("D6A068"), saturn = H("E2C478"), uranus = H("6ED6DE"), neptune = H("486EEC") }
 local MODEL_RARITY = { full = T.CARD_RARITY[2], rich = T.CARD_RARITY[4], craft = T.CARD_RARITY[3] }
+-- 12-08 (user): rocket cards show a static rocket model like the BUILD ROCKET part cards:
+-- the cheapest rocket that reaches the planet (Workshop.testKits), with a gold nose (rich) or advanced fins (craft).
+-- v1.0 (IndexRocket): planet not reached = whole rocket in gray hologram + small lock; lit = full color; otherwise every
+-- segment the player ever held at that tier (data.index.parts, tier 1 always) is in color, the rest cyan hologram.
+local Workshop = require(shared.logic.Workshop)
+local function rocketModel(planet, kind)
+	local kit = table.clone(Workshop.testKits[planet] or Workshop.testKits.moon)
+	if kind == "rich" then kit.nose = 3 elseif kind == "craft" then kit.fins = math.max(kit.fins, 3) end
+	return ("%d_%d_%d_%d"):format(kit.nose, kit.tank, kit.engine, kit.fins)
+end
 local ROBOT_TABS = { { key = "regular", name = "REGULAR" }, { key = "event", name = "EVENT" }, { key = "limited", name = "LIMITED" } }
 
 local View = {}
@@ -153,7 +168,7 @@ function View:card(tab, id)
 	local lit = self:lit(tab, id)
 	if tab == "rocket" then
 		local planet, kind = string.match(id, "^(%a+)_(%a+)$")
-		local c = { title = T.model(id), sub = T.MODEL_HINT[kind], rarity = MODEL_RARITY[kind], icon = "rocket", state = "own" }
+		local c = { title = T.model(id), sub = T.MODEL_HINT[kind], rarity = MODEL_RARITY[kind], icon = "rocket", state = "own", model = { "rocket", rocketModel(planet, kind) } }
 		if not lit then
 			c.title = "???"
 			if E.PLANET_INDEX[planet] > maxDest then c.state, c.sub = "lock", "REACH " .. T.where(planet, maxDest) else c.state = "dim" end
@@ -218,19 +233,33 @@ function View:render()
 				fn = function() self.robotTab = sub.key self:markSeen() self:render() end }
 		end
 	end
+	-- 12-08: the split layout without its right column; the left column (tabs + grid) takes the full width above the foot bar
 	local S = Pages.split(self.body, portrait, { tabs = tabs, tabs2 = tabs2 })
+	S.right.Parent:Destroy()
 	local grid = S.list
+	local bar = new("Frame", { Name = "IndexBar", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 56),
+		BackgroundColor3 = R.PANEL:Lerp(Color3.new(), 0.45), BorderSizePixel = 0, ZIndex = 7 }, self.body)
+	new("UICorner", { CornerRadius = UDim.new(0, 12) }, bar)
+	new("UIStroke", { Thickness = 2.5, Color = R.OUT }, bar)
+	local function place(h)
+		bar.Size = UDim2.new(1, 0, 0, h)
+		S.left.Position, S.left.Size = UDim2.new(), UDim2.new(1, 0, 1, -h - 8)
+	end
+	place(56)
 	local layout = new("UIGridLayout", { CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
-	-- Grid columns: 4 cards a row (robot regular page: egg label column + 4 rarities), planets taller
+	-- Grid columns: 6 cards a row (robot regular page: egg label column + 4 rarities), phones 4; planets taller
 	local eggRows = robots and self.robotTab == "regular"
-	local cols = if portrait then 3 elseif eggRows then 5 else 4
+	local cols = if portrait then 4 elseif eggRows then 5 else 6
 	local function fit()
 		local width = grid.AbsoluteSize.X / Pages.uiScale(grid)
 		if width < 100 then
-			width = workspace.CurrentCamera.ViewportSize.X * (if portrait then 0.96 else Pages.SPLIT_SIZE[1] * 0.6) - 60
+			width = workspace.CurrentCamera.ViewportSize.X * (if portrait then 0.96 else Pages.SPLIT_SIZE[1]) - 60
 		end
 		local cell = math.max(64, math.floor((width - 8 * (cols - 1) - 20) / cols))
 		layout.CellSize = UDim2.fromOffset(cell, math.floor(cell * (if tab == "planet" then 1.35 else 1.1)))
+		-- foot bar: about a third of a (regular) card
+		local h = math.clamp(math.floor(cell * 1.1 / 3), 46, 64)
+		if bar.Size.Y.Offset ~= h then place(h) end
 	end
 	fit()
 	grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -274,12 +303,43 @@ function View:render()
 		end
 		if c.color and c.state == "own" then card.RarityGrad.Color = ColorSequence.new(c.color, c.color:Lerp(R.PANEL, 0.6)) end
 		-- 12-02: robots are the art's spinning model (black silhouette while not owned), the rest stay icons
-		local img = c.model and c.state ~= "lock" and ModelView.new(card, c.model[1], c.model[2], { dark = c.state == "dim" })
+		local still = c.model and c.model[1] == "rocket"
+		local img
+		if still and IndexRocket then
+			local owned = {}
+			local tiers = string.split(c.model[2], "_")
+			for k, slot in E.SLOTS do
+				local tier = tonumber(tiers[k]) or 1
+				owned[slot] = tier <= 1 or (data.index.parts or {})[slot .. "_" .. tier] == true
+			end
+			local mode = if c.state == "lock" then "lock" elseif c.state == "own" then "lit" else "collect"
+			img = IndexRocket.new(card, c.model[2], { state = mode, owned = owned, color = self.work.color })
+			if img and c.state == "lock" then
+				local lock = R.icon(card, "lock")
+				lock.AnchorPoint = Vector2.new(1, 0)
+				lock.Position = UDim2.new(1, -6, 0, 6)
+				lock.Size = UDim2.fromOffset(22, 22)
+				lock.ZIndex = 12
+			end
+		else
+			img = c.model and c.state ~= "lock" and ModelView.new(card, c.model[1], c.model[2], { dark = c.state == "dim", spin = if still then false else nil,
+				color = if still then self.work.color else nil })
+		end
 		if img then
 			img.AnchorPoint = Vector2.new(0.5, 0)
 			img.Position = UDim2.new(0.5, 0, 0.04, 0)
 			img.Size = UDim2.fromScale(0.56, 0.56)
 			img.ZIndex = 9
+			if still and IndexRocket then
+				-- 12-08 (user: too small): the rocket is tall and thin, so its viewport takes the full card width and the space
+				-- above the title; without the square constraint the camera (vertical FOV) keeps the rocket undistorted
+				local ar = img:FindFirstChildOfClass("UIAspectRatioConstraint")
+				if ar then ar:Destroy() end
+				-- (user again: bigger) IndexRocket v1.1 frames the rocket edge to edge (2 % top and bottom); the title box is
+				-- flatter on rocket cards so the rocket gets the space down to it
+				img.Position = UDim2.new(0.5, 0, 0.01, 0)
+				img.Size = UDim2.fromScale(1, 0.75)
+			end
 		else
 			img = R.icon(card, if c.state == "lock" then "lock" else c.icon)
 			img.AnchorPoint = Vector2.new(0.5, 0)
@@ -290,7 +350,7 @@ function View:render()
 		end
 		local bottom = if c.robux then 36 else 4
 		label(card, c.title, 18, if c.state == "own" then nil else style.muted, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -bottom - 18),
-			Size = UDim2.new(1, -10, 0.2, 0), ZIndex = 10 })
+			Size = UDim2.new(1, -10, if still and IndexRocket then 0.13 else 0.2, 0), ZIndex = 10 })
 		local sub = label(card, c.sub or "", 13, if c.state == "own" then R.GOLD else style.muted, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -bottom),
 			Size = UDim2.new(1, -8, 0, 18), ZIndex = 10 })
 		new("UITextSizeConstraint", { MaxTextSize = 14 }, sub)
@@ -302,65 +362,73 @@ function View:render()
 			Pages.tap(buy, function() if self.work.robux then self.work.robux("robot", id) end end)
 		end
 	end
-	-- Right: count of this tab, vertical progress (25 / 50 / 75 / 100 % nodes with their reward and CLAIM), the index bonus;
-	-- foot: CLAIM for the next node (only regular entries count)
+	-- 12-08 foot bar: book + lit / total · progress track with the four gift nodes (25 / 50 / 75 / 100 %) · current index bonus
 	local t = data.tabs[tab]
 	local states = {}
-	for i in E.INDEX_BAR do states[i] = if i <= t.claimed then "done" elseif i == t.claimed + 1 and t.reached >= i then "ready" else "lock" end
-	local d = S.detail
-	local book = R.icon(d, "book", 44)
-	book.Position = UDim2.fromOffset(0, 2)
-	self.count = label(d, ("%d / %d"):format(t.count, t.total), 30, nil, { Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, -54, 0, 34),
-		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8 })
-	label(d, T.TAB[tab] .. " FOUND", 15, style.muted, { Position = UDim2.fromOffset(54, 34), Size = UDim2.new(1, -54, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8 })
-	local TOP, SPAN = 0.2, 0.62
-	local track = new("Frame", { Name = "Track", BackgroundColor3 = Color3.fromHex("1A1F48"), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0, 24, TOP, 0), Size = UDim2.new(0, 14, SPAN, 0), ZIndex = 8 }, d)
+	for i in E.INDEX_BAR do states[i] = if i <= t.claimed then "done" elseif i == t.claimed + 1 and t.reached >= i then "ready" elseif t.reached >= i then "reached" else "lock" end
+	local LEFT, RIGHT = if portrait then 92 else 128, if portrait then 84 else 112
+	local book = R.icon(bar, "book")
+	book.AnchorPoint, book.Position, book.Size, book.ZIndex = Vector2.new(0, 0.5), UDim2.new(0, 10, 0.5, 0), UDim2.fromScale(0.62, 0.62), 9
+	self.count = label(bar, ("%d/%d"):format(t.count, t.total), 26, nil, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, if portrait then 40 else 50, 0.5, 0),
+		Size = UDim2.new(0, LEFT - (if portrait then 40 else 50), 0.6, 0), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 })
+	new("UITextSizeConstraint", { MaxTextSize = 28 }, self.count)
+	-- right: "+3%" (green) and a coin
+	local coin = R.icon(bar, "coins")
+	coin.AnchorPoint, coin.Position, coin.Size, coin.ZIndex = Vector2.new(1, 0.5), UDim2.new(1, -10, 0.5, 0), UDim2.fromScale(0.56, 0.56), 9
+	self.summary = label(bar, ("+%d%%"):format(math.round(data.bonus.coin * 100)), 26, R.GREEN, { AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -46, 0.5, 0), Size = UDim2.new(0, RIGHT - 46, 0.6, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 9 })
+	new("UITextSizeConstraint", { MaxTextSize = 28 }, self.summary)
+	-- middle: the track (nodes sit on it at their share; 100 % at the right end)
+	local mid = new("Frame", { Name = "Progress", BackgroundTransparency = 1, Position = UDim2.new(0, LEFT + 14, 0, 0), Size = UDim2.new(1, -LEFT - RIGHT - 40, 1, 0), ZIndex = 8 }, bar)
+	local track = new("Frame", { Name = "Track", BackgroundColor3 = Color3.fromHex("1A1F48"), BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 12), ZIndex = 8 }, mid)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
-	new("UIStroke", { Thickness = 3, Color = R.OUT }, track)
+	new("UIStroke", { Thickness = 2.5, Color = R.OUT }, track)
 	local f = math.clamp(t.count / t.total, 0, 1)
-	local fill = new("Frame", { Name = "Fill", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(1, f), Visible = f > 0, ZIndex = 9 }, track)
+	local fill = new("Frame", { Name = "Fill", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.fromScale(f, 1), Visible = f > 0, ZIndex = 9 }, track)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
-	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromHex("56E0FF"), Color3.fromHex("7C58FF")) }, fill)
+	new("UIGradient", { Color = ColorSequence.new(Color3.fromHex("56E0FF"), Color3.fromHex("7C58FF")) }, fill)
+	-- reward bubble: not shown all the time, only on hover / tap of a gift
+	local bubble = new("Frame", { Name = "Bubble", AnchorPoint = Vector2.new(0.5, 1), BackgroundColor3 = R.ROW, BorderSizePixel = 0, Size = UDim2.fromOffset(0, 30),
+		AutomaticSize = Enum.AutomaticSize.X, Visible = false, ZIndex = 30 }, mid)
+	new("UICorner", { CornerRadius = UDim.new(0, 10) }, bubble)
+	new("UIStroke", { Thickness = 2.5, Color = R.GOLD }, bubble)
+	new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, bubble)
+	local bubbleText = label(bubble, "", 16, R.GOLD, { Size = UDim2.fromOffset(0, 30), AutomaticSize = Enum.AutomaticSize.X, TextScaled = false, ZIndex = 31 })
+	local shown
+	local function pop(i, on)
+		if not on then if shown == i then bubble.Visible, shown = false, nil end return end
+		local node = E.INDEX_BAR[i]
+		local reward = ("+%d%% COINS%s"):format(math.round(node.coin * 100), node.luck and (" +%gx LUCK"):format(node.luck) or "")
+		bubbleText.Text = if states[i] == "ready" then reward .. " · TAP TO CLAIM" elseif states[i] == "done" then reward .. " ✓" else reward
+		bubble.Position = UDim2.new(node.at, 0, 0.5, -24)
+		bubble.Visible, shown = true, i
+	end
 	self.progress = { nodes = {} }
 	for i, node in E.INDEX_BAR do
 		local st = states[i]
-		local size = if st == "ready" then 44 else 34
-		local nd = new("Frame", { Name = "Node" .. i, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, node.at), Size = UDim2.fromOffset(size, size),
-			BackgroundTransparency = 1, ZIndex = 11 }, track)
+		local on = st ~= "lock"
+		local size = if st == "ready" then 42 else 36
+		local nd = new("TextButton", { Name = "Node" .. i, Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(if node.at >= 1 then 1 else 0.5, 0.5),
+			Position = UDim2.fromScale(node.at, 0.5), Size = UDim2.fromOffset(size, size), BackgroundColor3 = if on then R.GOLD else Color3.fromHex("4A4F6E"),
+			BorderSizePixel = 0, ZIndex = 11 }, mid)
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }, nd)
+		new("UIStroke", { Thickness = 3, Color = R.OUT }, nd)
 		local img = R.icon(nd, "gift")
-		img.Size = UDim2.fromScale(1, 1)
-		img.ZIndex = 11
-		img.ImageTransparency = if st == "lock" then 0.5 else 0
-		self.progress.nodes[i] = { frame = nd, img = img }
-		local y = UDim2.new(0, 0, TOP + SPAN * node.at, -13)
-		local muted = if st == "lock" then style.muted else nil
-		label(d, ("%d%%"):format(math.round(node.at * 100)), 20, muted, { Position = y + UDim2.fromOffset(52, 0), Size = UDim2.fromOffset(54, 26),
-			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8 })
-		local reward = ("+%d%% COINS%s"):format(math.round(node.coin * 100), node.luck and (" +%gx LUCK"):format(node.luck) or "")
-		local r = label(d, reward, 16, if st == "lock" then style.muted else R.GOLD, { Position = y + UDim2.fromOffset(108, 2), Size = UDim2.new(1, -108 - 92, 0, 22),
-			TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8 })
-		new("UITextSizeConstraint", { MaxTextSize = 18 }, r)
-		if st == "ready" then
-			local claim = new("TextButton", { Text = "CLAIM", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, TOP + SPAN * node.at, -15), Size = UDim2.fromOffset(84, 30),
-				ZIndex = 12 }, d)
-			R.button(claim, "gold", { maxText = 16 })
-			Pages.tap(claim, function() self:claim(i) end)
-			local hit = new("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 10, 1, 10), Position = UDim2.fromOffset(-5, -5), ZIndex = 20 }, nd)
-			hit.Activated:Connect(function() self:claim(i) end)
-		elseif st == "done" then
-			label(d, "✓", 22, R.GREEN, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -30, TOP + SPAN * node.at, -13), Size = UDim2.fromOffset(26, 26),
-				TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 8 })
+		img.AnchorPoint, img.Position, img.Size, img.ZIndex = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.72, 0.72), 12
+		if not on then img.ImageColor3, img.ImageTransparency = Color3.fromRGB(150, 154, 175), 0.2 end
+		if st == "done" then
+			local tick = label(nd, "✓", 16, R.GREEN, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 4, 1, 4), Size = UDim2.fromOffset(16, 16), TextScaled = false, ZIndex = 13 })
+			tick.TextXAlignment = Enum.TextXAlignment.Center
 		end
+		self.progress.nodes[i] = { frame = nd, img = img }
+		nd.MouseEnter:Connect(function() pop(i, true) end)
+		nd.MouseLeave:Connect(function() pop(i, false) end)
+		Pages.tap(nd, function()
+			if st == "ready" then self:claim(i) return end
+			if shown == i then pop(i, false) else pop(i, true) end
+		end)
 	end
-	self.summary = label(d, ("INDEX BONUS +%d%% COINS%s"):format(math.round(data.bonus.coin * 100), data.bonus.luck > 0 and (" +%gx LUCK"):format(data.bonus.luck) or ""), 18, R.GREEN,
-		{ AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 8 })
-	local nxt = t.claimed + 1
-	local nextNode = E.INDEX_BAR[nxt]
-	local main = new("TextButton", { Text = if not nextNode then "ALL CLAIMED" elseif states[nxt] == "ready" then ("CLAIM +%d%% COINS"):format(math.round(nextNode.coin * 100))
-		else ("NEXT AT %d%%"):format(math.round(nextNode.at * 100)), Size = UDim2.fromScale(1, 1), ZIndex = 9 }, S.foot)
-	R.button(main, if nextNode and states[nxt] == "ready" then "gold" else "slate", { maxText = 24 })
-	if nextNode and states[nxt] == "ready" then Pages.tap(main, function() self:claim(nxt) end) end
 	self:glow(states)
 end
 

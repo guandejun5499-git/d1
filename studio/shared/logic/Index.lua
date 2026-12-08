@@ -1,7 +1,8 @@
 --[[
 	Index · M2 图鉴（ReplicatedStorage.OrbitShared.logic.Index，T8）
 	存档 data.index = { rockets = {[id] = true}, robots = {[id] = true}, planets = {[key] = true},
-	                    claimed = {rocket = 0, robot = 0, planet = 0} }   -- 每栏已领到第几个节点（0–4）
+	                    claimed = {rocket = 0, robot = 0, planet = 0},    -- 每栏已领到第几个节点（0–4）
+	                    parts = {["nose_2"] = true, ...} }                -- 12-08：拿到过的部件（档位 ≥ 2），火箭卡按段上色用，只增不减
 	三栏：火箭型号 18（<星球>_full / _rich / _craft）、机器人（常规 12 = 3 蛋 × 4 稀有度；活动 kun、限定 limited_1–3 不计进度）、
 	星球 6。进度条只数常规条目，到 25 / 50 / 75 / 100% 可领节点（Economy.INDEX_BAR，加成是累计值，100% 另加幸运）。
 	指令 claimIndex(tab)：领下一个已到达的节点（一次一个）。
@@ -37,12 +38,29 @@ function Index.initialize(data)
 	local idx = data.index or {}
 	idx.rockets, idx.robots, idx.planets = idx.rockets or {}, idx.robots or {}, idx.planets or {}
 	idx.claimed = idx.claimed or {}
+	idx.parts = idx.parts or {}
 	for _, tab in Index.TABS do idx.claimed[tab] = idx.claimed[tab] or 0 end
 	data.index = idx
 end
 
 function Index.has(data, tab, id)
 	return data.index[STORE[tab]][id] == true
+end
+
+-- 12-08 rocket cards: every part the player holds now (bag, staged, pad) is marked as seen for good ("slot_tier", tier ≥ 2).
+-- Called after each successful command and when the save opens (fills in saves written before parts existed).
+function Index.noteParts(data)
+	local parts, w = data.index.parts, data.workshop
+	if not w then return end
+	for key, n in w.bag do
+		if n > 0 then parts[key] = true end
+	end
+	for _, set in { w.staged, w.pad } do
+		for _, slot in E.SLOTS do
+			local tier = set and set[slot]
+			if tier and tier > 1 then parts[slot .. "_" .. tier] = true end
+		end
+	end
 end
 
 -- Lit regular entries of a tab and the total (Economy.INDEX_TOTAL)

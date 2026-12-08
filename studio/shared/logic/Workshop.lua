@@ -271,11 +271,14 @@ end
 
 -- T13: the one-time hint arrow to show now (after the guide, the first one whose coins are reached and that was
 -- neither dismissed nor used), nil otherwise
+-- 12-08: a hint never points at something that cannot be bought yet: the luck upgrade waits for Mars (same lock as
+-- upgradeLuck); nothing takes its place while it is locked. data.maxDest = farthest planet reached
 function Workshop.hint(data)
 	local w = data.workshop
 	if w.guide~="free" then return nil end
 	for _,h in E.HINTS do
-		if not (w.hints and w.hints[h.key]) and data.coins>=h.coins then return h end
+		local locked = h.key=="rollUp" and Workshop.tierLocks(data.maxDest,data.maxDest)[3]~=nil
+		if not locked and not (w.hints and w.hints[h.key]) and data.coins>=h.coins then return h end
 	end
 	return nil
 end

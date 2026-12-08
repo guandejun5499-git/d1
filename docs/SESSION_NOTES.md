@@ -998,3 +998,24 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
   - WorkshopView：上午只在屏幕上把气泡上移 0.8 倍高度，近处还是压住 E 提示。现在改成提示出现时，气泡的锚点从目标上方 7 格平滑落回目标本身（也就是 E 提示的锚点），再整体上移一个自身高度（SizeOffset Y = 1，带轻微浮动），▼ 的尖端停在提示上沿以上约 40 px，远近都一样。
   - Play 验证：站转台出口一侧，按屏幕坐标算，提示约 467–539 px，气泡 276–338 px，▼ 尖端 426 px，间隔 41 px。按 E 后直接 ASSEMBLING，底部按钮不出现，10 s 后火箭上台。截图工具拍不到 BillboardGui / ProximityPrompt，所以重叠关系是用坐标算的；画面请用户在 Studio 里确认。控制台无新报错。Studio 字节一致，未保存，未提交。
 - **12-08 [逻辑] 引导气泡位置远近一致**（用户：远处会降低，靠近才抬高）：去掉「靠近才抬」的切换（`arrowLift` 已删）。气泡始终锚在目标本身（StudsOffset 0，和 E 提示同一锚点），在屏幕上整体上移一个自身高度（SizeOffset Y = 1，带 ±0.06 的浮动），▼ 尖端始终在交互点上方约 75 px。新手 6 步和 T13 提示共用这一个气泡，都一样。Play 在 30 / 18 / 9 格三个距离测得 ▼ 尖端离锚点 78 / 84 / 74 px（差异来自浮动），控制台无新报错。Studio 字节一致，未保存，未提交。
+- **12-08 [逻辑] 幸运提示等火星 + 星球通知等到台**（总控转用户实测意见）：
+  - `Workshop.hint` 加 `data.maxDest`：幸运升级的 T13 提示（800 COINS! UPGRADE YOUR LUCK）和 upgradeLuck 用同一个锁（`tierLocks(...)[3]`），没到火星就不出，也不拿别的提示顶替；回收支架提示（300）不受锁，只要首飞过就能买，不会指向锁住的项目。WorkshopView 调用时传 `maxDest=self.maxDest`。Edit 单测：月球 900 金币（支架已升过）→ 无提示；火星 900 → rollUp；火星 500 → 无。Play 里新存档到不了引导结束（要几次真飞），没在 Play 看到箭头。
+  - 「XX IN RANGE!」横幅原来在 assemble 快照一到就弹（组装演出开始前），F1 演出前又弹一次。改成 `newReach` 只记 `pendingBanner`，`revealPlanet` 在 F1 演出播完后才弹（没有 F1 演出时也在组装结束、火箭到台后弹）。Play（testKit saturn，走真实组装事件）：组装 0.1–8.5 s，F1 8.5–14.5 s，横幅 14.5 s 出现。木星仍是旧流程（放进部件时就弹 JUPITER IN RANGE），没动。
+  - Studio 已同步（WorkshopView 53546、logic/Workshop 14639，与本地一致），未保存，未提交。
+- **12-08 [逻辑] 木星也等到台**（用户）：放进木星部件（stage）时不再弹 JUPITER IN RANGE、也不播 JupiterReveal、不开 JUPITER UNLOCKED 页；只记 `pendingJupiter`，等能到木星的火箭组装完、到台后，在 `revealPlanet` 里先弹横幅再播木星演出（testKit 同理，木星外观在演出前保持锁定）。Play（testKit jupiter，走真实组装事件）：组装 0.1–8.5 s，横幅 8.5 s，木星演出 9.6–14.2 s。
+- **12-08 [逻辑] 图鉴页新版式**（用户确认、总控转）：IndexView 去掉右栏，网格占满宽度（每行 6 张；机器人 REGULAR 页仍是蛋列 + 4 张 = 5 列，保持每行一个蛋；手机竖屏 4 张），上下滚动；底部一行 IndexBar（高 ≈ 卡高 1/3，46–64 px，比卡片区深）：左 书本 +「已点亮/总数」，中 横向进度条 + 25/50/75/100% 四个圆形礼物节点（未达到灰、达到金、已领有 ✓；悬停 / 点击弹奖励气泡，可领取的点一下就领），右 绿色「+N%」+ 金币。去掉 NEXT AT 按钮、INDEX BONUS 行和 ROCKETS FOUND。Play：1566×918 下面板 1284×734、卡 198×217、底栏 64 px；悬停气泡、ROCKETS 0/18 → ROBOTS 0/12 切换都对，控制台无新报错。
+  - Studio 已同步（WorkshopView 54299、IndexView 22030，与本地一致），未保存，未提交。Build Rocket 页面用户已验收（12-08）。
+- **12-08 [逻辑] 用户实测四项**：
+  - 通知胶囊（Notice）：上移到 TOP = 10（屏幕约 68 px，原 130 px）；不再常驻，每句弹出后自动收起——事件句 3.5 s、提示句 5 s；事件句收起后不再把上一句提示弹回来。金边大横幅位置跟着上移（星鲲倒计时横幅仍到点才收）。Play：TEST COINS ADDED 出现 3.5 s 后收起。
+  - 图鉴火箭没亮：不是 bug。火箭卡是飞行成就（满 3 圈 / 金或皇冠鼻锥 / 高级尾翼），只造出火箭不算。Play 用 Δv 859（elite）飞火星 3 圈落地后，服务器点亮 mars_full / rich / craft，图鉴显示 3/18。
+  - 火箭卡图标（用户 12-08 指定和 BUILD ROCKET 部件卡同款）：ModelView 加 kind "rocket"（BuildLib.rocket 整枚火箭、静态、家园色），每张卡显示到该星最便宜的火箭（rich 换金鼻锥、craft 换 3 档尾翼）；没点亮是黑剪影，没到的星仍是锁。Edit 预览三档火箭都能建出来（37–182 个零件），剪影模式正常。
+  - 星鲲镜头：KunHud 在地面（不在飞行、相机是 Custom）时，巡游 0 → 14.7 s 镜头跟在鲸头侧后方约 800 格，结束还原 Custom；飞行中不接管；别的东西抢了相机（相机跳开超过 40 格，比如组装舱页面、起飞）就放手。ShowFX.shake 只抖几格，不算抢。Play：5.1–19.7 s 全程对准鲸（朝向 ≥ 0.97）。
+  - 星鲲身体折叠（美术文件 KunShow，用户直接要求修）：原路线在火星节点近乎原地折返（最小转弯半径约 45 格，鲸长约 870 格），身体对折。家园天顶节点挪到家园西侧上空（顺着出口方向），并把折线按 100 格重采样、平滑 100 遍（两端固定，节点时刻按新弧长）。30 个 seed：最小半径约 600 格，离星球节点 ≤ 约 320 格，离家园水平约 350 格。Play：相邻体节最大夹角 7.2°，鲸头每帧最多转 2.3°。
+  - Studio 已同步（IndexView 22804、ModelView 6128、Notice 14010、KunHud 14857、KunShow 31279），未保存，未提交。
+  - 星鲲 headS 速度复测（美术改过的 KunShow 32012）：testEvent Play，鲸头 0.5 s 滑窗速度：过土星 860 → 794 平滑减速（原先在节点处 1130 → 380 骤降）；天顶最低约 140；之后约 1.4 s 加速到 1025，峰值 1110 后平缓回落到约 915（美术决定保留）。镜头跟随正常，无报错。
+  - 图鉴火箭卡 v1.0（用户确认美术方案）逻辑部分：存档 data.index.parts（"slot_tier" = true，档位 ≥ 2，只增不减）；Index.noteParts 把背包 / staged / pad 里的部件记进去，每条指令成功后（HomeSession）和存档打开时（Profiles，补记老存档）各调一次；Index.view 原样带出。IndexView 火箭卡改调美术的 OrbitShared.IndexRocket：星未到 → "lock" + 卡片右上角小锁；已点亮 → "lit"；其余 → "collect"，owned 按 parts 算（1 档算已拥有）；IndexRocket 不存在时退回 ModelView。
+  - 图鉴火箭卡已同步 Studio（Index 5139、Profiles 2355、HomeSession 23710、IndexView 23928）。Play：testKit 火星后 parts = engine_2 / nose_2 / tank_2；飞到火星后图鉴 18 张卡：月球 / 火星 full 整枚彩色（collect，部件齐），rich 卡鼻锥段青色全息，craft 卡尾翼段全息，木星及以后灰色全息 + 右上小锁。无报错。未保存，未提交。
+  - 火箭卡图标放大（用户：太小）：IndexRocket 的 ViewportFrame 去掉正方形约束，占满卡宽、高 0.74（标题上方全部空间）；相机是竖直 FOV，火箭不变形。Edit 预览：火箭高度约 95 → 140 px（卡 198×217）。IndexView 24380，已同步，未保存。
+  - 火箭卡再放大 + 缺件改锁定灰（用户 12-08）：美术 IndexRocket v1.1（6327）：缺的段和 lock 整枚都改成不透明灰 #4A4F6A，相机按零件角点贴边（上下 2%）。IndexView：火箭视口占满卡宽、高 0.75，火箭卡标题框高 0.2 → 0.13（避免压在火箭上）。Edit 预览（卡 205×224）：火箭高约 160 px（上一版约 140，最初约 95）。IndexView 24606，已同步，未保存。
+  - 美术 IndexRocket 最终版 7229（美术分支）：灰色段清贴图和反光，带贴图的半透明件（六边形舱）也画成灰色实体，lock / collect / lit 相机一致。核对 5_5_5_5 lock：4 块 HexWing 灰色可见、无残留 Decal。用户：index 改完直接接入。
+  - 提交说明：studio/shared/KunShow.lua 本地改动不随本分支提交（美术接手，以美术分支为准）；IndexRocket.lua 在美术分支。

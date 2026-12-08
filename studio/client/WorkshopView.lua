@@ -364,7 +364,7 @@ function View:controls()
 		elseif w.guide=="egg" then target=self.eggPart end
 		text=target and T.GUIDE[w.guide]
 	end
-	local hint=free and not target and Workshop.hint({workshop=w,coins=self.coins.Value})
+	local hint=free and not target and Workshop.hint({workshop=w,coins=self.coins.Value,maxDest=self.maxDest})
 	self.hintKey=hint and hint.key
 	self.hintClose.Visible=hint~=nil and hint~=false
 	if hint then
@@ -838,7 +838,8 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	elseif op=="testKit" then
 		self:close()
 		self:staging()
-		JR.setUnlocked(w.jupiter and 1 or 0)
+		if w.jupiter and prev and not prev.jupiter then self.pendingJupiter=true end
+		JR.setUnlocked(if w.jupiter and not self.pendingJupiter then 1 else 0)
 		self:newReach(w,prev)
 	elseif op=="testLevel" then
 		self.tell(("TEST CATCHER L%d · %s"):format(w.level,T.CATCHER[w.level]),"event")
@@ -905,17 +906,9 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	elseif op=="stage" then
 		self.tell(self:hint())
 		self:staging()
-		if w.jupiter and prev and not prev.jupiter then
-			self.animating=true
-			self.panel.Visible=false
-			self:controls()
-			Notice.get(self.gui):big("range_jupiter","JUPITER IN RANGE!","LAUNCH to fly there",{icon="planet",hold=3.5})
-			task.wait(1)
-			sound.chord("unlock")
-			JR.play({camera=true})
-			self.animating=false
-			self:open("unlock")
-		end
+		-- 12-08 (user): staging a Jupiter rocket no longer plays anything here; the banner and JupiterReveal wait until
+		-- that rocket is assembled and on the pad (self:newReach queues it, self:revealPlanet plays it)
+		if w.jupiter and prev and not prev.jupiter then self.pendingJupiter=true end
 	elseif op=="upgrade" then
 		sound.chord("unlock")
 		if CatchUpgrade then CatchUpgrade.play(self.area,w.level) end
@@ -975,33 +968,61 @@ function View:newReach(w,prev)
 	-- 12-01: a rocket that can reach a new planet opens that planet (shield and lock drop in self:planets());
 	-- Jupiter keeps its own reveal (JupiterReveal when it is staged)
 	local reach=w.reach or 0
+	local queued=false
+	-- 12-08: Jupiter (unlocked when its parts were staged) plays once a rocket that reaches it is assembled
+	if self.pendingJupiter and reach>=E.PLANET_INDEX.jupiter then
+		self.pendingJupiter=nil
+		self.jupiterReveal=true
+		queued=true
+	end
 	local planet=E.PLANETS[reach]
 	if planet and reach>=2 and planet.key~="jupiter" and reach>math.max(prev and prev.reach or 0,self.maxDest) then
-		sound.chord("unlock")
-		Notice.get(self.gui):big("range_"..planet.key,("%s IN RANGE!"):format(T.planet(planet.key)),"LAUNCH to fly there",{icon="planet",hold=3.5})
+		-- 12-08 (user): the IN RANGE banner waits until the rocket is on the pad (after AssemblyShow and the F1 show),
+		-- so it is queued here and shown at the end of self:revealPlanet()
+		self.pendingBanner=planet.key
 		-- Art F1: the farthest new planet plays its unlock show once the assembly show is over (FirstFlight calls
 		-- self:revealPlanet() after AssemblyShow); any planet skipped on the way just opens in self:planets()
 		if PR and not (self.openPlanets and self.openPlanets[planet.key]) then
 			self.openPlanets=self.openPlanets or {}
 			self.openPlanets[planet.key]=true
 			self.pendingReveal=planet.key
-			-- the assemble event usually comes right with this snapshot; if no assembly show starts, play it now
-			task.delay(0.5,function() if not self.assembling then self:revealPlanet() end end)
 		end
+		queued=true
 	end
+	-- the assemble event usually comes right with this snapshot; if no assembly show starts, go on now
+	if queued then task.delay(0.5,function() if not self.assembling then self:revealPlanet() end end) end
 end
 -- Art F1: play the unlock show queued by an assemble snapshot (camera on the planet, ~6 s)
+-- 12-08: then the queued IN RANGE banner (the rocket is on the pad by now)
 function View:revealPlanet()
+	if self.jupiterReveal then
+		-- 12-08: Jupiter first (nearest); no JUPITER UNLOCKED page any more, the rocket is already on the pad
+		self.jupiterReveal=nil
+		self.animating=true
+		self:controls()
+		Notice.get(self.gui):big("range_jupiter","JUPITER IN RANGE!","LAUNCH to fly there",{icon="planet",hold=3.5})
+		task.wait(1)
+		sound.chord("unlock")
+		JR.play({camera=true})
+		self.animating=false
+		self:controls()
+	end
 	local key=self.pendingReveal
-	if not (key and PR) then return end
 	self.pendingReveal=nil
-	self.animating=true
-	self:controls()
-	Notice.get(self.gui):big("range_"..key,("%s IN RANGE!"):format(T.planet(key)),"LAUNCH to fly there",{icon="planet",hold=3.5})
-	sound.chord("unlock")
-	PR.play(key,{camera=true})
-	self.animating=false
-	self:controls()
+	if key and PR then
+		self.animating=true
+		self:controls()
+		sound.chord("unlock")
+		PR.play(key,{camera=true})
+		self.animating=false
+		self:controls()
+	end
+	local banner=self.pendingBanner
+	self.pendingBanner=nil
+	if banner then
+		if not (key and PR) then sound.chord("unlock") end
+		Notice.get(self.gui):big("range_"..banner,("%s IN RANGE!"):format(T.planet(banner)),"LAUNCH to fly there",{icon="planet",hold=3.5})
+	end
 end
 -- U19: a new planet was reached (FirstFlight calls this after the receipt is claimed)
 function View:unlock(key)

@@ -3,7 +3,9 @@
 	两档，都在屏幕顶部正中（金币计数下方，TOP 格）：
 	  普通：夜空玻璃胶囊 + 青色描边，事件句左边带小图标；从上方滑下 0.2 s。
 	    N:attach(label)：接管 FirstFlight 的状态栏 TextLabel（名字仍叫 Status，WorkshopView 照旧改它的 Text / Visible）。
-	    N:tell(text, "event")：事件句 4 s 后退回上一句常驻提示；N:tell(text)：常驻提示，直到被替换。
+	    N:tell(text, "event")：事件句；N:tell(text)：提示句。
+	    12-08（用户）：通知都不常驻，胶囊在屏幕最上方（TOP = 10），每次出新句子显示几秒后自己收起——事件句 3.5 s、提示句 5 s；
+	    事件句收起后不再退回上一句提示（只把文字悄悄换回去，不再弹出）。
 	  重要：金边大横幅（圆形图标 + 大标题 + 小字 + 可选金色倒计时），带回弹落下 0.45 s、金光扫过、图标脉冲、背后星芒旋转；
 	    停 hold 秒后滑上去（hold = nil 时一直留到 N:release(key)）。普通胶囊在横幅显示期间排到它下面。
 	    N:big(key, title, sub, {icon, hold, timer, sound})：同一个 key 再调用只换文字和倒计时，不重播入场。
@@ -18,10 +20,10 @@ local R = Style.R
 
 local N = {}
 N.__index = N
-N.TOP = 72 -- 屏幕顶部：Roblox 顶栏和右上金币计数（y 12–66）下面
+N.TOP = 10 -- 12-08（用户）：再往上，紧贴 Roblox 顶栏下沿（右上金币计数在右边，不挡）
 N.CAP_H, N.CAP_MAX, N.TEXT = 40, 640, 20
 N.BIG_W, N.BIG_H = 460, 84
-N.EVENT_HOLD = 4
+N.EVENT_HOLD, N.HINT_HOLD = 3.5, 5 -- 12-08：胶囊显示几秒就收（事件句 / 提示句）
 local NIGHT = Color3.fromHex("0B0E26")
 local CYAN, CYAN_TEXT = Color3.fromHex("5BE7FF"), Color3.fromHex("8FEFFF")
 local GOLD, GOLD_INK = R.GOLD, Color3.fromHex("412402")
@@ -85,8 +87,10 @@ function N:layout(changed)
 	local cap, label = self.cap, self.label
 	if not cap then return end
 	local text = label.Text
-	cap.Visible = label.Visible and text ~= ""
-	if text == "" then return end
+	-- 12-08: a new sentence pops the capsule for a few seconds (see N:bump); a quiet swap back (event over) does not
+	if changed and text ~= "" and not self.restoring then self:bump(if self.eventText == text then N.EVENT_HOLD else N.HINT_HOLD) end
+	cap.Visible = label.Visible and text ~= "" and not self.expired
+	if text == "" or self.expired then return end
 	local icon = if self.eventText == text then iconFor(text) else nil
 	self.capIcon.Visible = icon ~= nil
 	if icon then self.capIcon.Image = R.ICONS[icon] or "" end
@@ -114,7 +118,21 @@ function N:layout(changed)
 		Tween:Create(cap, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, y) }):Play()
 	end
 end
--- kind = "event"：4 s 后退回常驻提示；否则这句就是常驻提示
+-- 12-08: show the capsule for hold seconds, then slide it up and hide it (a newer bump cancels the older one)
+function N:bump(hold)
+	self.showSerial = (self.showSerial or 0) + 1
+	self.expired = false
+	local token = self.showSerial
+	task.delay(hold, function()
+		if self.showSerial ~= token or not self.cap then return end
+		self.expired = true
+		local cap = self.cap
+		local y = cap.Position.Y.Offset
+		Tween:Create(cap, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, y - 16) }):Play()
+		task.delay(0.21, function() if self.showSerial == token then cap.Visible = false end end)
+	end)
+end
+-- kind = "event"：事件句；否则是提示句（记作 persist，事件句收起时文字悄悄换回它）
 function N:tell(text, kind)
 	text = text or ""
 	local wasEvent = self.eventText == text
@@ -125,8 +143,10 @@ function N:tell(text, kind)
 		task.delay(N.EVENT_HOLD, function()
 			if self.serial == token and self.label and self.label.Text == text then
 				self.eventText = nil
+				-- 12-08: no longer pops the previous hint back up; the capsule is hidden by its own timer
+				self.restoring = true
 				self.label.Text = self.persist
-				if self.persist == text then self:layout(false) end
+				self.restoring = false
 			end
 		end)
 	else
@@ -136,6 +156,9 @@ function N:tell(text, kind)
 	if self.label then
 		if self.label.Text ~= text then
 			self.label.Text = text
+		elseif text ~= "" then
+			-- 12-08: the same sentence told again pops it again for a few seconds
+			self:layout(true)
 		elseif wasEvent ~= (self.eventText == text) then
 			self:layout(false)
 		end

@@ -7,6 +7,7 @@
 	每个 id 只建一次模型（缓存模板，之后 Clone）；所有在显示的 ViewportFrame 共用一个 RenderStepped，没有了就断开。
 	12-07 W1 Build Rocket：
 	  kind = "part"，id = "tank_2"：美术 RocketKit.part(slot, tier, homeColor) 的单个部件（opts.color = 家园色，静态卡片传 spin = false）
+	  kind = "rocket"，id = "3_2_2_1"（鼻锥_油箱_发动机_尾翼 档位）：BuildLib.rocket 整枚火箭（12-08 图鉴火箭卡，和部件卡同一种静态模型图标，opts.dark = 剪影）
 	  ModelView.hologram(parent, staged, homeColor)：组装舱同款青色全息火箭（AssemblyBay.setHolo：BuildLib.rocket + holo，
 	    透明 0.72；缺的部位用基础件、透明 0.9），静止不转；每次重建（组合会变，不缓存）
 ]]
@@ -14,7 +15,7 @@ local Run = game:GetService("RunService")
 local SH = game:GetService("ReplicatedStorage"):WaitForChild("OrbitShared")
 local M = {}
 
-local KIT = { robot = "RobotKit", egg = "EggKit", part = "RocketKit" }
+local KIT = { robot = "RobotKit", egg = "EggKit", part = "RocketKit", rocket = "BuildLib" }
 local FOV = 30
 local SPIN = 0.8 -- rad / s
 local templates = {}
@@ -23,7 +24,7 @@ local conn
 
 local function template(kind, id, color)
 	local key = kind .. ":" .. id
-	if kind == "part" and id:match("^tank_") and color then key ..= ":" .. color:ToHex() end
+	if (kind == "rocket" or (kind == "part" and id:match("^tank_"))) and color then key ..= ":" .. color:ToHex() end
 	if templates[key] == nil then
 		templates[key] = false
 		local kit = KIT[kind] and SH:FindFirstChild(KIT[kind])
@@ -32,6 +33,12 @@ local function template(kind, id, color)
 				if kind == "part" then
 					local slot, tier = string.match(id, "^(%a+)_(%d)$")
 					return require(kit).part(slot, tonumber(tier), color)
+				end
+				if kind == "rocket" then
+					-- 12-08: a whole rocket for the index cards, id = "nose_tank_engine_fins" tiers ("3_2_2_1")
+					local n, t, e, f = string.match(id, "^(%d)_(%d)_(%d)_(%d)$")
+					return require(kit).rocket({ nose = tonumber(n), tank = tonumber(t), engine = tonumber(e), fins = tonumber(f) },
+						color or Color3.fromRGB(90, 150, 255), CFrame.new())
 				end
 				return require(kit).build(id)
 			end)
