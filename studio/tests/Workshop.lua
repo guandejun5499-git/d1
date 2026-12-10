@@ -200,5 +200,9 @@ return function(W,Rules,E)
 	d.coins=5000
 	apply("upgrade")
 	assert(d.workshop.hints.bracket and W.hint(d).key=="rollUp")
+	-- 12-09 Studio test: skip the new-player guide (a new save counts one flight and gets the basic rocket on the pad)
+	d=fresh(0)
+	assert(W.applyTest(d,"testSkipGuide")==nil and d.workshop.guide=="free" and d.flights==1 and d.workshop.pad.tank==1)
+	assert(W.applyTest(d,"testSkipGuide")~=nil)
 	return {offers=counts,checks="gift, resume, inventory, tiers 1–5, invalid builds, prices, jupiter unlock, upgrades bracket / luck / pads, context, multi-pad roll, test kits, odds, tier gate, pity, reach, sell, hints"}
 end

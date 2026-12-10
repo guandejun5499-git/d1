@@ -126,7 +126,7 @@ return function(home,index)
 			return
 		end
 		local station
-		local testing=op=="testKit" or op=="testLevel" or op=="testCoins" or op=="testLuck" or op=="testRolls"
+		local testing=op=="testKit" or op=="testLevel" or op=="testCoins" or op=="testLuck" or op=="testRolls" or op=="testSkipGuide"
 		if testing then
 			if not studio then snapshot(s,"error",nil,"STUDIO ONLY") return end
 		elseif op=="roll" or op=="upgradeLuck" or op=="upgradeRolls" then station=rollButton
@@ -178,6 +178,7 @@ return function(home,index)
 		elseif op=="upgrade" or op=="testLevel" then showArms(data.workshop.level) end
 		if Robots.OPS[op] then showRobots(player,data) end
 		player.leaderstats.Coins.Value=data.coins
+		player.leaderstats.Flights.Value=data.flights -- testSkipGuide can count the first flight
 		public.coins,public.level=data.coins,data.workshop.level
 		public.pad,public.staged,public.offers,public.sold=data.workshop.pad,data.workshop.staged,data.workshop.offers,data.workshop.sold
 		public.event,public.eventAt=assembling and "assemble" or op,now()

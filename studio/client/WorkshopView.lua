@@ -682,6 +682,8 @@ function View:render()
 		b:note("TEST COINS")
 		b:bar(coins)
 		b:bar({{text="KUN EVENT",tone="pink",fn=function() self:command("testEvent") end,enabled=not self.busy},{text="SHOP (TEST BUY)",tone="robux",fn=function() self:open("robux") end}})
+		-- 12-09 (user): jump past the new-player guide (server: Workshop.applyTest "testSkipGuide", Studio only)
+		b:bar({{text=if w.guide=="free" then "TUTORIAL DONE" else "SKIP TUTORIAL",tone="emerald",fn=function() self:command("testSkipGuide") end,enabled=w.guide~="free" and not self.busy}})
 	elseif mode=="unlock" then
 		local jupiter=E.PLANETS[E.PLANET_INDEX.jupiter]
 		b:row({icon="planet",title="JUPITER UNLOCKED!",color=R.GOLD,sub=("Fly past the Moon and Mars · %d coins per lap · more Δv = more laps (2-3)"):format(jupiter.base),height=74})
@@ -897,6 +899,9 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		self.tell(self:hint())
 	elseif op=="testCoins" then
 		self.tell("TEST COINS ADDED","event")
+	elseif op=="testSkipGuide" then
+		self:close()
+		self.tell("TEST · TUTORIAL SKIPPED","event")
 	elseif op=="grant" then
 		-- art A7: the Robux purchase cue (the old claim chord until the bank has it)
 		if sound.has and sound.has("robuxOk") then sound.play("robuxOk") else sound.chord("claim") end

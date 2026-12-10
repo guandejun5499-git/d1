@@ -333,6 +333,13 @@ function Workshop.applyTest(data,op,slot,value)
 	elseif op=="testCoins" then
 		if not table.find(Workshop.testCoins,value) then return "INVALID AMOUNT" end
 		data.coins += value
+	elseif op=="testSkipGuide" then
+		-- 12-09 (user): skip the new-player guide straight to its end state ("free"). A new save counts one flight
+		-- (rolling, staging and the catcher upgrade wait for it) and gets the basic rocket on the pad, like a veteran save
+		if w.guide=="free" then return "TUTORIAL ALREADY DONE" end
+		if data.flights==0 then data.flights = 1 end
+		w.pad = w.pad or table.clone(Rules.basic)
+		w.guide = "free"
 	else
 		return "UNKNOWN TEST"
 	end
