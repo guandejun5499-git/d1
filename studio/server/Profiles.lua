@@ -6,6 +6,7 @@ local session=Http:GenerateGUID(false)
 local Workshop=require(game.ReplicatedStorage.OrbitShared.logic.Workshop)
 local Robots=require(game.ReplicatedStorage.OrbitShared.logic.Robots)
 local Index=require(game.ReplicatedStorage.OrbitShared.logic.Index)
+local StarLog=require(game.ReplicatedStorage.OrbitShared.logic.StarLog)
 local Profiles={}
 local memory={}
 local function update(player,transform,opening)
@@ -41,6 +42,7 @@ function Profiles.open(player)
 		Workshop.initialize(data)
 		Index.noteParts(data)
 		Robots.initialize(data)
+		StarLog.initialize(data) -- 12-08 star map (old saves: no log, planets up to maxDest marked legacy)
 		data.owner=session
 		data.expires=os.time()+180
 		return data

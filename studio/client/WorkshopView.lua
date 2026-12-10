@@ -200,13 +200,13 @@ function View.new(ctx)
 	self.giftPrompt=shop("gift","SHOP","shop")
 	self.oddsSign=self.rollArea:FindFirstChild("OddsSign")
 	self.rollPrompt.Triggered:Connect(function() self:command("roll") end)
-	-- Next planet (top left, under the Roblox buttons)
-	self.progress=label(self.gui,"",20,R.GOLD,{Name="NextPlanet",Position=UDim2.new(0,14,0,58),Size=UDim2.fromOffset(330,28),TextWrapped=false})
 	-- U14 entry bar (left middle)
 	self.tiles={}
 	local index=require(script.Parent:WaitForChild("IndexView"))
 	self.indexView=index.new(self)
-	for i,t in {{"INDEX","blue","book",function() self:close() self.indexView:toggle() end},{"ROBOTS","orange","bot",function() self:open("robots") end},
+	-- 12-08 star map: the STAR MAP card (top left, under the Roblox buttons) replaces the NEXT: planet line
+	self.starMap=require(script.Parent:WaitForChild("StarMap")).new(self)
+	for i,t in {{"INDEX","blue","book",function() self:close() self.starMap:close() self.indexView:toggle() end},{"ROBOTS","orange","bot",function() self:open("robots") end},
 		{"PARTS","yellow","bag",function() self:open("bag") end},{"SHOP","pink","basket",function() self.shopTab="coins" self:open("shop") end}} do
 		local b=new("TextButton",{Name="Tile"..t[1],Text="",AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,14,.36,(i-1)*100),Size=UDim2.fromOffset(74,74)},self.gui)
 		R.tile(b,t[2],t[3],t[1])
@@ -320,12 +320,13 @@ function View:controls()
 	local free=idle and self.flights.Value>0
 	for _,t in self.tiles do t.Visible=free==true end
 	if not free and self.indexView.open and not self.busy then self.indexView:close() end
+	if not free and self.starMap.open and not self.busy then self.starMap:close() end
 	-- 12-04: the status line shows through the see-through panels, so it hides while a panel or the index is open
 	local status=self.gui:FindFirstChild("Status",true)
-	if status then status.Visible=not self.mode and not self.indexView.open end
+	if status then status.Visible=not self.mode and not self.indexView.open and not self.starMap.open end
 	-- 12-04 (L2 phone fit): the touch thumbstick and jump button sit over the panels' bottom-right buttons, so they hide while a panel is open
-	game:GetService("UserInputService").ModalEnabled=self.mode~=nil or self.indexView.open==true
-	self.progress.Visible=free==true
+	game:GetService("UserInputService").ModalEnabled=self.mode~=nil or self.indexView.open==true or self.starMap.open==true
+	self.starMap:controls(free)
 	if self.testButton then self.testButton.Visible=idle==true and not self.gui.Action.Visible end
 	-- U18: the potion shows its minutes left; passes show while owned
 	local potion=self.ctx and self.ctx.potionUntil and self.ctx.potionUntil-os.time()
@@ -510,6 +511,7 @@ end
 function View:open(mode)
 	if not self.data or not self.idle() or self.animating then return end
 	self.indexView:close()
+	self.starMap:close()
 	if mode=="robux" then mode="shop" self.shopTab="coins" end
 	self.mode=mode
 	if mode=="bay" then
@@ -761,10 +763,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	self.maxDest=maxDest or 0
 	self.ctx=ctx or Workshop.context({workshop=w})
 	self.busy=false
-	local p=Workshop.preview(w.staged) or Rules.performance(w.pad or Rules.basic)
-	-- Next planet beyond the farthest one reached, and how far the staged rocket gets towards it
-	local target=E.PLANETS[math.max(self.maxDest,p.destIndex or 0)+1]
-	self.progress.Text=if target then ("NEXT: %s  Δv %s / %s"):format(T.where(target.key,self.maxDest),T.n(p.dv or 0),T.n(target.dv)) else "ALL 6 PLANETS ✓"
+	self.starMap:update(self.ctx.starLog) -- 12-08: the star map card replaces the NEXT: planet line
 	self.streakText.Text=("PERFECT STREAK %d · BEST %d"):format(streak,best)
 	if op=="error" then self:holdCoins(false) self.tell(reason,"event") self:render() self:controls() return end
 	if op=="init" then

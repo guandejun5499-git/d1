@@ -8,6 +8,7 @@ local Workshop=require(RS.OrbitShared.logic.Workshop)
 local E=require(RS.OrbitShared.logic.Economy)
 local Robots=require(RS.OrbitShared.logic.Robots)
 local Index=require(RS.OrbitShared.logic.Index)
+local StarLog=require(RS.OrbitShared.logic.StarLog)
 local Kun=require(RS.OrbitShared.logic.Kun)
 local Monetization=require(script.Parent.Monetization)
 local KunEvent=require(script.Parent.KunEvent)
@@ -95,6 +96,8 @@ return function(home,index)
 		-- ctx also carries the luck potion end time (os.time) for the HUD timer (U18)
 		local ctx=Workshop.context(s.data,rollExtra(s.data))
 		ctx.potionUntil=s.data.luckPotionUntil
+		-- 12-08 star map: flight log, per-planet records, red dot / new planet (docs/D1_星图方案.md)
+		ctx.starLog=StarLog.view(s.data)
 		clickers(s.data)
 		-- 12-03: art F11 PotionAura reads LuckPotionUntil (server time; data.luckPotionUntil is os.time, same epoch)
 		if owner and owner.Parent then owner:SetAttribute("LuckPotionUntil",s.data.luckPotionUntil or 0) end
@@ -139,7 +142,7 @@ return function(home,index)
 		elseif op=="stage" or op=="assemble" then station=bay
 		elseif op=="sell" or op=="sellDuplicates" then station=sellStation
 		elseif op=="hatch" then station=eggStation
-		elseif Robots.OPS[op] or Index.OPS[op] or op=="dismissHint" then station=nil
+		elseif Robots.OPS[op] or Index.OPS[op] or StarLog.OPS[op] or op=="dismissHint" then station=nil
 		else return end
 		if (op=="upgradeLuck" or op=="upgradeRolls") and rollBoardPart and near(player,rollBoardPart,44) then station=nil end
 		if station and not near(player,station) then snapshot(s,"error",nil,"GET CLOSER") return end
@@ -155,8 +158,9 @@ return function(home,index)
 			if testing then reason=Workshop.applyTest(d,op,slot,tier)
 			elseif Robots.OPS[op] then reason=Robots.apply(d,op,slot,tier,Random.new(seed),passes())
 			elseif Index.OPS[op] then reason=Index.apply(d,op,slot)
+			elseif StarLog.OPS[op] then reason=StarLog.apply(d,op)
 			else reason=Workshop.apply(d,op,slot,tier,Random.new(seed),Workshop.context(d,rollExtra(d))) end
-			if not reason then d.workshop.lastCommand=token Index.noteParts(d) end
+			if not reason then d.workshop.lastCommand=token Index.noteParts(d) StarLog.noteRocket(d) end
 		end)
 		s.writing=false
 		if not ok or not data then
@@ -301,6 +305,14 @@ return function(home,index)
 				-- Star-whale orbs of this flight (T11): coins, potion and scales, kept on a crash too
 				kunRobots=Kun.grant(d,s.kun,os.time(),passes())
 				d.flights+=1
+				-- 12-08 star map: log this flight and judge the records (before maxDest / bestFlight move)
+				local laps,perfects=0,0
+				for _,r in s.rows do
+					if r.kind=="lap" then laps+=1 end
+					if r.grade=="PERFECT" then perfects+=1 end
+				end
+				StarLog.record(d,{dest=if laps>0 then plan.dest else nil,laps=laps,dv=StarLog.padDv(d),coins=total,perfects=perfects,
+					gates=#plan.laps,crashed=result=="crash",reached=reached,maxBefore=d.maxDest,bestBefore=d.bestFlight,t=os.time()})
 				Workshop.landed(d.workshop)
 				firsts,teaser={},false
 				-- First arrival: every planet up to the farthest one reached lights its index entry
