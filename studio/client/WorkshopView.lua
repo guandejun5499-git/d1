@@ -47,6 +47,7 @@ local SLOT_ICON={}
 for _,slot in {"nose","tank","engine","fins"} do SLOT_ICON[slot]=if R.ICONS and R.ICONS[slot] then slot else "rocket" end
 -- Full panels start under the coin counter and the boost icons (U13 / U18) so they never overlap
 local PANEL_TOP=152
+local ROLL_CLOSE=4 -- 12-08: at the pads, the ROLL prompt only shows this close to the button
 
 local function new(class,props,parent)
 	local o=Instance.new(class)
@@ -192,7 +193,7 @@ function View.new(ctx)
 		p.Triggered:Connect(function() self:open(mode) end)
 		return p,part
 	end
-	self.sellPrompt=shop("sell","RECYCLE","sell")
+	self.sellPrompt=shop("sell","SELL","sell") -- 12-08 (user): the recycle shop is the SELL shop
 	-- 12-03: art F11 PotionAura shows the potion timer under the coin counter, so the U18 potion icon stays hidden then
 	self.potionAura=script.Parent:FindFirstChild("PotionAura")~=nil
 	self.eggPrompt,self.eggPart=shop("eggs","HATCH","egg")
@@ -344,7 +345,16 @@ function View:controls()
 	end
 	consider(self.assemblePrompt,idle and (self.flights.Value>0 or w.guide=="assembly"))
 	consider(self.padPrompt,idle and w.pad)
-	consider(self.rollPrompt,free)
+	-- 12-08 (user): E at the front pad row kept rolling instead of buying (the ROLL button is 11 studs in front of row 1 and its
+	-- prompt reaches 13; once a pad is bought its prompt goes and the next E rolled). Standing at the pads (within a pad prompt's
+	-- reach of any pad, bought or not) the ROLL prompt only shows right at the button (ROLL_CLOSE studs).
+	local atPads=false
+	for p,at in self.padPrompts do
+		local cap=p.Parent
+		if root and cap and (root.Position-cap.Position).Magnitude<=p.MaxActivationDistance then atPads=true end
+	end
+	local rollNear=root and (root.Position-self.rollPart.Position).Magnitude<=ROLL_CLOSE
+	consider(self.rollPrompt,free and (not atPads or rollNear))
 	consider(self.sellPrompt,free)
 	consider(self.eggPrompt,free)
 	consider(self.giftPrompt,free)
@@ -479,10 +489,8 @@ end
 function View:command(op,slot,tier)
 	if self.busy or self.animating or self.slidOut or not self.data or not self.idle() then return end
 	if op=="buy" then self.lastBuy=tier end
-	if op=="sell" or op=="sellDuplicates" then
-		self:holdCoins(true)
-		if self.mode=="sell" and self.panel.Visible then self:slide(true) end
-	end
+	-- 12-08 (user): the SELL page stays open while the F8 sell show plays (no more sliding away)
+	if op=="sell" or op=="sellDuplicates" then self:holdCoins(true) end
 	self.busy=true
 	self:controls()
 	self.send(self.data.revision,op,slot,tier)
@@ -589,7 +597,7 @@ View.pages=Pages
 local PAGE={roll="roll",sell="sell",egg="egg",robots="robots",robux="shop",shop="shop",bay="bay",bag="bay",upgrade="upgrade"}
 -- Panel size per page (desktop; portrait is always 96% × 86%)
 -- {width share, height share, max height px}: the catcher board shrinks to its content
--- L2 (12-04): HATCH / ROBOTS / RECYCLE (and the index) share one size, Pages.SPLIT_SIZE
+-- L2 (12-04): HATCH / ROBOTS / SELL (and the index) share one size, Pages.SPLIT_SIZE
 -- 12-07 W1: BUILD ROCKET (bay / bag) is sized by bayShares: centred, about 4:3, the HUD on both sides stays in view
 local PAGE_SIZE={roll={.42,.56,390},sell=Pages.SPLIT_SIZE,egg=Pages.SPLIT_SIZE,robots=Pages.SPLIT_SIZE,shop={.72,.76},upgrade={.26,.56,390}}
 -- width = clamp(screen × 0.58, 760, 1200), height = min(width / 1.32, screen × 0.8); phones (short screens) nearly fill the screen
@@ -615,8 +623,8 @@ function View:render()
 	local titleIcon=self.panel:FindFirstChild("TitleIcon")
 	if titleIcon then titleIcon:Destroy() end
 	self.panelTitle.Position=UDim2.fromOffset(22,10)
-	local titles={test="TEST",unlock="NEW PLANET!",upgrade="CATCHER",roll="ROLL UPGRADES",egg="HATCH",robots="ROBOTS",sell="RECYCLE",robux="SHOP",shop="SHOP",bay="BUILD ROCKET",bag="PARTS"}
-	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Select an egg card · coins only",sell="Sell your dupes, one of each part is kept",
+	local titles={test="TEST",unlock="NEW PLANET!",upgrade="CATCHER",roll="ROLL UPGRADES",egg="HATCH",robots="ROBOTS",sell="SELL",robux="SHOP",shop="SHOP",bay="BUILD ROCKET",bag="PARTS"}
+	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Select an egg card · coins only",sell="One of each part is always kept",
 		robots="Equipped robots add coins and luck",shop="Robux packs and passes",upgrade="Bigger catch bonus and PERFECT window",bay=""}
 	self.panelTitle.Text=titles[mode] or ""
 	self.panelSub.Text=subs[mode] or subs[PAGE[mode] or ""] or ""
@@ -628,15 +636,15 @@ function View:render()
 	self.scroll.Visible=page==nil
 	self.body.Visible=page~=nil
 	if page then
-		-- 12-03 (user): the recycle page sits to one side so the F8 sell show at the shop stays in view
 		-- 12-04 (L2 phone fit): Pages.place moves short screens (phones in landscape) to the top edge and scales the panel down
 		if page=="bay" then
 			local width,share,top=bayShares(self.gui.AbsoluteSize,portrait)
 			Pages.place(self.panel,self.gui,{top=top,width=width,share=share})
 		else
 			local size=PAGE_SIZE[page]
-			Pages.place(self.panel,self.gui,{top=PANEL_TOP,width=if portrait then .96 else size[1],share=if portrait then .86 else size[2],maxH=size[3],
-				x=if page=="sell" and not portrait then 104 else nil})
+			local width,maxH=if portrait then .96 else size[1],size[3]
+			if page=="sell" then width,maxH=Pages.sellSize(w,self.gui.AbsoluteSize,portrait) end -- 12-08: a small page, as tall as its cards
+			Pages.place(self.panel,self.gui,{top=PANEL_TOP,width=width,share=if portrait then .86 else size[2],maxH=maxH}) -- 12-08 U4: SELL is centred like the other pages
 		end
 		self.panelHome=self.panel.Position
 		if self.slidOut then self.panel.Position=self:offscreen() end -- L3: re-rendered while away for the sell show

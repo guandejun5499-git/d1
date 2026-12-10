@@ -80,6 +80,8 @@ function N:attach(label)
 	label:GetPropertyChangedSignal("Text"):Connect(function() self:layout(true) end)
 	label:GetPropertyChangedSignal("Visible"):Connect(function() self:layout(false) end)
 	self.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() self:layout(false) end)
+	-- 12-08 (art): the ORBIT FEVER badge sits between the Kun banner and this bar; FeverFX sets FeverBadgeH (badge + gap) on the HUD
+	self.gui:GetAttributeChangedSignal("FeverBadgeH"):Connect(function() self:layout(false) end)
 	self:layout(false)
 end
 -- 宽度跟文字走（最长 CAP_MAX / 屏宽 − 24，放不下再缩字号）；横幅在时排到横幅下面
@@ -108,7 +110,7 @@ function N:layout(changed)
 	label.Size = UDim2.fromOffset(math.max(0, w - left - 18), N.CAP_H - 10)
 	label.TextScaled = tw > w - left - 18
 	cap.Size = UDim2.fromOffset(w, N.CAP_H)
-	local y = N.TOP + (if self.bigShown then self:bigHeight() + 10 else 0)
+	local y = N.TOP + (if self.bigShown then self:bigHeight() + 10 else 0) + (self.gui:GetAttribute("FeverBadgeH") or 0)
 	if changed and cap.Visible then
 		cap.Position = UDim2.new(0.5, 0, 0, y - 14)
 		self.pop.Scale = 0.92

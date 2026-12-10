@@ -63,6 +63,7 @@ E.LAP_STEP = 0.5 -- 圈序加成：第 k 圈（从 0 起）× (1 + 0.5k)，只�
 E.SHARD_BONUS = 0.25 -- 每颗点中的星尘碎片让这一圈 +25%
 E.SHARD_COIN = 0.5 -- 每颗碎片另给 每圈基础 × 0.5 × 鼻锥倍率
 E.FEVER_MULT = 2
+E.FEVER_NEED = 3 -- 12-08（用户定）：连续 3 次 PERFECT 进轨道狂热（原 2 次）；掠过门照算，整趟跨星累计
 E.EARLY_MISS = 0.3 -- 防连按（12-02 用户定）：在 OK 窗口之前这么多秒内按 BOOST，这道门直接判 MISS；更早的按压仍忽略
 E.STREAK_STEP, E.STREAK_MAX = 0.25, 4 -- 连续完美接住：每次 +25%，最多 +100%
 

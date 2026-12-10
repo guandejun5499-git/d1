@@ -468,19 +468,24 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 				-- Fever also ends after the last gate even on a PERFECT (paid ×2): show that hit before closing
 				if a=="PERFECT" then
 					local body=g and Route.geometry(f,plan.laps[g].kind)
-					if body then fever:perfect(O.gateCF(body).Position,body.gateR) end
+					if body then fever:perfect(O.gateCF(body).Position,body.gateR,{chain=c,coins=b,flight=flight,gate=lapGate(g)}) end
 				end
 				fever:stop(true,g~=nil and g==#plan.laps)
 			end
 		elseif d and a=="PERFECT" then
 			local body=g and Route.geometry(f,plan.laps[g].kind)
-			if body then fever:perfect(O.gateCF(body).Position,body.gateR) end
+			-- 12-08 (art, stronger fever PERFECT): chain / coins for the big FEVER ×N and the coin trail, flight for the hit-stop and dash, gate to burst
+			if body then fever:perfect(O.gateCF(body).Position,body.gateR,{chain=c,coins=b,flight=flight,gate=lapGate(g)}) end
 		end
-		if not (changed and d) then callout(("%s   +%d"):format(a,b),JUDGE_COLOR[a]) end
+		-- the fever PERFECT shows FeverFX's big FEVER ×N + coin trail instead of the PERFECT +N callout (also the last gate's PERFECT
+		-- that ends the fever, which plays the same hit); entering fever keeps its own title
+		local feverHit=a=="PERFECT" and ((d and not changed) or (changed and not d))
+		if not (changed and d) and not feverHit then callout(("%s   +%d"):format(a,b),JUDGE_COLOR[a]) end
 		-- Hold the grade on the button briefly before the lap loop takes it back
 		if lapIndex then beats["hit"..(g or lapIndex)]=true gradeUntil=os.clock()+.6 act:set(a,a=="PERFECT" and "gold" or a=="GREAT" and "boost" or "slate") act:burst() end
 		if a=="PERFECT" then Sound.play("perfect",nil,1+.06*c) end
-		tell(("%s   +%d   %s"):format(a,b,d and "ORBIT FEVER!" or ("FEVER "..c.."/2")))
+		-- 12-08: fever needs Rules.FEVER_NEED (3) PERFECTs in a row; after the last gate fever ends with the chain still full (no "FEVER 8/3")
+		tell(("%s   +%d   %s"):format(a,b,d and "ORBIT FEVER!" or c<Rules.FEVER_NEED and ("FEVER %d/%d"):format(c,Rules.FEVER_NEED) or ""))
 	elseif kind=="caught" then
 		landing=a
 		Sound.play("lock",pad)
