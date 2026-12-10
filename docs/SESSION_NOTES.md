@@ -1167,3 +1167,4 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
       - Play（TEST 选 URANUS 配装）：组装后 Fold=1，支架 Pose 0 → −0.24 夹住机身；切 L5 极光支架后 Pose 0.22，爪子贴住机身。WorkshopView 56463、FirstFlight 30402 与 Studio 一致，未保存，未提交。
     - 12-10 [逻辑] 太阳翼火箭台上折翼、支架夹紧：用户验收通过（总控转达）。Studio 未保存，git 未提交，等用户说。
     - 12-10 [逻辑] 开蛋页 U5（按原画 A-F1-2 重做，含机器人放大、椭圆蛋台）：用户验收通过（总控转达）。Studio 未保存，git 未提交，等用户说。
+    - 12-10 [逻辑] 用户决定：`studio/client/FeverFX.lua`、`studio/shared/KunShow.lua` 之后归逻辑会话负责（原属美术）；美术清单 8.1 文件归属表待美术会话同步。两文件当前本地未提交的改动（FeverFX「3 PERFECTS」提示、KunShow 航线平滑）由逻辑会话接手。

@@ -319,7 +319,7 @@ function F:stop(show, final)
 	if show then
 		local e = self.ui
 		e.eSub.Text = final and ("FEVER PERFECT x%d  ·  ALL ORBITS DONE"):format(self.count)
-			or ("FEVER PERFECT x%d  ·  2 PERFECTS IN A ROW TO GO AGAIN"):format(self.count)
+			or ("FEVER PERFECT x%d  ·  3 PERFECTS IN A ROW TO GO AGAIN"):format(self.count)
 		task.spawn(function()
 			local t0 = os.clock()
 			while true do

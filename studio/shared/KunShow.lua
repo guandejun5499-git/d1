@@ -80,6 +80,39 @@ local function front(key, k, lift)
 	local b = O.bodies[key]
 	return O.HOME + (b.c - O.HOME) * k + V(0, lift or 0, 0)
 end
+-- 12-08 (user: no folding, no snapping turns): the Catmull-Rom line turned almost on the spot at the Mars node (radius
+-- about 45 studs: Jupiter → Mars → back east to the zenith → west to the exit) and the 870-stud body folded there.
+-- Now the zenith node sits west of the home, on the way to the exit, and the line is resampled every SMOOTH_STEP studs
+-- and smoothed (fixed ends); the knots keep their times at their new arc length. 30 seeds: tightest radius ≈ 600 studs,
+-- the line stays within ≈ 320 studs of the planet nodes and ≈ 350 studs (horizontal) of the home.
+K.SMOOTH_STEP, K.SMOOTH_PASSES = 100, 100
+local function smoothPath(poly, cum, knotL)
+	local L = cum[#cum]
+	local n = math.max(2, math.floor(L / K.SMOOTH_STEP))
+	local function sample(s)
+		local lo, hi = 1, #cum
+		while hi - lo > 1 do
+			local mid = (lo + hi) // 2
+			if cum[mid] <= s then lo = mid else hi = mid end
+		end
+		local seg = cum[hi] - cum[lo]
+		return poly[lo]:Lerp(poly[hi], if seg > 0 then math.clamp((s - cum[lo]) / seg, 0, 1) else 0)
+	end
+	local q = {}
+	for i = 0, n do q[i + 1] = sample(i * L / n) end
+	local kidx = {}
+	for i, kl in knotL do kidx[i] = math.clamp(math.floor(kl / L * n + 0.5) + 1, 1, n + 1) end
+	local tmp = {}
+	for _ = 1, K.SMOOTH_PASSES do
+		for i = 2, n do tmp[i] = (q[i - 1] + q[i] * 2 + q[i + 1]) * 0.25 end
+		for i = 2, n do q[i] = tmp[i] end
+	end
+	local c2 = { 0 }
+	for i = 2, #q do c2[i] = c2[i - 1] + (q[i] - q[i - 1]).Magnitude end
+	local k2 = {}
+	for i, idx in kidx do k2[i] = c2[idx] end
+	return q, c2, k2, c2[#c2]
+end
 local pathCache = {}
 function K.path(seed)
 	seed = seed or 0
@@ -91,7 +124,7 @@ function K.path(seed)
 		front("saturn", 0.5, 120) + jit(120),
 		front("jupiter", 0.5, 100) + jit(100),
 		front("mars", 0.55, 80) + jit(80),
-		O.HOME + V(0, 560, -60) + jit(60), -- 家园天顶（最低处）
+		O.HOME + V(-350, 600, 250) + jit(60), -- 家园天顶（最低处；12-08 挪到家园西侧上空、顺着出口方向，不再折返）
 		EXITS[rng:NextInteger(1, #EXITS)](),
 	}
 	local times = { 0, 4, 6.5, 8.6, 10.6, 13.4 }
@@ -118,6 +151,7 @@ function K.path(seed)
 	table.insert(poly, pts[#pts])
 	table.insert(cum, L)
 	knotL[#pts] = L
+	poly, cum, knotL, L = smoothPath(poly, cum, knotL)
 	local P = { points = pts, times = times, poly = poly, cum = cum, knotL = knotL, length = L }
 	pathCache[seed] = P
 	return P
