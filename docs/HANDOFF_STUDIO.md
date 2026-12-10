@@ -1392,3 +1392,16 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
 - **引导气泡位置（12-08 定稿）**：U20 气泡始终 `StudsOffsetWorldSpace = 0`（锚在目标 = E 提示的锚点）、`SizeOffset = (0, 1 ± 0.06)`（正值向上，单位是自身高度 150 px），▼ 尖端在交互点上方约 75 px，比提示上沿高约 40 px，远近一致（用户定，不再按距离切换）。screen_capture 拍不到 Billboard / Prompt，要用 WorldToViewportPoint 算像素。
 - **新存档空发射台（12-08）**：`WorkshopView:snapshot` 的 init 分支里，没有 `w.pad` 时隐藏 `LaunchArea.PadRocket`（只在客户端隐藏，不 Destroy，AssemblyShow 要用它的 pivot）。HarborView 画邻居家时，没有 pad 也会用 `Rules.basic` 补一枚基础火箭，但会把它隐藏、不夹 catcher（12-08 用户定，邻居也去掉）。注意：只改 pad、不改 eventAt 的 Activity 更新会被 sameEvent 跳过，不会重画。
 - **坠毁不等结算单（12-08）**：FirstFlight 落地分支里，`landing` 为空且 `catchSent` 为假时直接走 crash；`catchSent` 为真时最多等 `CATCH_CONFIRM`（0.6 s）。`localRepair()` 复刻 `Robots.repairer` 的排序（稀有度 → 金币加成 → 装备顺序）。坠毁表现本身（倾倒 0.6 s 后爆炸）在美术的 CrashShow 里。
+
+## [逻辑] U5 开蛋页按原画重做（12-09，feat/star-map）
+
+- `client/Pages.lua` 的 U5 段：`P.egg` 按原画 A-F1-2 egg_page 坐标搭（`cs(x, y)` 把原画坐标换成舞台比例；`eggAt` 方框装蛋，`SizeConstraint = RelativeYY`；台子 `PadLip` / `Pad` / `PadGlow` 挂在大蛋方框 `BigEgg` 下）。12-08 的蛋卡 + 悬停小窗已删，`hideEggTip` / `eggTipTouchClose` 留给机器人背包页用。
+- `client/ModelView.lua`：`opts.tint` 纯色平涂剪影（未获得机器人浅紫 + 调用方设透明 0.55；锁定蛋深蓝）；`kind = "egg"` 的模板去掉 `Crack` 件。
+- 测试：Play 里先点 TEST 面板最底部的 SKIP TUTORIAL；蛋台 Prompt 在 TEST 面板开着时不会亮（面板算 mode），先关面板。点 UI 时 user_mouse_input 用的是去掉顶栏的坐标（AbsolutePosition），截图坐标要减 58。
+
+### [逻辑] 台上火箭折太阳翼（12-09，feat/star-map）
+
+- `WorkshopView:foldOnPad()`：台上火箭有展开的太阳翼时，0.2 s 折起（`CatchShow.FOLD`），再用 `CatchShow.fitClose` 把支架 0.3 s 合到贴住机身；会等待约 0.5 s，没翼或已折起就直接返回。
+- `FirstFlight.client`：`AS.play(...)` 之后调用 `work:foldOnPad()`。
+- `WorkshopView` init 重建台上火箭：不再看 `maxDest>0`，有太阳翼就折起。
+- 太阳翼的碰撞不动（支架合拢角照样按实体件量），只是保证台上姿态是折起的；发射时 LaunchShow 在支架张开后展开。

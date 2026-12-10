@@ -3,7 +3,7 @@
 	WorkshopView 把辅助函数传进来（require(...)(helpers)），这里按原画 A-F1-1 ~ A-F1-4 搭各页的版式，只用 UIStyle.R 控件和 logic.Text 英文。
 	  roll    U1 Roll 升级（12-04 简化：幸运 / 点位两张卡，图标同场景升级牌，只有数值变化和价格按钮）
 	  sell    U4 回收站（左：重复件 / 单件清单，右：选中部件 + SELL 1，底部 SELL ALL DUPES）
-	  egg     U5 开蛋页（12-08 改版：左蛋卡 + 悬停详情小窗，右：大蛋 + HATCH 1 / 3）      hatch  U6 开蛋结果（全屏光芒 + 卡片 + EQUIP / OK）
+	  egg     U5 开蛋页（12-09 完全按原画：蛋台 + 星星 + 两侧蛋 + 页点 + HATCH 1 / 3，右 2×2 机器人卡）      hatch  U6 开蛋结果（全屏光芒 + 卡片 + EQUIP / OK）
 	  robots  U7 机器人背包 / 装备                         shop   U9 金币包 / U10 通行证（两个页签）
 	  bay/bag U11 组装舱（部位页签 + 部件卡 + 航线）       upgrade U12 支架升级牌
 	  receipt U16 结算单（正常 / 坠毁 · 保底金币）         unlock U19 新星球解锁提示
@@ -548,11 +548,12 @@ return function(H)
 			function() view:command("sellDuplicates") end,
 			{ enabled = #dupes > 0, icon = "coin", size = UDim2.new(1, 0, 0, SELL_FOOT), props = { Name = "SellAll", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) } })
 	end
-	------------------------------------------------------------------ U5 · Hatch (12-08 U5 redesign, user approved the art's web mock-up)
-	-- Left: one card per egg (spinning egg, name, price; locked: lock + REACH planet); tap = pick it (gold outline).
-	-- Detail tip: mouse over a card for 0.15 s (touch: the tap that picks it) shows every robot inside: rarity dot, model
-	-- (black silhouette and ??? until hatched), coin / luck bonus, chance. Next to the card, never off screen; a touch
-	-- anywhere else closes it. Right: the picked egg, UNLOCKED / REACH line, HATCH 1 / HATCH 3 (no page arrows or dots).
+	------------------------------------------------------------------ U5 · Hatch (12-09 v2: the A-F1-2 concept as drawn, user asked for a full match)
+	-- Left: egg name + unlock line on top; the picked egg on a glowing cyan pad with a soft light behind and gold stars around;
+	-- the previous / next egg at the sides (unlocked: dimmed; locked: dark egg + lock + FLY TO planet), name under each, < > between;
+	-- page dots under the pad; HATCH 1 / HATCH 3 (ember; slate with dark text when locked or short, price red when short).
+	-- Right: INSIDE THIS EGG + the HATCH 3 note, 2 × 2 robot cards (outlined rarity capsule, chance, model, name, coin / luck bonus;
+	-- not hatched yet: dark see-through card, soft lavender silhouette, ???). Guide (w.guide == "egg"): SKIP FOR NOW above the buttons.
 	local UIS = game:GetService("UserInputService")
 	local function eggOpen(view, egg) return (view.maxDest or 0) >= egg.unlock end
 	local function hideEggTip(view)
@@ -560,54 +561,7 @@ return function(H)
 		view.eggTipCard = nil
 	end
 	P.hideEggTip = hideEggTip
-	local function showEggTip(view, card, egg)
-		local gui = view.gui
-		if not card.Parent or view.mode ~= "egg" or not view.panel.Visible then return end
-		local tip = view.eggTip
-		if not tip or not tip.Parent then
-			tip = new("Frame", { Name = "EggTip", BackgroundColor3 = Color3.fromHex("0B0E26"), BorderSizePixel = 0, ZIndex = 60, Visible = false }, gui)
-			corner(tip, UDim.new(0, 14))
-			outline(tip, 3)
-			view.eggTip = tip
-		end
-		for _, c in tip:GetChildren() do if c:IsA("GuiObject") or c:IsA("UIListLayout") or c:IsA("UIPadding") then c:Destroy() end end
-		local lit = view.indexView.data and view.indexView.data.index.robots or {}
-		local W, RH, GAP = 260, 36, 4
-		new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }, tip)
-		new("UIListLayout", { Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder }, tip)
-		label(tip, T.EGG[egg.key] .. " · INSIDE", 18, nil, { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 1, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd,
-			ZIndex = 61 })
-		new("Frame", { BackgroundColor3 = Color3.fromHex("2C3A7A"), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 2), LayoutOrder = 2, ZIndex = 61 }, tip)
-		for rarity, o in egg.odds do
-			local id = egg.key .. "_" .. rarity
-			local known = lit[id]
-			local colors = R.RARITY[T.CARD_RARITY[rarity]] or R.RARITY["普通"]
-			local row = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, RH), LayoutOrder = 2 + rarity, ZIndex = 61 }, tip)
-			local dot = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(10, 10), BackgroundColor3 = colors[1],
-				BorderSizePixel = 0, ZIndex = 62 }, row)
-			corner(dot, UDim.new(1, 0))
-			local chipF = new("Frame", { Position = UDim2.fromOffset(16, 1), Size = UDim2.fromOffset(RH - 2, RH - 2), ZIndex = 62 }, row)
-			R.card(chipF, T.CARD_RARITY[rarity], if known then "own" else "dim")
-			model(chipF, "robot", id, "bot", UDim2.fromScale(0.92, 0.92), UDim2.fromScale(0.5, 0.5), nil, { dark = not known, spin = false })
-			local x = 16 + RH + 6
-			label(row, if known then T.robot(id) else "???", 14, if known then nil else MUTED, { Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x - 56, 0, 18),
-				TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 62 })
-			label(row, ("+%s COINS%s"):format(H.percent(o.coin), o.luck > 0 and (" +%gx LUCK"):format(o.luck) or ""), 12, R.GOLD,
-				{ Position = UDim2.fromOffset(x, 18), Size = UDim2.new(1, -x - 56, 0, 16), TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 62 })
-			label(row, ("%g%%"):format(o.p * 100), 16, colors[1], { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(54, RH),
-				TextXAlignment = Enum.TextXAlignment.Right, TextWrapped = false, ZIndex = 62 })
-		end
-		local h = 20 + 22 + 2 + #egg.odds * RH + (1 + #egg.odds) * GAP
-		tip.Size = UDim2.fromOffset(W, h)
-		local screen = gui.AbsoluteSize
-		local at = card.AbsolutePosition - gui.AbsolutePosition
-		local x = at.X + card.AbsoluteSize.X + 8
-		if x + W > screen.X - 8 then x = at.X - W - 8 end
-		tip.Position = UDim2.fromOffset(math.clamp(x, 8, math.max(8, screen.X - W - 8)), math.clamp(at.Y, 8, math.max(8, screen.Y - h - 8)))
-		tip.Visible = true
-		view.eggTipCard = card
-	end
-	-- A touch outside the egg cards closes the tip (one listener per view)
+	-- A touch outside the cards closes the robot tip (one listener per view; the ROBOTS page uses it)
 	local function eggTipTouchClose(view)
 		if view.eggTipConn then return end
 		view.eggTipConn = UIS.InputBegan:Connect(function(i)
@@ -622,6 +576,58 @@ return function(H)
 			hideEggTip(view)
 		end)
 	end
+	-- Coin / luck bonus as icons + numbers, centred in a row
+	local function bonusRow(parent, o, props)
+		local row = new("Frame", { Name = "Bonus", BackgroundTransparency = 1, ZIndex = z(parent) + 1 }, parent)
+		for k, v in props do row[k] = v end
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, row)
+		local n = 0
+		local function part(iconName, t, color)
+			n += 1
+			local img = R.icon(row, iconName)
+			img.Size, img.LayoutOrder, img.ZIndex = UDim2.fromOffset(18, 18), n, row.ZIndex + 1
+			n += 1
+			label(row, t, 15, color, { Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, TextWrapped = false, LayoutOrder = n, ZIndex = row.ZIndex + 1 })
+		end
+		part("coin", "+" .. H.percent(o.coin), R.GOLD)
+		if o.luck > 0 then part("clover", ("+%gx"):format(o.luck), R.GREEN) end
+		return row
+	end
+	-- Positions taken from the concept script (art/concept/src/a_f1_2_bots_sell.py egg_page): the left column is 660 px wide,
+	-- the stage runs from y 70 to y 500 of the panel; cs(x, y) turns a concept point into a scale position in the stage.
+	local CW, CY0, CH = 660, 70, 430
+	local function cs(x, y) return UDim2.fromScale(x / CW, (y - CY0) / CH) end
+	local SOFT_GLOW = "rbxasset://textures/ui/InGameMenu/BackgroundGlow.png"
+	local SOFT_SIL = Color3.fromRGB(172, 178, 228) -- not hatched yet: soft lavender silhouette (concept), shown at 0.55 transparency
+	local LOCK_EGG = Color3.fromRGB(52, 58, 104) -- locked egg: flat dark navy egg shape (concept silF), lock on top
+	-- A true ellipse filling its parent: n horizontal strips, each as wide as the ellipse at that height (scale sizes, so it
+	-- follows the parent at any resolution; ~1.3 px per strip at desktop size)
+	local function oval(parent, name, color, size, pos, zi, n)
+		local f = new("Frame", { Name = name, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = size, Position = pos, ZIndex = zi }, parent)
+		n = n or 48
+		for k = 1, n do
+			local y = (k - 0.5) / n * 2 - 1
+			new("Frame", { BackgroundColor3 = color, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, (k - 1) / n),
+				Size = UDim2.new(math.sqrt(1 - y * y), 0, 1 / n, 1), ZIndex = zi }, f)
+		end
+		return f
+	end
+	-- Egg in a square holder sized by the stage height (h = share of the height)
+	local function eggAt(parent, e, pos, h, open, zoom, zi)
+		local holder = new("Frame", { Name = "Egg_" .. e.key, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = pos,
+			Size = UDim2.fromScale(h, h), SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = zi }, parent)
+		local m = model(holder, "egg", e.key, "egg_" .. e.key, UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), nil, { tint = if open then nil else LOCK_EGG, zoom = zoom })
+		m.ZIndex = zi + 1
+		if m:IsA("ImageLabel") and not open then m.ImageColor3 = LOCK_EGG end
+		if not open then icon(holder, "lock", UDim2.fromScale(0.34, 0.34), UDim2.fromScale(0.5, 0.5)).ZIndex = zi + 3 end
+		return holder, m
+	end
+	local function unlockLine(view, e, open)
+		if e.unlock <= 0 then return "STARTER EGG · UNLOCKED" end
+		local planet = T.planet(E.PLANETS[e.unlock].key)
+		return if open then ("FIRST FLIGHT TO %s · UNLOCKED"):format(planet) else ("FLY TO %s TO UNLOCK"):format(planet)
+	end
 	function P.egg(view, body, w, portrait)
 		local eggs = E.EGGS
 		if not view.eggIndex then
@@ -629,73 +635,154 @@ return function(H)
 			for i, egg in eggs do if eggOpen(view, egg) then view.eggIndex = i end end
 		end
 		local i = math.clamp(view.eggIndex, 1, #eggs)
+		view.eggIndex = i
 		local egg = eggs[i]
 		local open = eggOpen(view, egg)
-		headerCoins(view)
-		local S = P.split(body, portrait)
-		-- Left: the egg cards
-		cardGrid(S.list, 3, if portrait then 1.15 else 1.3, 10)
-		local keep = view.eggTipKeep -- the card that was tapped: its tip comes back on the rebuilt card
-		view.eggTipKeep = nil
 		view.eggCards = {}
-		eggTipTouchClose(view)
-		for k, e in eggs do
-			local unlocked = eggOpen(view, e)
-			local c
-			c = card(S.list, { order = k, rarity = T.CARD_RARITY[math.min(k, #T.CARD_RARITY)], state = if unlocked then "own" else "lock", icon = "egg_" .. e.key,
-				model = { "egg", e.key }, title = T.EGG[e.key],
-				sub = if unlocked then ("%s COINS"):format(T.n(e.price)) else ("REACH %s"):format(T.where(E.PLANETS[e.unlock].key, view.maxDest)),
-				subColor = if unlocked then R.GOLD else RED, size = UDim2.fromScale(1, 1),
-				fn = function()
-					local touch = UIS:GetLastInputType() == Enum.UserInputType.Touch
-					if touch or view.eggTipCard == c then view.eggTipKeep = k end
-					view.eggIndex = k
-					view:render()
-				end })
-			c.Name = "Egg_" .. e.key
-			if k == i then picked(c) end
-			view.eggCards[k] = c
-			-- mouse over for 0.15 s = the tip (a touch also fires MouseEnter: skipped, the tap shows it)
-			local hover = 0
-			c.MouseEnter:Connect(function()
-				if UIS:GetLastInputType() == Enum.UserInputType.Touch then return end
-				hover += 1
-				local n = hover
-				task.delay(0.15, function() if hover == n and c.Parent then showEggTip(view, c, e) end end)
-			end)
-			c.MouseLeave:Connect(function()
-				hover += 1
-				if view.eggTipCard == c then hideEggTip(view) end
-			end)
+		headerCoins(view)
+		local left, right = columns(body, portrait, if portrait then 0.56 else 0.57)
+		local function pick(k)
+			if k < 1 or k > #eggs or k == view.eggIndex then return end
+			view.eggIndex = k
+			view:render()
 		end
-		if keep and view.eggCards[keep] then
-			local c, e = view.eggCards[keep], eggs[keep]
-			task.spawn(function()
-				Run.RenderStepped:Wait() -- AbsolutePosition after the grid lays out
-				if c.Parent then showEggTip(view, c, e) end
-			end)
+		-- Left: the egg stage, (guide) SKIP, HATCH 1 / HATCH 3
+		local guide = w.guide == "egg"
+		local FOOT_H, SKIP_H = 76, if guide then 52 else 0
+		local stage = new("Frame", { Name = "Stage", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -FOOT_H - SKIP_H - 4), ZIndex = z(left) }, left)
+		local s0 = z(stage)
+		-- name + unlock line on top
+		text(stage, T.EGG[egg.key], nil, { Name = "EggName", AnchorPoint = Vector2.new(0.5, 0.5), Position = cs(330, 100), Size = UDim2.fromScale(0.8, 40 / CH) },
+			Enum.TextXAlignment.Center, 36)
+		text(stage, unlockLine(view, egg, open), if open then Color3.fromHex("7CF29A") else RED,
+			{ Name = "Unlock", AnchorPoint = Vector2.new(0.5, 0.5), Position = cs(330, 134), Size = UDim2.fromScale(0.8, 20 / CH) }, Enum.TextXAlignment.Center, 16)
+		-- soft light behind the egg, the glowing pad under it, gold stars around it
+		new("ImageLabel", { Name = "EggGlow", BackgroundTransparency = 1, Image = SOFT_GLOW, ImageColor3 = if open then Color3.fromHex("FFF1C8") else Color3.fromHex("7884C4"),
+			ImageTransparency = if open then 0.55 else 0.75, AnchorPoint = Vector2.new(0.5, 0.5), Position = cs(330, 290), Size = UDim2.fromScale(0.95, 0.95),
+			SizeConstraint = Enum.SizeConstraint.RelativeYY, ZIndex = s0 }, stage)
+		for k = 1, 9 do -- k = 0 (straight up) would sit on the egg name: in the concept it hides behind it
+			local a = math.rad(-90 + k * 36)
+			local st = R.icon(stage, "star")
+			st.Name = "Star" .. k
+			st.AnchorPoint = Vector2.new(0.5, 0.5)
+			st.Position = cs(330 + math.cos(a) * 200, 260 + math.sin(a) * 150)
+			st.Size = UDim2.fromOffset(16 + (k % 3) * 5, 16 + (k % 3) * 5)
+			st.ZIndex = s0 + 6
 		end
-		-- Right: the egg, its name and unlock line; bottom: HATCH 1 / HATCH 3
-		local d = S.detail
-		line(d, T.EGG[egg.key], nil, 0, 0.1, 34)
-		line(d, if open then ("UNLOCKED · %s EACH"):format(T.n(egg.price)) else ("REACH %s TO UNLOCK"):format(T.where(E.PLANETS[egg.unlock].key, view.maxDest)),
-			if open then R.GREEN else RED, 0.11, 0.06, 20)
-		-- 12-04 (controller): stage taller and the egg bigger, the HATCH 3 note just above the foot, so the column has no empty band
-		local stage = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromScale(0, 0.17), Size = UDim2.fromScale(1, if w.guide == "egg" then 0.6 else 0.68), ZIndex = z(d) }, d)
-		local big = model(stage, "egg", egg.key, "egg_" .. egg.key, UDim2.fromScale(0.8, 0.94), UDim2.fromScale(0.5, 0.47), nil, { dark = not open, zoom = 1.25 })
-		if big:IsA("ImageLabel") then big.ImageColor3 = if open then WHITE else Color3.fromRGB(60, 64, 96) end
-		if not open then icon(stage, "lock", UDim2.fromScale(0.2, 0.2), UDim2.fromScale(0.5, 0.46)) end
-		if w.guide ~= "egg" then line(d, "HATCH 3 = 3x the price, saves time", MUTED, 0.9, 0.06, 16) end -- the guide's SKIP button takes that place
-		if w.guide == "egg" then
-			button(d, "SKIP FOR NOW", "slate", function() view:command("skipEgg") end, { size = UDim2.new(0.6, 0, 0, 32),
-				props = { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1) } })
+		local big = eggAt(stage, egg, cs(330, 292), 250 / CH, open, 1.15, s0 + 5)
+		big.Name = "BigEgg"
+		-- the pad (concept: ellipse 300 × 56 with a cyan rim, a dark lip 6 px under it, a blurred cyan glow; the 250 px egg's
+		-- bottom sits a little above the pad's centre). Sized from the egg's square holder (the egg fills ~0.76 of it); behind the egg.
+		local pad = new("Frame", { Name = "Pad", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.9),
+			Size = UDim2.fromScale(0.92, 1), ZIndex = s0 + 1 }, big)
+		new("UIAspectRatioConstraint", { AspectRatio = 300 / 56 }, pad)
+		new("ImageLabel", { Name = "PadGlow", BackgroundTransparency = 1, Image = SOFT_GLOW, ImageColor3 = Color3.fromHex("4FD8FF"), ImageTransparency = 0.25,
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 6), Size = UDim2.fromScale(1.3, 1.9), ZIndex = s0 }, pad)
+		oval(pad, "LipEdge", R.OUT, UDim2.new(1, 8, 1, 8), UDim2.new(0.5, 0, 0.5, 6), s0 + 1)
+		oval(pad, "Lip", Color3.fromHex("1A1F48"), UDim2.fromScale(1, 1), UDim2.new(0.5, 0, 0.5, 6), s0 + 2)
+		oval(pad, "Rim", Color3.fromHex("56E0FF"), UDim2.fromScale(1, 1), UDim2.fromScale(0.5, 0.5), s0 + 3)
+		oval(pad, "Top", Color3.fromHex("2A3270"), UDim2.new(1, -6, 1, -6), UDim2.fromScale(0.5, 0.5), s0 + 4)
+		-- the neighbours (dimmed, name under; locked: dark egg + lock + FLY TO planet), the arrows between, page dots under the pad
+		for side = -1, 1, 2 do
+			local k = i + side
+			local e = eggs[k]
+			if e then
+				local x = if side < 0 then 90 else 575
+				local unlocked = eggOpen(view, e)
+				local hit = new("TextButton", { Name = if side < 0 then "PrevEgg" else "NextEgg", Text = "", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = cs(x, 330), Size = UDim2.fromScale(150 / CW, 170 / CH), ZIndex = s0 + 1 }, stage)
+				tap(hit, function() pick(k) end)
+				local _, m = eggAt(stage, e, cs(x, 300), 110 / CH, unlocked, 1.1, s0 + 2)
+				if unlocked then
+					m.ImageTransparency = 0.45 -- dimmed (concept: 0.55 opacity)
+				end
+				text(stage, T.EGG[e.key], nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = cs(x, 386), Size = UDim2.fromScale(170 / CW, 22 / CH) },
+					Enum.TextXAlignment.Center, 18)
+				if not unlocked and e.unlock > 0 then
+					text(stage, ("FLY TO %s"):format(T.planet(E.PLANETS[e.unlock].key)), MUTED,
+						{ AnchorPoint = Vector2.new(0.5, 0.5), Position = cs(x, 410), Size = UDim2.fromScale(170 / CW, 16 / CH) }, Enum.TextXAlignment.Center, 13)
+				end
+				local arrow = new("TextButton", { Name = if side < 0 then "ArrowL" else "ArrowR", Text = if side < 0 then "<" else ">", AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = cs(if side < 0 then 170 else 492, 300), Size = UDim2.fromOffset(48, 48), BackgroundColor3 = WHITE, AutoButtonColor = true,
+					ZIndex = s0 + 7 }, stage)
+				R.text(arrow, 30, R.OUT, 0)
+				arrow.BackgroundTransparency = 0
+				corner(arrow, UDim.new(1, 0))
+				outline(arrow, 3.5)
+				tap(arrow, function() pick(k) end)
+			end
 		end
+		local dots = new("Frame", { Name = "Dots", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = cs(330, 478),
+			Size = UDim2.fromOffset(#eggs * 30, 16), ZIndex = s0 }, stage)
+		for k = 1, #eggs do
+			local d = new("Frame", { Name = "Dot" .. k, BackgroundColor3 = if k == i then WHITE else Color3.fromHex("3A4080"), AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0, 15 + (k - 1) * 30, 0.5, 0), Size = UDim2.fromOffset(14, 14), ZIndex = s0 + 1 }, dots)
+			corner(d, UDim.new(1, 0))
+			outline(d, 2.5)
+		end
+		if guide then
+			button(left, "SKIP FOR NOW", "slate", function() view:command("skipEgg") end, { size = UDim2.new(0.5, 0, 0, 44),
+				props = { Name = "SkipEgg", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -FOOT_H - 4) } })
+		end
+		local foot = new("Frame", { Name = "Foot", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -4),
+			Size = UDim2.new(1, 0, 0, FOOT_H - 8), ZIndex = z(left) }, left)
 		for k, n in E.HATCH_COUNTS do
 			local cost = egg.price * n
-			local gap = cost - view.coins.Value
-			local t = if not open then ("HATCH %d"):format(n) elseif gap > 0 then ("HATCH %d · NEED %s"):format(n, style.fmt(gap)) else ("HATCH %d · %s"):format(n, style.fmt(cost))
-			button(S.foot, t, "ember", function() view:command("hatch", egg.key, n) end, { enabled = open and gap <= 0 and not view.busy, icon = "egg_" .. egg.key,
-				size = UDim2.new(1 / #E.HATCH_COUNTS, -4, 1, 0), props = { Position = UDim2.new((k - 1) / #E.HATCH_COUNTS, if k > 1 then 4 else 0, 0, 0) } })
+			local short = cost > view.coins.Value
+			local ok = open and not short and not view.busy
+			local b = button(foot, "", "ember", function() view:command("hatch", egg.key, n) end, { enabled = ok, size = UDim2.new(0.42, 0, 1, 0),
+				props = { Name = "Hatch" .. n, AnchorPoint = Vector2.new(if k == 1 then 1 else 0, 0), Position = UDim2.new(0.5, if k == 1 then -12 else 12, 0, 0) } })
+			new("UISizeConstraint", { MaxSize = Vector2.new(260, math.huge) }, b)
+			local tz = b.ZIndex + 5
+			local ink = if ok then nil else Color3.fromHex("3A3F55") -- slate = the concept kit's disabled / can't-afford button: dark grey text, no outline
+			local main = label(b, ("HATCH %d"):format(n), nil, ink, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.08), Size = UDim2.new(1, -24, 0.5, 0),
+				TextScaled = true, TextWrapped = false, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = tz })
+			new("UITextSizeConstraint", { MaxTextSize = 28 }, main)
+			local price = label(b, ("%s COINS"):format(T.n(cost)), nil, if open and short then RED else ink, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.58),
+				Size = UDim2.new(1, -24, 0.32, 0), TextScaled = true, TextWrapped = false, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = tz })
+			new("UITextSizeConstraint", { MaxTextSize = 17 }, price)
+			if not ok then
+				for _, l in { main, price } do
+					local s = l:FindFirstChild("RStroke")
+					if s then s.Enabled = false end
+				end
+			end
+		end
+		-- Right: INSIDE THIS EGG + the HATCH 3 note, then the 4 robots 2 × 2
+		local head = new("Frame", { Name = "Head", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), ZIndex = z(right) }, right)
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8),
+			SortOrder = Enum.SortOrder.LayoutOrder }, head)
+		label(head, "INSIDE THIS EGG", 20, nil, { Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, TextWrapped = false, LayoutOrder = 1, ZIndex = head.ZIndex + 1 })
+		local note = label(head, "· HATCH 3 = 3x the price, opens 3 at once", 14, MUTED, { Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X,
+			TextWrapped = false, LayoutOrder = 2, ZIndex = head.ZIndex + 1 })
+		local ns = note:FindFirstChild("RStroke")
+		if ns then ns.Enabled = false end
+		local lit = view.indexView.data and view.indexView.data.index.robots or {}
+		local grid = new("Frame", { Name = "Inside", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 1, -36), ZIndex = z(right) }, right)
+		new("UIGridLayout", { CellSize = UDim2.new(0.5, -7, 0.5, -7), CellPadding = UDim2.fromOffset(14, 14), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
+		for rarity, o in egg.odds do
+			local id = egg.key .. "_" .. rarity
+			local known = lit[id]
+			local colors = R.RARITY[T.CARD_RARITY[rarity]] or R.RARITY["普通"]
+			local c = new("Frame", { Name = "Robot_" .. rarity, LayoutOrder = rarity, ZIndex = z(grid) }, grid)
+			R.card(c, T.CARD_RARITY[rarity], if known then "own" else "dim")
+			if not known then c.BackgroundTransparency = 0.3 end -- dark, see-through (concept)
+			-- rarity badge: filled capsule with an outline (legend: rainbow), chance top right
+			local tag = pill(c, T.RARITY[rarity], WHITE, UDim2.fromOffset(9, 9), nil, if rarity == 4 then WHITE else colors[1])
+			tag.Name = "Rarity"
+			if rarity == 4 then new("UIGradient", { Color = R.RAINBOW }, tag) end
+			text(c, ("%g%%"):format(o.p * 100), nil, { Name = "Chance", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 6), Size = UDim2.fromOffset(72, 28) },
+				Enum.TextXAlignment.Right, 26)
+			-- the robot: colour model when hatched, soft lavender see-through silhouette before
+			-- 12-09 (user): robots bigger, but whole (zoom 1.3: 1.5+ cut wide ones like the epic at the card edge while spinning; box from under the badge to just above the name)
+			local m = model(c, "robot", id, "bot", UDim2.new(0.98, 0, 1, -88), UDim2.new(0.5, 0, 0, 32), Vector2.new(0.5, 0),
+				if known then { zoom = 1.3 } else { tint = SOFT_SIL, zoom = 1.3 })
+			if not known then
+				if m:IsA("ViewportFrame") then m.ImageTransparency = 0.55 else m.ImageColor3, m.ImageTransparency = SOFT_SIL, 0.55 end
+			end
+			text(c, if known then T.robot(id) else "???", if known then nil else MUTED,
+				{ Name = "RobotName", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -30), Size = UDim2.new(1, -12, 0, 28) }, Enum.TextXAlignment.Center, 24)
+			bonusRow(c, o, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -7), Size = UDim2.new(1, -10, 0, 20) })
 		end
 	end
 	------------------------------------------------------------------ U6 · Hatch result (full screen)
@@ -739,7 +826,7 @@ return function(H)
 			local fresh = not before[r.id] and not seen[r.id]
 			seen[r.id] = true
 			local c = card(slot, { rarity = T.CARD_KIND[info.kind] or T.CARD_RARITY[info.rarity], icon = "bot", model = { "robot", r.id }, title = T.robot(r.id), pill = T.RARITY[info.rarity],
-				new = fresh, size = UDim2.new(1, 0, 0.84, 0), modelBox = { UDim2.fromScale(0.95, 0.62), UDim2.fromScale(0.5, 0.36), 1.3 } })
+				new = fresh, size = UDim2.new(1, 0, 0.84, 0), modelBox = { UDim2.fromScale(0.98, 0.76), UDim2.fromScale(0.5, 0.41), 1.45 } })
 			c.ZIndex = 45
 			local tier = CardFX and CardFX.tier(info)
 			if tier then

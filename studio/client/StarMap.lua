@@ -31,16 +31,16 @@ local ART = {
 	glow = "rbxasset://textures/ui/InGameMenu/BackgroundGlow.png", star = "rbxasset://textures/glow.png",
 	planets = { moon = "rbxassetid://129079150805450", mars = "rbxassetid://101955861258375", jupiter = "rbxassetid://107522970677710",
 		saturn = "rbxassetid://98584668312958", uranus = "rbxassetid://124565936482271", neptune = "rbxassetid://112728916510246" },
-	-- 12-09 user: planets not reached yet are plain grey silhouettes (white art dyed grey), no colour or texture
-	silhouette = "rbxassetid://70521970773434", silhouetteSaturn = "rbxassetid://80182861531679",
+	-- 12-09 user: planets not reached yet show their own dashed "?" outline (colour painted in, keep the image white)
+	unknown = { moon = "rbxassetid://85098215600199", mars = "rbxassetid://126661133240947", jupiter = "rbxassetid://131472582820522",
+		saturn = "rbxassetid://120344169103463", uranus = "rbxassetid://130068411790437", neptune = "rbxassetid://117614671014537" },
 }
-local SILHOUETTE = Color3.fromRGB(92, 98, 120)
 local WHITE = Color3.new(1, 1, 1)
--- Saturn's texture has its ring: the ball is about half the image, so it is drawn about 1.7× larger (its silhouette too)
-local function planetImage(img, key, silhouette)
-	if silhouette then
-		img.Image = if key == "saturn" then ART.silhouetteSaturn else ART.silhouette
-		img.ImageColor3, img.ImageTransparency = SILHOUETTE, 0
+-- Saturn's texture has its ring: the ball is about half the image, so it is drawn about 1.7× larger (its "?" outline too)
+local function planetImage(img, key, unknown)
+	if unknown then
+		img.Image = ART.unknown[key] or ART.unknown.moon
+		img.ImageColor3, img.ImageTransparency = WHITE, 0
 	else
 		img.Image = ART.planets[key] or ART.planets.moon
 	end
@@ -81,7 +81,7 @@ local function pretty(key) -- "Mars" for sentences (T.planet is upper case)
 end
 local function dash(v) return if v == nil then "—" else T.n(v) end
 
--- A planet disc (placeholder: the UIStyle planet icon tinted; grey silhouette = same image dyed grey)
+-- A planet disc (placeholder: the UIStyle planet icon tinted; not reached = the planet's dashed "?" outline)
 local function disc(parent, key, size, state, z)
 	local f = new("Frame", { Name = "Planet_" .. key, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, ZIndex = z }, parent)
 	if state == "reached" then
@@ -190,27 +190,31 @@ end
 
 function SM:buildCard()
 	local gui = self.work.gui
-	local card = new("Frame", { Name = "StarMapCard", Position = UDim2.fromOffset(14, 56), Size = UDim2.fromOffset(282, 84), BackgroundColor3 = GLASS,
-		BackgroundTransparency = 0.18, BorderSizePixel = 0, Visible = false, ZIndex = 4 }, gui)
-	corner(card, UDim.new(0, 16)) -- 12-09 user: no cyan outline, just the night-glass card
+	local card = new("Frame", { Name = "StarMapCard", Position = UDim2.fromOffset(14, 56), Size = UDim2.fromOffset(282, 84), BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0, BorderSizePixel = 0, Visible = false, ZIndex = 4 }, gui)
+	corner(card, UDim.new(0, 16)) -- 12-09 user: no outline; card B "bright night sky" gradient + thin top edge
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(H("3B4CC4"), H("26217A")) }, card)
+	local edge = new("Frame", { Name = "TopEdge", Position = UDim2.fromOffset(16, 1), Size = UDim2.fromOffset(250, 2), BackgroundColor3 = H("AABEFF"),
+		BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 5 }, card)
+	corner(edge, UDim.new(1, 0))
 	local icon = new("ImageLabel", { Name = "Icon", Image = ART.icon, Position = UDim2.fromOffset(7, 7), Size = UDim2.fromOffset(70, 70), BackgroundTransparency = 1,
 		ScaleType = Enum.ScaleType.Fit, ZIndex = 6 }, card)
 	local title = text(card, "STAR MAP", 26, nil, { Name = "Title", Position = UDim2.fromOffset(88, 6), Size = UDim2.fromOffset(186, 32), ZIndex = 6,
 		TextXAlignment = Enum.TextXAlignment.Left })
 	local row = new("Frame", { Name = "RouteRow", Position = UDim2.fromOffset(88, 40), Size = UDim2.fromOffset(186, 40), BackgroundTransparency = 1, ZIndex = 6 }, card)
 	local from = new("ImageLabel", { Name = "From", Image = ART.pad, BackgroundTransparency = 1, Size = UDim2.fromOffset(18, 18), ZIndex = 7 }, row)
-	local bar = new("Frame", { Name = "Bar", Position = UDim2.fromOffset(24, 6), Size = UDim2.fromOffset(134, 6), BackgroundColor3 = H("1D2350"), BorderSizePixel = 0, ZIndex = 7 }, row)
+	local bar = new("Frame", { Name = "Bar", Position = UDim2.fromOffset(24, 6), Size = UDim2.fromOffset(134, 6), BackgroundColor3 = H("161A52"), BorderSizePixel = 0, ZIndex = 7 }, row)
 	corner(bar, UDim.new(1, 0))
 	local fill = new("Frame", { Name = "Fill", Size = UDim2.fromScale(0.5, 1), BackgroundColor3 = CYAN, BorderSizePixel = 0, ZIndex = 8 }, bar)
 	corner(fill, UDim.new(1, 0))
 	local head = new("ImageLabel", { Name = "Head", Image = ART.star, BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5),
 		Size = UDim2.fromOffset(18, 18), ZIndex = 9 }, fill)
-	local to = new("ImageLabel", { Name = "To", Image = ART.silhouette, BackgroundTransparency = 1, Position = UDim2.fromOffset(164, 0), Size = UDim2.fromOffset(18, 18),
-		ImageColor3 = SILHOUETTE, ZIndex = 7 }, row)
+	local to = new("ImageLabel", { Name = "To", Image = ART.unknown.moon, BackgroundTransparency = 1, Position = UDim2.fromOffset(164, 0), Size = UDim2.fromOffset(18, 18),
+		ZIndex = 7 }, row)
 	local toRing = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.35, 1.35), BackgroundTransparency = 1, ZIndex = 7 }, to)
 	corner(toRing, UDim.new(1, 0))
 	stroke(toRing, 1.5, CYAN, 0.3)
-	local line = text(row, "", 14, MUTED, { Name = "Line", Position = UDim2.fromOffset(0, 20), Size = UDim2.fromOffset(186, 18), ZIndex = 7, TextXAlignment = Enum.TextXAlignment.Left })
+	local line = text(row, "", 14, MUTED, { Name = "Line", Position = UDim2.fromOffset(0, 20), Size = UDim2.fromOffset(186, 18), ZIndex = 7, TextXAlignment = Enum.TextXAlignment.Left, RichText = true })
 	local hit = new("TextButton", { Name = "Hit", Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 12 }, card)
 	local scale = new("UIScale", {}, card)
 	hit.Activated:Connect(function() self:openPanel() end)
@@ -360,9 +364,9 @@ function SM:refreshCard()
 	local cur = E.PLANETS[maxDest]
 	local nextPl = E.PLANETS[maxDest + 1]
 	c.from.Image, c.from.ImageColor3 = if cur then ART.planets[cur.key] else ART.pad, WHITE
-	-- the next planet is not reached yet: grey silhouette (the card's 18 px icon keeps its own size, Saturn's ring included)
-	c.to.Image = if not nextPl then ART.wormhole elseif nextPl.key == "saturn" then ART.silhouetteSaturn else ART.silhouette
-	c.to.ImageColor3, c.to.ImageTransparency = if nextPl then SILHOUETTE else WHITE, 0
+	-- the next planet is not reached yet: its dashed "?" outline (the card's 18 px icon keeps its own size, Saturn's ring included)
+	c.to.Image = if not nextPl then ART.wormhole else (ART.unknown[nextPl.key] or ART.unknown.moon)
+	c.to.ImageColor3, c.to.ImageTransparency = WHITE, 0
 	c.toRing.Visible = true
 	c.head.Visible = true
 	local color, fillX, line
@@ -381,17 +385,18 @@ function SM:refreshCard()
 		fillX = math.clamp((dv or 0) / need, 0, 1)
 		local where = planetName(nextPl.key, maxDest)
 		if built and dv and dv >= need then
-			color, line = R.GREEN, ("READY · Δv %s / %s to %s"):format(T.n(dv), T.n(need), where)
+			color, line = R.GREEN, ('<font color="#FFAA2E">READY</font> · Δv %s/%s → %s'):format(T.n(dv), T.n(need), where)
 		else
-			color, line = CYAN, ("Δv %s / %s to %s"):format(dash(dv), T.n(need), where)
+			color, line = CYAN, ("Δv %s/%s → %s"):format(dash(dv), T.n(need), where)
 		end
 		if not built then color = MUTED end
 	end
 	c.fill.BackgroundColor3 = color
 	c.fill.Size = UDim2.fromScale(fillX, 1)
 	c.line.Text = line
-	c.line.TextColor3 = if color == MUTED then MUTED else (if color == CYAN then H("C8D2EA") else color)
-	c.line.TextScaled = #line > 24
+	-- card B: white text on the bright card (READY tag is orange via RichText), lighter grey when no rocket, gold stays gold
+	c.line.TextColor3 = if color == MUTED then H("B8C2E0") elseif color == R.GOLD then R.GOLD else WHITE
+	c.line.TextScaled = utf8.len((line:gsub("<[^>]->", ""))) > 24
 end
 
 ------------------------------------------------------------------ panel
@@ -478,7 +483,7 @@ function SM:renderMap(body, maxDest, fresh)
 			local first = st and st.firstFlight
 			self:hover(f, pretty(key), ("First reached on flight %s · best %s laps · flown %s×"):format(if first then "#" .. first else "—", dash(laps), dash(st and st.visits)))
 			if fresh == key then
-				-- discovery: a grey silhouette over the planet fades away and the glow swells in
+				-- discovery: the dashed "?" outline over the planet fades away and the glow swells in
 				local sil = img:Clone()
 				sil.Name, sil.ZIndex = "Silhouette", img.ZIndex + 1
 				planetImage(sil, key, true)

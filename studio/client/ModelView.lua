@@ -3,7 +3,7 @@
 	M2 方案 4.4 / 逻辑清单 T8：已拥有 = ViewportFrame 彩色模型、缓慢自转；未拥有 = 同一个 ViewportFrame 压成黑剪影。
 	模型来自美术 RobotKit.build(id) / EggKit.build(id)；模块不在时返回 nil，调用方退回图标。
 	ModelView.new(parent, kind, id, opts) → ViewportFrame 或 nil
-		kind = "robot" | "egg"；opts.dark = 黑剪影；opts.spin = false 不转（3/4 侧面定格）；opts.zoom 推近（默认 1 = 包围球贴边）
+		kind = "robot" | "egg"；opts.dark = 黑剪影；opts.tint = Color3 纯色平涂剪影（12-09 开蛋页未获得：浅紫柔和剪影，调用方再设 ImageTransparency）；opts.spin = false 不转（3/4 侧面定格）；opts.zoom 推近（默认 1 = 包围球贴边）
 	每个 id 只建一次模型（缓存模板，之后 Clone）；所有在显示的 ViewportFrame 共用一个 RenderStepped，没有了就断开。
 	12-07 W1 Build Rocket：
 	  kind = "part"，id = "tank_2"：美术 RocketKit.part(slot, tier, homeColor) 的单个部件（opts.color = 家园色，静态卡片传 spin = false）
@@ -43,9 +43,10 @@ local function template(kind, id, color)
 				return require(kit).build(id)
 			end)
 			if ok and typeof(model) == "Instance" and model:IsA("Model") then
-				-- 卡片里不需要粒子 / 拖尾 / 声音（ViewportFrame 也不渲染粒子）
+				-- 卡片里不需要粒子 / 拖尾 / 声音（ViewportFrame 也不渲染粒子）；蛋的腰部裂纹 Crack 也不要（原画 A-F1-2：UI 里的蛋没有裂缝）
 				for _, d in model:GetDescendants() do
-					if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Sound") or d:IsA("Light") then d:Destroy() end
+					if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Sound") or d:IsA("Light") then d:Destroy()
+					elseif kind == "egg" and d:IsA("BasePart") and d.Name == "Crack" then d:Destroy() end
 				end
 				local cf, size = model:GetBoundingBox()
 				templates[key] = { model = model, center = cf.Position, radius = size.Magnitude / 2 }
@@ -88,10 +89,23 @@ function M.new(parent, kind, id, opts)
 	if opts.dark then
 		vp.Ambient, vp.LightColor = Color3.new(0, 0, 0), Color3.new(0, 0, 0)
 		vp.ImageColor3 = Color3.fromRGB(14, 16, 30)
+	elseif opts.tint then
+		vp.Ambient, vp.LightColor = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 	else
 		vp.Ambient, vp.LightColor = Color3.fromRGB(170, 172, 190), Color3.new(1, 1, 1)
 	end
 	local model = t.model:Clone()
+	if opts.tint then
+		-- one flat colour: full ambient, no directional light, plain material, no textures
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Color, d.Material = opts.tint, Enum.Material.SmoothPlastic
+				if d:IsA("MeshPart") then d.TextureID = "" end
+			elseif d:IsA("Decal") or d:IsA("SurfaceAppearance") then
+				d:Destroy()
+			end
+		end
+	end
 	model.Parent = vp
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = FOV

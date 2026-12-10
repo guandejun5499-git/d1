@@ -434,6 +434,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		for _,delay in {1.3,2.5,4.1} do task.delay(delay,Sound.play,"weld",bay.Turntable) end
 		work.assembling=true
 		AS.play(bay,a,color)
+		work:foldOnPad() -- 12-09 (user): solar wings fold so the catcher closes on the rocket
 		work.assembling=false
 		work:revealPlanet() -- Art F1: a planet the new rocket can reach for the first time (queued by WorkshopView)
 		phase="pad"

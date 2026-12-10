@@ -487,6 +487,25 @@ function View:fitArms(level)
 		end
 	end)
 end
+-- 12-09 (user): after AssemblyShow the new rocket stands on the pad with its solar wings open and the catcher stopped against
+-- them (claws held wide apart). Fold the wings (CatchShow.FOLD, like a catch) and close the arms onto the body (0.3 s).
+-- Yields about half a second; nothing happens for a rocket without wings or with them already folded.
+function View:foldOnPad()
+	local rocket=self.area:FindFirstChild("PadRocket")
+	local arms=self.area:FindFirstChild("CatchArms")
+	if not (rocket and arms and RK.setWings and RK.hasWings(rocket)) or RK.wingsFolded(rocket) then return end
+	RK.setWings(rocket,true,Catch.FOLD)
+	task.wait(Catch.FOLD+.05)
+	local from=arms:GetAttribute("Pose") or 0
+	local to=Catch.fitClose(arms,rocket)
+	local t0=os.clock()
+	while rocket.Parent and arms.Parent do
+		local u=math.min(1,(os.clock()-t0)/.3)
+		Arms.setPose(arms,from+(to-from)*u*u*(3-2*u))
+		if u>=1 then break end
+		Run.RenderStepped:Wait()
+	end
+end
 function View:command(op,slot,tier)
 	if self.busy or self.animating or self.slidOut or not self.data or not self.idle() then return end
 	if op=="buy" then self.lastBuy=tier end
@@ -626,7 +645,7 @@ function View:render()
 	if titleIcon then titleIcon:Destroy() end
 	self.panelTitle.Position=UDim2.fromOffset(22,10)
 	local titles={test="TEST",unlock="NEW PLANET!",upgrade="CATCHER",roll="ROLL UPGRADES",egg="HATCH",robots="ROBOTS",sell="SELL",robux="SHOP",shop="SHOP",bay="BUILD ROCKET",bag="PARTS"}
-	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Select an egg card · coins only",sell="One of each part is always kept",
+	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Switch unlocked eggs with < > · buy with coins",sell="One of each part is always kept",
 		robots="Equipped robots add coins and luck",shop="Robux packs and passes",upgrade="Bigger catch bonus and PERFECT window",bay=""}
 	self.panelTitle.Text=titles[mode] or ""
 	self.panelSub.Text=subs[mode] or subs[PAGE[mode] or ""] or ""
@@ -779,8 +798,9 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 			local rebuilt=RK.build(w.pad,self.color,old:GetPivot(),self.area)
 			old:Destroy()
 			rebuilt.Name="PadRocket"
-			-- 12-04 (art): a rocket that has flown sits on the pad with its T4 solar wings folded (fresh from the bay they stay open)
-			if RK.setWings and RK.hasWings(rebuilt) and self.maxDest>0 then RK.setWings(rebuilt,true) end
+			-- 12-04 (art): a rocket on the pad sits with its T4 solar wings folded; 12-09 (user): fresh from the bay too (open wings
+			-- held the catcher's claws apart), so no more maxDest>0 check. LaunchShow opens them again once the arms swing out.
+			if RK.setWings and RK.hasWings(rebuilt) then RK.setWings(rebuilt,true) end
 			local arms=self.area:WaitForChild("CatchArms")
 			Arms.setPose(arms,Catch.fitClose(arms,rebuilt))
 		else

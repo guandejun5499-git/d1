@@ -1135,3 +1135,35 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
       - Play 验证（新档）：点按钮后 flights 变 1，左栏按钮和星图入口卡出现（READY · Δv 285 / 270 to MOON），提示 TEST · TUTORIAL SKIPPED，无报错。
       - 注意：按钮在 TEST 面板滚动区的最底部，要往下滚才能看到。
       - Studio 12-09 重开过，新 studio_id 6f7f6b52-1269-47c7-a9d2-4027125fd407；脚本都在（Team Create），_StarMapPreview（不存档）随重开没了。
+    - 12-09 用户定星图入口卡方案 B「亮夜空」（美术出规格，icon 和布局不动）。只改 StarMap.lua 的 buildCard / refreshCard：
+      - 卡底：白底不透明 + UIGradient（90°，3B4CC4 → 26217A）；顶边一条 250×2 的亮线 TopEdge（AABEFF，透明 0.45）代替描边；进度槽底色 1D2350 → 161A52。
+      - 状态行：改成「READY · Δv 285/270 → MOON」，文字白色，READY 用 RichText 标成 #FFAA2E；没造火箭时文字 B8C2E0；NEW PLANET / NEXT GALAXY 金色不变；进度条填充色不变。
+      - 是否缩小字号按去掉 RichText 标签后的字符数判断（>24）。
+      - StarMap 41900，已同步 Studio。未保存、未提交。
+    - 12-09 美术转达用户决定：没抵达的星不再用灰剪影，改用每颗星各一张的「虚线问号」贴图（颜色已画进贴图）。
+      - StarMap.lua：ART.silhouette / silhouetteSaturn 和 SILHOUETTE 常量删掉，换成 ART.unknown = { moon, mars, jupiter, saturn, uranus, neptune }。
+      - planetImage(img, key, true) 取 ART.unknown[key]，ImageColor3 为白、透明度 0；土星照旧放大 1.7 倍。
+      - 换图范围：星图上的星、面板 NextPlanet、入口卡的 To 图标；首次抵达的淡出动画照旧，盖的图换成新的问号图。
+      - StarMap 41924，已同步 Studio。未保存、未提交。
+    - 12-09 [逻辑] U5 开蛋页完全按原画 A-F1-2 重做（用户在 Play 里看了说差距大，总控转达 4 条；版式即原画，不再出草图）：
+      - Pages.lua P.egg：位置按原画生成脚本 a_f1_2_bots_sell.py egg_page 的坐标换算（左栏 660 宽、舞台 y 70–500 → cs(x, y)）。
+        - 左：蛋名 + 解锁状态行（绿 FIRST FLIGHT TO JUPITER · UNLOCKED / 月球 STARTER EGG · UNLOCKED / 红 FLY TO … TO UNLOCK）；大蛋站在发光台上（深底 + 青描边 + 柔光，挂在蛋的方框里按蛋大小算），身后柔光，周围 9 颗金星（正上方那颗会压蛋名，去掉）；两侧相邻蛋（已解锁调暗 0.45，未解锁深蓝平涂蛋形 + 锁 + FLY TO 星球），名字在下；< > 白圆箭头；台下 3 个页点。
+        - HATCH 1 / 3：大字 + 「10,000 COINS」；买不起或未解锁 = slate 灰（原画套件的禁用 / 买不起色），字改深灰无描边，钱不够价格红。
+        - 右：INSIDE THIS EGG + 小注「· HATCH 3 = 3x the price, opens 3 at once」；卡片左上带描边的填色稀有度胶囊（传说彩虹），右上百分比；已获得 = 渐变底 + 彩色模型 + 名字；未获得 = 暗色半透明底 + 浅紫半透明平涂剪影 + ???；底部加成图标照旧。
+      - ModelView：新 opts.tint（纯色平涂：全环境光、无方向光、SmoothPlastic、去贴图）；蛋模型去掉腰部裂纹 Crack（原画 UI 蛋没有裂缝，图鉴等处的蛋也一起去掉）。
+      - WorkshopView：开蛋页副标题「Switch unlocked eggs with < > · buy with coins」。
+      - 总控两条确认：按钮灰 = 金币 0 的 slate 禁用态；蛋下那条空青色条是上一版的台子，已换掉。
+      - 贴图：全部用代码 + 引擎柔光图，不需要美术。可选：UICorner 只能做胶囊不是椭圆，台子不够像可请美术出青色椭圆发光台 PNG。
+      - Play（SKIP TUTORIAL 新档）：0 金币时 月球 → 木星 → 海王星 → 月球 箭头切换，已解锁 / 未解锁的大蛋和两侧蛋、页点、红字状态都对，按钮灰；+100K 后按钮橙金；HATCH 3 开出 2 普通 1 稀有，回到页面普通 / 稀有卡变成渐变底彩色立绘。控制台无新报错。
+      - Studio 字节一致：Pages 97826、WorkshopView 55420、ModelView 6903。未保存，未提交。
+    - 12-09 [逻辑] 用户验收开蛋页后 3 条（已改）：
+      - 揭晓页机器人放大：P.hatch 的 modelBox 0.95×0.62 / y 0.36 / zoom 1.3 → 0.98×0.76 / y 0.41 / zoom 1.45。
+      - 开蛋页卡片机器人放大：模型框 0.98 × (卡高 − 88)、y 32，zoom 1.3（试过 1.7、1.5，用户反馈超出卡片，宽体的史诗转起来被切）。
+      - 蛋台改成真椭圆（UICorner 只能做胶囊）：新 oval()，48 条横条拼椭圆；台子 Pad 挂在大蛋方框下（y 0.9、宽 0.92、宽高比 300:56），层次：柔光 → 深色描边底 → 1A1F48 底座（下移 6 px）→ 青色边 → 2A3270 台面（内缩 3 px）。大蛋 ZIndex 抬到 s0+5 压在台上。
+      - Play（新档 SKIP TUTORIAL、+100K）：开蛋页 4 张卡的剪影都在卡内；HATCH 3 揭晓页 3 张卡机器人放大且完整；台子是椭圆。无新报错。Pages 98642 与 Studio 一致，未保存，未提交。
+    - 12-09 [逻辑] 太阳翼火箭在台上撑开支架（用户反馈）：
+      - 原因：第 4 档燃料舱的太阳翼刚组装出来是展开的（只有飞过的火箭才折起），支架合拢角 fitClose 碰到展开的翼板就停，夹爪张着。
+      - 改法：太阳翼不去掉碰撞，改成「台上一律折翼」。WorkshopView 新增 View:foldOnPad()：组装演出 AssemblyShow 结束后，太阳翼 0.2 s 折起（同接住时的 CatchShow.FOLD），支架 0.3 s 合到贴住机身；FirstFlight 在 AS.play 后调用。WorkshopView init 重建台上火箭时去掉 maxDest>0 的判断，新档也折翼。发射时 LaunchShow 照旧在支架张开后展开太阳翼。
+      - Play（TEST 选 URANUS 配装）：组装后 Fold=1，支架 Pose 0 → −0.24 夹住机身；切 L5 极光支架后 Pose 0.22，爪子贴住机身。WorkshopView 56463、FirstFlight 30402 与 Studio 一致，未保存，未提交。
+    - 12-10 [逻辑] 太阳翼火箭台上折翼、支架夹紧：用户验收通过（总控转达）。Studio 未保存，git 未提交，等用户说。
+    - 12-10 [逻辑] 开蛋页 U5（按原画 A-F1-2 重做，含机器人放大、椭圆蛋台）：用户验收通过（总控转达）。Studio 未保存，git 未提交，等用户说。
