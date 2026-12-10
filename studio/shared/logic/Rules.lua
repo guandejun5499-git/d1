@@ -162,9 +162,10 @@ function R.tooEarly(errorTime)
 	local d=math.abs(errorTime-.04)
 	return errorTime<.04 and d>.5 and d<=.5+E.EARLY_MISS
 end
+R.FEVER_NEED = E.FEVER_NEED -- PERFECTs in a row for orbit fever (the HUD shows FEVER n/3)
 function R.chain(previous,grade)
 	local count=if grade=="PERFECT" then previous+1 else 0
-	return count,count>=2
+	return count,count>=E.FEVER_NEED -- 12-08: 3 PERFECTs in a row (was 2)
 end
 
 function R.catch(left,win)

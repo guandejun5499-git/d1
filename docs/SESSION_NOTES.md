@@ -1019,3 +1019,119 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
   - 火箭卡再放大 + 缺件改锁定灰（用户 12-08）：美术 IndexRocket v1.1（6327）：缺的段和 lock 整枚都改成不透明灰 #4A4F6A，相机按零件角点贴边（上下 2%）。IndexView：火箭视口占满卡宽、高 0.75，火箭卡标题框高 0.2 → 0.13（避免压在火箭上）。Edit 预览（卡 205×224）：火箭高约 160 px（上一版约 140，最初约 95）。IndexView 24606，已同步，未保存。
   - 美术 IndexRocket 最终版 7229（美术分支）：灰色段清贴图和反光，带贴图的半透明件（六边形舱）也画成灰色实体，lock / collect / lit 相机一致。核对 5_5_5_5 lock：4 块 HexWing 灰色可见、无残留 Decal。用户：index 改完直接接入。
   - 提交说明：studio/shared/KunShow.lua 本地改动不随本分支提交（美术接手，以美术分支为准）；IndexRocket.lua 在美术分支。
+  - ROBOTS 背包改版 v1.0（用户 12-08 定，美术方案 docs/M2_机器人背包改版_方案.md 在美术分支）：Pages.lua 的 P.robots 重写。左栏一只机器人一张卡（按 uid），排序 限定 / 活动 → 传说 → … → 普通，同品级加成高在前，再相同已装备在前；模型区约 60% 卡高、95% 卡宽、zoom 1.3；名字 + 加成两行；底部按钮 EQUIP（绿）/ ✓ EQUIPPED（金，再点卸下）/ FULL（灰）。详情改为悬浮小窗（复用开蛋页的 tip 框和触屏关闭逻辑，0.15 s，约 240 宽）：名字、稀有度色条、COINS、LUCK、OWNED xN、来源，满位时多一行 SLOTS FULL。右栏：EQUIPPED n / m → 一排放大的装备格（点一下卸下，悬浮盖 UNEQUIP，扳手保留）→ 加成汇总 → EQUIP BEST。Pages 85438 已同步 Studio。Play：开 4 次月球蛋 ×3 得 12 只，卡片 175×248、模型 144 px、按钮 40 px，排序 史诗 → 稀有 → 普通；点 EQUIP 后该卡变 ✓ EQUIPPED、其余 FULL；悬浮小窗 240×176（Bunny Fixer / RARE / COINS +10% / OWNED x2 / FROM MOON EGG / SLOTS FULL 行）；右栏装备格悬浮出 UNEQUIP，点一下卸下回到 EQUIPPED 0 / 1。无报错，未保存。
+  - 背包右栏装备格（美术定数）：所有格子加 UIAspectRatioConstraint 0.71（宽主导）并在 row 里竖直居中；已装备格模型 0.95 × 0.60、中心 y 0.33、zoom 1.3，名字底边 0.84；锁图标 0.3、中心 y 0.36。Pages 85661 已同步。Play：格子 148 × 209，模型实际 125 × 125（受 0.6 × 格高限制）。未保存。
+  - 装备格模型再放大（美术定数）：模型 0.95 × 0.68、中心 y 0.37（实际约 142 × 142），名字底边 0.86。Pages 85662 已同步，未 Play 复测，未保存。
+  - 开蛋揭晓页接美术 CardFX（用户 12-08 确认方案；CardFX 16611 在美术分支）：P.hatch 排序先按 CardFX.RANK（限定 / 活动 3 > 传说 2 > 史诗 1）再按稀有度、加成；每张卡 CardFX.apply(c, tier, {title})；整页按最高一张 CardFX.stage(o, tier, {rays, title, card, at})，返回的蓄力秒数后再弹出卡片（蓄力期间 UIScale 0）。card() 新增 c.modelBox = {size, pos, zoom}，揭晓页模型 0.95 × 0.62、中心 y 0.36、zoom 1.3（实测 239 px / 卡 361 × 386）。Play：史诗一组出现 CardFXGlow / Edge / Sheen / 6 Sparkle / BurstRing，普通、稀有无特效，无报错。传说以上路径：在 Studio 的 WorkshopView 里临时挂 BindableFunction 调 P.hatch(view, {moon_4, limited_1, moon_1}, {})（测完已删，WorkshopView 回到 54299）：卡片 UIScale 0 保持到约 0.45 s 后弹出；「LIMITED!」盖章水平居中在中间限定卡上、骑在卡片上沿；StarDot 14、Orb 3、RainbowText 3、RainbowRays 1；无报错。Pages 87108 已同步，未保存。
+  - 回收页改版（用户 12-08 确认版式）：P.sell 改成单栏卡片网格，去掉右侧详情。桌面每行 5 张，竖屏 3 张。
+    - 卡片：134 × 184，用组装页同款 3D 部件模型（ModelView part，spin=false，家园色），带 T 档角标、xN、名字、金币单价、SELL 1。
+    - 分组：先 DUPLICATES，再 MORE PARTS。底部是 SELL ALL DUPES · 总价。
+    - 面板尺寸：新增 P.sellSize，WorkshopView 用它的 maxH 交给 P.place，宽 760，高度按卡片行数，上限仍是屏幕 0.8。
+    - 旧的 2D 部件图标在游戏里已经没有地方用（只剩 3D 模型加载失败时的兜底）。
+    - Play：用临时 BindableFunction 塞部件验证，测完已删。有卡时面板 760 × 734（两组各 2 行，可滚动）；每组 1 行时 760 × 590；空页 760 × 256，显示「NOTHING TO SELL」。无报错。
+    - Pages 89346、WorkshopView 54463 已同步，未保存。
+  - 回收页 U4 优化（用户 12-08 确认美术方案 docs/M2_回收页优化_方案.md）：
+    - 摆放：页面水平居中，去掉 x = 104。宽度 = clamp(n × 134 + (n − 1) × 10 + 40, 480, 760)，n = min(卡片数, 5)；竖屏仍是 0.96。网格居中；滚动区去掉左右内边距，5 张刚好排一行。
+    - 卡片：一种部件一张卡，数量 = Workshop.sellable。去掉 DUPLICATES / MORE PARTS 分区。排序：数量 ≥ 2 的在前，再按档位从高到低。
+    - 卡片尺寸：模型 0.8 × 0.52、中心 y 0.38；名字中心 y 0.71；价格按钮贴底，高 32。
+    - 价格按钮：显示金币图标 + 价格，点一下卖 1 个。只剩 1 个时，第一下变橙色「SURE?」，2 秒内再点才卖，不点就恢复。
+    - 数量角标：数量 ≥ 2 为金底深字，数量 = 1 为灰底白字。
+    - 卖出反馈：「+价格」从按钮上沿上飘 24 px，0.6 秒淡出；卖到 0 的卡 0.2 秒淡出后再发命令、重排。
+    - 底部：有重复件时是 SELL ALL DUPES，emerald 绿色；没有时是 slate 灰色的 NO DUPES。副标题改为「One of each part is always kept」。
+    - Play：用临时 BindableFunction 验证，测完已删。
+      - 7 张卡：面板 750 × 528，一排 5 张、第二排 2 张。
+      - 2 张卡和空页：宽 480，居中。
+      - 只剩 1 个的卡：第一下点击出现「SURE?」，图标隐藏，2.3 秒后恢复价格。
+      - 在回收店旁（服务器要求靠近）真实连点两下卖掉 tank_2：服务器返回 sell 成功；「+200」上飘 22 px 并淡出；卡片淡出后移除；面板从 606 缩到 480。
+      - 无报错。
+    - Pages 91128、WorkshopView 54349 已同步，未保存。
+  - 改名（用户 12-08）：
+    - 回收店改叫 SELL 商店：店的提示文字从 RECYCLE 改为 SELL，页面标题从 RECYCLE 改为 SELL，PARTS 页底部提示改为「SELL shop to sell」。场景牌子本来就是 SELL。
+    - 最后一个的确认按钮从「SURE?」改为「CONFIRM?」：确认期间文字占满按钮宽度（图标隐藏），恢复时还原。
+    - Pages 91418、WorkshopView 54388 已同步，未 Play 复测，未保存。
+  - ROLL 区误触（用户 12-08：按 E 买第一排经常触发 ROLL）：
+    - 原因：ROLL 按钮在第一排部件台前 11 格，ROLL 提示的触发范围有 13 格；部件台提示只有 6 格。站在第一排前常常离 ROLL 更近；买完一个后那个台的提示消失，下一下 E 就成了 ROLL。
+    - 改法（WorkshopView:controls）：人在任意部件台的提示范围内（买过的也算）时，只有离 ROLL 按钮 ≤ 4 格（ROLL_CLOSE）才显示 ROLL 提示。
+    - Play 沿 x = 0.5 采样：z 134–139（离按钮 2.6–5.7）显示 FREE ROLL；z 140–142（离第一排台 5.1–3.6）不再显示 ROLL。
+    - 这次没有可买的部件，所以「站在台前出现购买提示」没实测；购买提示的逻辑没改。
+    - WorkshopView 55141 已同步，未保存。
+  - SELL 页固定尺寸、卖出时不再滑走（用户 12-08）：
+    - P.sellSize 不再按卡片数算，固定 5 列 × 2 行：宽 750（竖屏 0.96），高 528；空页也是这个尺寸，超过 10 张卡就在页内滚动。
+    - View:command 卖出时只保留 holdCoins，去掉 slide(true)：卖出时面板留在原处，F8 SellShow 照常在店前播放，金币仍在演出结束后才落到计数器。slide / offscreen 函数还在，但已没有地方调用。
+    - Play（SELL 店前按 E 打开，真实连点两下卖掉 tank_2）：面板一直在 408, 152，尺寸 750 × 528，没有隐藏，可点击；卡片从 4 张变 3 张，面板尺寸不变；无报错。
+    - Pages 91408、WorkshopView 55161 已同步，未保存。
+  - 轨道狂热门槛 2 → 3（用户 12-08 定，总控转达）：
+    - Economy 新增 E.FEVER_NEED = 3；Rules 新增 R.FEVER_NEED，R.chain 改为 count >= E.FEVER_NEED。服务器 HomeSession.gate 走 Rules.chain，不用改。
+    - 飞行信息栏显示「FEVER n/3」；最后一道门狂热结束时不再显示「FEVER 8/3」这类数字（原来也会出现「8/2」）。
+    - FeverFX 结束文案改为「3 PERFECTS IN A ROW TO GO AGAIN」，表现部分没动。
+    - 测试：FlightRules 改为第 2 次不进、第 3 次进；Settle B 的木星入口门不再在狂热中（2288 → 1144），earned 5782、bonus 1579、subtotal 7361、total 17372。在 Studio 里跑 Performance 10、FlightRules、Settle 4，全部通过。
+    - Play：testKit neptune，8 道门，脚本在每道门准点按 BOOST。
+      - 全 PERFECT：「FEVER 1/3」「FEVER 2/3」，第 3 道门进狂热，第 4 道起金币 ×2。
+      - P、P、GREAT、P、P、P：GREAT 后显示「0/3」重新数，第 6 道门进狂热。
+      - 无报错。
+    - Studio 同步：Economy 10877、Rules 8783、FirstFlight 29756、FeverFX 19054；未保存。本 worktree 的 tools/economy/m2_economy.py 没改（主目录已有 FEVER_NEED = 3，合并时以主目录为准）。
+  - 狂热 PERFECT 表现加强的接线（美术 12-08 要求；表现由美术改 FeverFX / FlightShow / SoundBank）：
+    - FirstFlight 两处 fever:perfect 加第三个参数 {chain=c, coins=b, flight=flight, gate=lapGate(g)}。
+    - 狂热中的 PERFECT 不再弹 callout「PERFECT +N」，改由 FeverFX 显示大字「FEVER ×N」和金币串。最后一道门以 PERFECT 结束狂热时同样跳过（这一下也走 fever:perfect）。进入狂热那一下照旧。
+    - 第 3 项（信息栏狂热计数按 FeverFX.tierColor 分档变色）没做：信息栏 Notice 是整行纯文本，没开 RichText，只给计数染色得改 Notice，先不动。
+    - FirstFlight 30313 已同步，未 Play，未保存。美术同步新 FeverFX 之前，狂热中的 PERFECT 在 Studio 里暂时没有中央字。
+  - 狂热 PERFECT 加强 Play 验证（美术已同步 FeverFX 31979、FlightShow 42295、SoundBank 4819）：
+    - 测试：neptune 配装，8 道门全 PERFECT，跑两趟。
+    - 无报错。
+    - _FeverShards 峰值 19，1.6 秒内清空。
+    - 炸门 0.05 秒隐藏，0.82–0.88 秒恢复。
+    - 每道狂热门都出现 FEVER ×N、+金币和 9 个飞向右上的金币图标。
+    - 疑点：_FeverGhosts 子物体数一直是 0，没采到残影。flight.hit 和 fever.tier 是客户端内部状态，读不到，未验证。已发给美术。
+  - 狂热 PERFECT 第二轮 Play（美术 FeverFX 35334 / FlightShow 43119，Notice 14281）：
+    - 残影正常：每次 60–180 个零件，约 1 秒清空；没有「FlightShow ghost:」提示。
+    - 中央显示 COMBO N、+金币、×2，结束时为 BEST COMBO N。
+    - 徽章 y10–53，信息条下移到 y60–100，FeverBadgeH 狂热中 50、结束后 0。星鲲横幅同屏的情况未验到。
+    - 金币先从金币数下方散开，再沿右侧飞到计数器。
+  - [逻辑] 星图开工（docs/D1_星图方案.md v0.3，分支 feat/star-map；PR #9 的改动按用户「先不提交」留在工作区）：
+    - 新增 shared/logic/StarLog.lua：flightLog 最近 10 条、planets[key]、lastDv、starMap.dot / newPlanet / cardSeen；新纪录判定；老存档 legacy 过渡；指令 starSeen。
+    - HomeSession：结算时 StarLog.record，快照 ctx.starLog，starSeen 指令，每条成功指令后 noteRocket。Profiles.open 里 StarLog.initialize。
+    - 新增 client/StarMap.lua：入口卡 StarMapCard（Icon / Title / RouteRow / RedDot，四态）+ 星图面板（主图 / LAST / NEXT / RECENT）+ 悬停浮窗；StarMapFX 用 pcall require。
+    - **入口卡还没接进 WorkshopView**（总控：改 WorkshopView 前先停，等用户定）；Studio 里 StarterGui 有不归档的预览 `_StarMapPreview`（示例数据），看完删。
+    - tests/StarLog.lua 在 Studio 克隆件上通过。Play 验证：坠毁趟记 crashed、不算纪录；落地趟记 mars 圈数和金币两条纪录、红点 record；starSeen 清红点。
+    - 待定：坠毁那趟首次飞到新星时，maxDest 照旧变大（原有逻辑），但星图按规则不算「首次抵达」，之后也不会再补播新星特效。已问总控。
+    - Studio：StarLog 5356、StarMap 41544、HomeSession 24482、Profiles 2529。未保存，未提交。
+    - StarMap 已接上美术的新接口：重进游戏时快照里已经有新星 → 调用 StarMapFX.idle(card, true, key)，直接进入待打开状态；这次游戏里飞出来的新星 → 调用 newPlanet(card, key)。StarMap 现在 41878 字节，本地和 Studio 一致。
+    - 美术已把 StarMapFX（25285 字节）装进 Studio，用 _StarMapPreview.StarMapCard 试过 newPlanet、idle(false)、idle(true, key)，都正常。入口图标现在用的是占位图，星球变色的位置会偏，换成美术的 starmap_icon.png 就对上（上传要用户确认）。
+    - 12-08 用户「现在接」：入口卡已接进 WorkshopView，替换 NEXT 文字（55017）。这部分改动单独存了一份补丁：共享笔记文件夹 star_map_workshopview.patch。WorkshopView 里还有 PR #9 未提交的改动，提交时用这份补丁把两批分开。
+    - StarMap 显示条件改为 guide 为空或 "free"，因为引导的最后一步是 "free"，不会变成空值（41978）。
+    - Play 验证（测试期间临时加了 _SMTest 开关，已撤掉）：
+      - 首航前不显示卡片。
+      - 飞行中卡片隐藏。落地后结算单关掉，卡片随左栏一起出现，亮红点，新星特效自动挂到真卡上（NEW PLANET · MARS）。
+      - 点开面板：红点和 _FX 件清掉，服务器 dot / newPlanet 清空。
+      - 面板里点 BUILD ROCKET：星图面板关闭，组装页打开，卡片隐藏；关掉组装页，卡片回来。
+      - 全程无报错。
+    - 12-08 用户定：**第一次飞到新星就坠毁，也算首次抵达新星**。照样亮红点、播新星特效、记首达趟数（firstFlight）；那趟的圈数和金币仍不计入最多圈 / 最多金币纪录。
+      - 改了 StarLog.record：「首次抵达」判断移到坠毁检查外面（5707 字节）。
+      - tests/StarLog 加了坠毁首达火星的用例，并让测试里的 fly 和 HomeSession 一样：坠毁也推进 maxDest / bestFlight。Studio 里在克隆件上跑，全部通过。
+      - Play 验证：
+        - 坠毁首达火星：日志记坠毁，纪录只有 planet:mars；dot=planet，newPlanet=mars，firstFlight=1；bestLaps、visits 为空。卡片亮红点、新星特效挂上。
+        - 正常首达海王星：纪录 planet:neptune 加 coins，bestLaps、visits、bestCoins 都写入，卡片特效正常。
+        - 全程无报错。测试期间临时加的 _SMTest 开关已撤掉。
+    - 星图换成美术的 11 张正式贴图（StarMap 40472 字节）：
+      - 入口图标、主图星云背景、太空发射台、6 颗星、流星、虫洞（UI 上叠锁）。
+      - 没去过的星用同一张图染灰（70, 76, 96）；土星放大 1.7 倍。
+      - 去掉了之前手画的土星环、渐变底和点状星空。
+      - 面板里的贴图全部加载成功；`_StarMapPreview` 已按正式贴图重建。
+    - 12-09 用户要求：星图面板 NEXT 卡里，BUILD ROCKET 按钮和它左边的部件建议图标改为在卡片里居中（StarMap 40696 字节）。
+      - 有建议图标时，图标和按钮作为一组居中：图标在 x=85，按钮在 x=141。
+      - 没有建议时只有按钮，按钮单独居中，x=113。
+      - _StarMapPreview 已重建（预览里包里放了 engine_3，所以显示建议图标）。
+    - 12-09 用户提了两条星图修改（美术转达），已改（StarMap 41336）：
+      - 入口卡去掉青色描边（UIStroke），只保留夜空玻璃底。
+      - 没抵达的星改成纯灰剪影：用美术的白色剪影图（圆形星 70521970773434，土星 80182861531679，土星放大 1.7 倍），染灰 (92, 98, 120)，透明度 0。
+        - 主图、NEXT 卡右边的下一颗星、入口卡路线右端的星都已换成剪影。
+        - 已发现的星保留 Δv 门槛和青色圈；没发现的星照旧显示「?」。
+      - 第一次抵达的星：先盖一层灰剪影，0.9 秒淡出，露出原图（原来的做法是把贴图从灰色渐变到原色）。
+      - _StarMapPreview 已重建。
+    - 12-09 用户要求：左下 TEST 面板最底下加一个「SKIP TUTORIAL」按钮（引导已结束时显示 TUTORIAL DONE 并置灰）。
+      - 服务器：Workshop.applyTest 新增 "testSkipGuide"，只在 Studio 里生效。把 guide 直接设成 "free"；新档的 flights 记为 1，pad 补上基础火箭（和老玩家存档的初始化一样）。
+      - HomeSession：把 testSkipGuide 列进测试指令；每次指令后都同步 leaderstats.Flights。
+      - 文件大小：Workshop 15071，HomeSession 24597，WorkshopView 55405。
+      - Play 验证（新档）：点按钮后 flights 变 1，左栏按钮和星图入口卡出现（READY · Δv 285 / 270 to MOON），提示 TEST · TUTORIAL SKIPPED，无报错。
+      - 注意：按钮在 TEST 面板滚动区的最底部，要往下滚才能看到。
+      - Studio 12-09 重开过，新 studio_id 6f7f6b52-1269-47c7-a9d2-4027125fd407；脚本都在（Team Create），_StarMapPreview（不存档）随重开没了。
