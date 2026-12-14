@@ -7,8 +7,10 @@
 	每个 id 只建一次模型（缓存模板，之后 Clone）；所有在显示的 ViewportFrame 共用一个 RenderStepped，没有了就断开。
 	12-07 W1 Build Rocket：
 	  kind = "part"，id = "tank_2"：美术 RocketKit.part(slot, tier, homeColor) 的单个部件（opts.color = 家园色，静态卡片传 spin = false）
+	    12-10 星球套装：id = "tank_2_mars_1"（档位_套装_闪光）→ RocketKit.part(slot, tier, homeColor, "mars")，闪光 > 0 时调美术的
+	    BuildLib.applyShiny(model, level)（美术还没做时跳过）
 	  kind = "rocket"，id = "3_2_2_1"（鼻锥_油箱_发动机_尾翼 档位）：BuildLib.rocket 整枚火箭（12-08 图鉴火箭卡，和部件卡同一种静态模型图标，opts.dark = 剪影）
-	  ModelView.hologram(parent, staged, homeColor)：组装舱同款青色全息火箭（AssemblyBay.setHolo：BuildLib.rocket + holo，
+	  ModelView.hologram(parent, staged, homeColor, look?)：组装舱同款青色全息火箭（look = w.look：套装外观，12-10）（AssemblyBay.setHolo：BuildLib.rocket + holo，
 	    透明 0.72；缺的部位用基础件、透明 0.9），静止不转；每次重建（组合会变，不缓存）
 ]]
 local Run = game:GetService("RunService")
@@ -31,8 +33,12 @@ local function template(kind, id, color)
 		if kit then
 			local ok, model = pcall(function()
 				if kind == "part" then
-					local slot, tier = string.match(id, "^(%a+)_(%d)$")
-					return require(kit).part(slot, tonumber(tier), color)
+					local slot, tier, set, shiny = string.match(id, "^(%a+)_(%d)_(%a+)_(%d)$")
+					if not slot then slot, tier = string.match(id, "^(%a+)_(%d)$") end
+					local m = require(kit).part(slot, tonumber(tier), color, set)
+					local B = SH:FindFirstChild("BuildLib") and require(SH.BuildLib)
+					if set and tonumber(shiny) > 0 and B and B.applyShiny then B.applyShiny(m, tonumber(shiny)) end
+					return m
 				end
 				if kind == "rocket" then
 					-- 12-08: a whole rocket for the index cards, id = "nose_tank_engine_fins" tiers ("3_2_2_1")
@@ -124,7 +130,7 @@ function M.new(parent, kind, id, opts)
 end
 
 local SLOT_OF = { Nose = "nose", Tank = "tank", Engine = "engine", Fins = "fins" }
-function M.hologram(parent, staged, homeColor)
+function M.hologram(parent, staged, homeColor, look)
 	local ok, B = pcall(require, SH:WaitForChild("BuildLib"))
 	if not ok then return nil end
 	local vp = Instance.new("ViewportFrame")
@@ -136,6 +142,11 @@ function M.hologram(parent, staged, homeColor)
 	world.Parent = vp
 	local full = {}
 	for _, s in { "nose", "tank", "engine", "fins" } do full[s] = staged[s] or 1 end
+	if look then
+		-- planet sets: the worn looks (eq.skin / eq.shiny, same as Workshop.rocketEq)
+		local eq = require(SH.logic.Workshop).rocketEq(full, look)
+		full.skin, full.shiny = eq.skin, eq.shiny
+	end
 	local built, holo = pcall(B.rocket, full, homeColor, CFrame.new(), world)
 	if not built or not holo then vp:Destroy() return nil end
 	B.holo(holo, B.C.cyan)

@@ -100,6 +100,7 @@ return function(H)
 	local function list(parent, pad)
 		return new("UIListLayout", { Padding = UDim.new(0, pad or 8), SortOrder = Enum.SortOrder.LayoutOrder }, parent)
 	end
+	-- 竖屏不支持，待清理（12-11 制作人定：手机只支持横屏）：columns 的竖排分支，P.split / P.egg / P.robots / P.bay 的 portrait 参数都传到这里
 	-- Two columns side by side (desktop) or stacked (portrait); split = share of the first column
 	local function columns(body, portrait, split)
 		local a = new("Frame", { BackgroundTransparency = 1, ZIndex = z(body) }, body)
@@ -422,22 +423,54 @@ return function(H)
 	-- (CONFIRM?, 2 s). Gold count = has dupes, grey = the last one. Sold: +price floats up from the button; a card that runs out
 	-- fades before the page re-lays. Bottom: SELL ALL DUPES (one of each part is always kept). Width follows the card count.
 	local SELL_CELL_W, SELL_CELL_H, SELL_GAP, SELL_FOOT = 134, 184, 10, 50
+	-- TEMPORARY text labels for planet sets stage B (12-11 producer; replaced by the U-G layout): English only
+	local SHINY_TAG = { "SHINY", "SUPER SHINY" }
+	local function setTag(set, sh) return (if SHINY_TAG[sh] then SHINY_TAG[sh] .. " " else "") .. string.upper(set) end
+	-- card colour of a set piece: its grade on the 5 part tiers (grades 6+ and the limited kun use the top tier until U-G)
+	local function setRarity(set) local g = E.SETS[set] and E.SETS[set].grade return if typeof(g) == "number" then math.clamp(g, 2, E.TIERS) else E.TIERS end
 	local function sellRows(w)
 		local rows, order = {}, {}
 		for k, slot in SLOTS do order[slot] = k end
 		for _, slot in SLOTS do
 			for tier = 2, E.TIERS do
 				local n = Workshop.sellable(w, slot, tier)
-				if n > 0 then table.insert(rows, { slot = slot, tier = tier, count = n }) end
+				if n > 0 then
+					table.insert(rows, { slot = slot, tier = tier, count = n, key = slot .. "_" .. tier, price = Workshop.sellPrice(slot, tier),
+						name = T.part(slot, tier), badge = "T" .. tier, rarity = tier, model = slot .. "_" .. tier, rank = tier })
+				end
+			end
+		end
+		-- TEMPORARY (planet sets stage B, 12-11 producer: text labels only; to be replaced by the U-G layout): shiny parts and
+		-- set pieces join the list as the same cards, with SHINY / SUPER SHINY / the set name in the name line
+		for key, c in w.shinyBag or {} do
+			local slot, tier, sh = string.match(key, "^(%a+)_(%d)_(%d)$")
+			tier, sh = tonumber(tier), tonumber(sh)
+			local n = slot and order[slot] and tier and sh and SHINY_TAG[sh] and c > 0 and Workshop.sellable(w, slot, tier, sh) or 0
+			if n > 0 then
+				table.insert(rows, { slot = slot, tier = tier, count = n, key = key, price = Workshop.sellPrice(slot, tier, sh),
+					name = SHINY_TAG[sh] .. " " .. T.part(slot, tier), badge = "T" .. tier, rarity = tier, model = slot .. "_" .. tier, rank = tier + sh * 0.1 })
+			end
+		end
+		for key, c in w.skins or {} do
+			local slot, set, sh = string.match(key, "^(%a+)_(%a+)_(%d)$")
+			sh = tonumber(sh)
+			local price = set and Workshop.skinSell(set, sh)
+			local n = slot and order[slot] and price and c > 0 and Workshop.skinSellable(w, slot, set .. "_" .. sh) or 0
+			if n > 0 then
+				local grade = setRarity(set)
+				table.insert(rows, { slot = slot, tier = grade, count = n, key = key, price = price, name = setTag(set, sh) .. " " .. T.SLOT[slot],
+					badge = "SET", rarity = grade, model = slot .. "_3_" .. set .. "_" .. sh, rank = grade + 0.5 + sh * 0.1 })
 			end
 		end
 		table.sort(rows, function(a, b)
 			if (a.count >= 2) ~= (b.count >= 2) then return a.count >= 2 end
-			if a.tier ~= b.tier then return a.tier > b.tier end
-			return order[a.slot] < order[b.slot]
+			if a.rank ~= b.rank then return a.rank > b.rank end
+			if a.slot ~= b.slot then return order[a.slot] < order[b.slot] end
+			return a.key < b.key
 		end)
 		return rows
 	end
+	-- 竖屏不支持，待清理（12-11 制作人定：手机只支持横屏）：sellCols / sellSize 的 portrait 分支（竖屏 3 列、宽 96%）
 	local function sellCols(portrait) return if portrait then 3 else 5 end
 	-- Panel width share and height (px) for WorkshopView:render → P.place. 12-08 (user): one fixed size, five cards wide and
 	-- two rows tall, whatever the card count (more cards scroll), so the page does not jump while parts are sold
@@ -492,12 +525,12 @@ return function(H)
 		end
 		for i, r in rows do
 			local slot, tier, n = r.slot, r.tier, r.count
-			local price = Workshop.sellPrice(slot, tier)
-			local c = new("Frame", { Name = slot .. "_" .. tier, LayoutOrder = i, ZIndex = z(scroll) }, scroll)
-			R.card(c, tier, "own")
-			local badge = new("Frame", { BackgroundColor3 = R.OUT, Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(28, 20), ZIndex = c.ZIndex + 4 }, c)
+			local price, key = r.price, r.key
+			local c = new("Frame", { Name = key, LayoutOrder = i, ZIndex = z(scroll) }, scroll)
+			R.card(c, r.rarity, "own")
+			local badge = new("Frame", { BackgroundColor3 = R.OUT, Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(if #r.badge > 2 then 36 else 28, 20), ZIndex = c.ZIndex + 4 }, c)
 			corner(badge, UDim.new(1, 0))
-			label(badge, "T" .. tier, 13, R.TIER[tier][1], { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = badge.ZIndex + 1 })
+			label(badge, r.badge, 13, R.TIER[r.rarity][1], { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = badge.ZIndex + 1 })
 			local many = n >= 2
 			local count = new("Frame", { Name = "Count", BackgroundColor3 = if many then R.GOLD else Color3.fromHex("5A6180"), AnchorPoint = Vector2.new(1, 0),
 				Position = UDim2.new(1, -5, 0, 5), Size = UDim2.fromOffset(34, 20), ZIndex = c.ZIndex + 4 }, c)
@@ -508,8 +541,8 @@ return function(H)
 				local st = cl:FindFirstChildWhichIsA("UIStroke", true)
 				if st then st.Enabled = false end
 			end
-			model(c, "part", slot .. "_" .. tier, SLOT_ICON[slot], UDim2.fromScale(0.8, 0.52), UDim2.fromScale(0.5, 0.38), nil, { spin = false, color = view.color })
-			text(c, T.part(slot, tier), nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.71), Size = UDim2.new(1, -10, 0.1, 0), ZIndex = c.ZIndex + 3 },
+			model(c, "part", r.model, SLOT_ICON[slot], UDim2.fromScale(0.8, 0.52), UDim2.fromScale(0.5, 0.38), nil, { spin = false, color = view.color })
+			text(c, r.name, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.71), Size = UDim2.new(1, -10, 0.1, 0), ZIndex = c.ZIndex + 3 },
 				Enum.TextXAlignment.Center, 16)
 			local armed, b, ctl = 0, nil, nil
 			b, ctl = button(c, T.n(price), "blue", function()
@@ -537,9 +570,9 @@ return function(H)
 				sellFloat(view, b, price)
 				if n == 1 then
 					fadeOut(c, 0.2)
-					task.delay(0.2, function() view:command("sell", slot .. "_" .. tier, 1) end)
+					task.delay(0.2, function() view:command("sell", key, 1) end)
 				else
-					view:command("sell", slot .. "_" .. tier, 1)
+					view:command("sell", key, 1)
 				end
 			end, { icon = "coin", maxText = 16, size = UDim2.new(1, -14, 0, 32),
 				props = { Name = "Sell", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -7), ZIndex = c.ZIndex + 4 } })
@@ -547,6 +580,56 @@ return function(H)
 		button(body, if #dupes > 0 then ("SELL ALL DUPES · %s"):format(T.n(total)) else "NO DUPES", if #dupes > 0 then "emerald" else "slate",
 			function() view:command("sellDuplicates") end,
 			{ enabled = #dupes > 0, icon = "coin", size = UDim2.new(1, 0, 0, SELL_FOOT), props = { Name = "SellAll", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1) } })
+	end
+	------------------------------------------------------------------ D2 (12-12) · FUSE page at the fusion furnace (U-G4, art SetUI)
+	-- Rows (SetUI.fuseRow): what can be fused now (Workshop.fusable: super shiny results first); ALMOST line under them; empty state
+	-- when nothing has 5. The price button fuses one (command "fuse", key); the furnace show and the FUSED popup are WorkshopView's.
+	local SetUI
+	local FUSE_W = 1060 -- fuseRow lays out on fixed offsets (name 118–418, recipe 410–810, price button in the last 222 px)
+	function P.fuseSize(screen)
+		return math.min(1114, screen.X * 0.92) / screen.X
+	end
+	function P.fuse(view, body, w)
+		SetUI = SetUI or require(game:GetService("ReplicatedStorage").OrbitShared:WaitForChild("SetUI"))
+		headerCoins(view)
+		local rows, almost = Workshop.fusable(w, view.coins.Value)
+		-- narrower than the row layout (phones, small windows): lay the page out FUSE_W wide and shrink it to the body
+		local fit = new("Frame", { Name = "Fit", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = z(body) }, body)
+		local ui = new("UIScale", {}, fit)
+		local function refit()
+			local bw = body.AbsoluteSize.X / P.uiScale(body)
+			if bw <= 0 then return end
+			local s = math.min(1, bw / FUSE_W)
+			ui.Scale = s
+			fit.Size = UDim2.fromScale(1 / s, 1 / s)
+		end
+		if view.fuseFit then view.fuseFit:Disconnect() end
+		view.fuseFit = body:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			if fit.Parent then refit() else view.fuseFit:Disconnect() end
+		end)
+		refit()
+		local names = {}
+		for _, r in almost do table.insert(names, ("%s %d/%d"):format(view.fusePieceName(r.key), r.count, E.SHINY.merge)) end
+		local almostH = if #names > 0 then 62 else 0
+		if #rows == 0 then
+			SetUI.fuseEmpty(fit).frame.Position = UDim2.fromOffset(0, 40)
+		else
+			local scroll = scroller(fit, { Name = "List", Size = UDim2.new(1, 0, 1, -almostH) })
+			list(scroll, 10)
+			for i, r in rows do
+				local ctl = SetUI.fuseRow(scroll)
+				ctl.frame.Name, ctl.frame.LayoutOrder = r.key, i
+				ctl:set({ slot = r.slot, name = view.fusePieceName(r.key), tier = if r.kind == "part" then r.tier else r.grade,
+					variant = if r.shiny == 1 then "shiny" else "normal", count = r.count, price = T.n(r.price), afford = r.afford,
+					need = if r.afford then nil else T.n(r.need) })
+				ctl.onFuse = function() view:command("fuse", r.key) end
+			end
+		end
+		if #names > 0 then
+			local a = SetUI.almost(fit)
+			a.frame.AnchorPoint, a.frame.Position = Vector2.new(0, 1), UDim2.fromScale(0, 1)
+			a:set(names)
+		end
 	end
 	------------------------------------------------------------------ U5 · Hatch (12-09 v2: the A-F1-2 concept as drawn, user asked for a full match)
 	-- Left: egg name + unlock line on top; the picked egg on a glowing cyan pad with a soft light behind and gold stars around;
@@ -597,6 +680,11 @@ return function(H)
 	-- Positions taken from the concept script (art/concept/src/a_f1_2_bots_sell.py egg_page): the left column is 660 px wide,
 	-- the stage runs from y 70 to y 500 of the panel; cs(x, y) turns a concept point into a scale position in the stage.
 	local CW, CY0, CH = 660, 70, 430
+	-- 12-10 (user): narrow windows / phones. The art is laid out on the stage's width (x) but the eggs are sized on its height,
+	-- so a stage narrower than the accepted desktop one (about 1.37 : 1 at 1566 x 964) let the side eggs, arrows and stars run into the big egg.
+	-- Below MIN_ASPECT the art is laid out at MIN_ASPECT (height capped at REF_H, the desktop stage) and shrunk with a UIScale to the
+	-- stage width, centred: text, outlines and arrows shrink with it, so it is the accepted layout made smaller. Wider stages are untouched.
+	local MIN_ASPECT, REF_H = 1.15, 514
 	local function cs(x, y) return UDim2.fromScale(x / CW, (y - CY0) / CH) end
 	local SOFT_GLOW = "rbxasset://textures/ui/InGameMenu/BackgroundGlow.png"
 	local SOFT_SIL = Color3.fromRGB(172, 178, 228) -- not hatched yet: soft lavender silhouette (concept), shown at 0.55 transparency
@@ -649,7 +737,33 @@ return function(H)
 		-- Left: the egg stage, (guide) SKIP, HATCH 1 / HATCH 3
 		local guide = w.guide == "egg"
 		local FOOT_H, SKIP_H = 76, if guide then 52 else 0
-		local stage = new("Frame", { Name = "Stage", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -FOOT_H - SKIP_H - 4), ZIndex = z(left) }, left)
+		local box = new("Frame", { Name = "Stage", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -FOOT_H - SKIP_H - 4), ZIndex = z(left) }, left)
+		local stage = new("Frame", { Name = "Art", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1), ZIndex = z(box) }, box)
+		local shrink = new("UIScale", { Scale = 1 }, stage)
+		local function refit()
+			local s = box.AbsoluteSize
+			if s.Y <= 0 then return end
+			local k = 1
+			if s.X / s.Y < MIN_ASPECT then
+				local h = math.min(s.Y, REF_H)
+				k = s.X / (h * MIN_ASPECT)
+				stage.Size = UDim2.fromOffset(h * MIN_ASPECT, h)
+			else
+				stage.Size = UDim2.fromScale(1, 1)
+			end
+			shrink.Scale = k
+			-- TextScaled labels fit their scaled box and cap at MaxTextSize in screen pixels, so the cap has to shrink too
+			-- (not below 10 px, so FLY TO … stays readable)
+			for _, c in stage:GetDescendants() do
+				if c:IsA("UITextSizeConstraint") then
+					local base = c:GetAttribute("BaseMax") or c.MaxTextSize
+					c:SetAttribute("BaseMax", base)
+					c.MaxTextSize = math.max(math.floor(base * k + 0.5), math.min(base, 10))
+				end
+			end
+		end
+		box:GetPropertyChangedSignal("AbsoluteSize"):Connect(refit)
 		local s0 = z(stage)
 		-- name + unlock line on top
 		text(stage, T.EGG[egg.key], nil, { Name = "EggName", AnchorPoint = Vector2.new(0.5, 0.5), Position = cs(330, 100), Size = UDim2.fromScale(0.8, 40 / CH) },
@@ -720,6 +834,7 @@ return function(H)
 			corner(d, UDim.new(1, 0))
 			outline(d, 2.5)
 		end
+		refit()
 		if guide then
 			button(left, "SKIP FOR NOW", "slate", function() view:command("skipEgg") end, { size = UDim2.new(0.5, 0, 0, 44),
 				props = { Name = "SkipEgg", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -FOOT_H - 4) } })
@@ -949,6 +1064,7 @@ return function(H)
 			if a.id ~= b.id then return a.id < b.id end
 			return tostring(a.uid) < tostring(b.uid)
 		end)
+		-- 竖屏不支持，待清理（12-11 制作人定：手机只支持横屏）：竖屏 3 列
 		cardGrid(S.list, if portrait then 3 else 4, 1.42, 8)
 		if #shown == 0 then
 			text(S.list, if #bots.robots == 0 then "No robots yet · HATCH one at the egg stand" else "None from this egg yet", MUTED, { Size = UDim2.new(1, 0, 0, 24) })
@@ -1231,6 +1347,7 @@ return function(H)
 	end
 	function P.bay(view, body, w, portrait, editable)
 		hideTip(view)
+		-- 竖屏不支持，待清理（12-11 制作人定：手机只支持横屏）：portrait 分支（compact 里横屏矮屏那半要保留）
 		local compact = portrait or view.gui.AbsoluteSize.Y < 520
 		-- title row: rocket icon left of BUILD ROCKET (WorkshopView.render puts the title back for the other pages)
 		local ti = R.icon(view.panel, "rocket", if compact then 34 else 40)
@@ -1259,12 +1376,45 @@ return function(H)
 		end
 		-- owned parts only: slot order, then tier high → low
 		local owned, total = {}, 0
+		local stagedShiny = w.stagedShiny or {}
 		for _, slot in SLOTS do
+			local here = tab == "all" or tab == slot
 			for tier = E.TIERS, 1, -1 do
 				local count = w.bag[slot .. "_" .. tier] or 0
-				if tier == 1 or count > 0 or w.staged[slot] == tier then
+				local inBay = w.staged[slot] == tier and (stagedShiny[slot] or 0) == 0
+				if tier == 1 or count > 0 or inBay then
 					total += 1
-					if tab == "all" or tab == slot then table.insert(owned, { slot = slot, tier = tier, count = count }) end
+					if here then table.insert(owned, { slot = slot, tier = tier, count = count, shiny = 0, inBay = inBay }) end
+				end
+				-- TEMPORARY (planet sets stage B, 12-11 producer; replaced by the U-G layout): shiny parts as the same cards + a text tag
+				for sh = 1, E.SHINY_LEVELS do
+					local n = (w.shinyBag or {})[slot .. "_" .. tier .. "_" .. sh] or 0
+					local bay = w.staged[slot] == tier and stagedShiny[slot] == sh
+					if n > 0 or bay then
+						total += 1
+						if here then table.insert(owned, { slot = slot, tier = tier, count = n, shiny = sh, inBay = bay, tag = SHINY_TAG[sh] }) end
+					end
+				end
+			end
+			-- TEMPORARY: set pieces (bag + worn), tap = wear (look) / take off; tag = set name
+			local looks = {}
+			for key, n in w.skins or {} do
+				local s, look = string.match(key, "^(%a+)_(%a+_%d)$")
+				if s == slot and n > 0 then looks[look] = n end
+			end
+			local worn = w.look and Workshop.parseLook(w.look[slot]) and w.look[slot]
+			if worn then looks[worn] = looks[worn] or 0 end
+			local sorted = {}
+			for look in looks do table.insert(sorted, look) end
+			table.sort(sorted)
+			for _, look in sorted do
+				local set, sh = Workshop.parseLook(look)
+				if set then
+					total += 1
+					if here then
+						table.insert(owned, { slot = slot, tier = setRarity(set), count = looks[look], skin = look, set = set, shiny = sh,
+							inBay = worn == look, tag = setTag(set, sh) })
+					end
 				end
 			end
 		end
@@ -1275,13 +1425,20 @@ return function(H)
 		local guideCard
 		for i, o in owned do
 			local slot, tier = o.slot, o.tier
-			local c = new("TextButton", { Name = slot .. "_" .. tier, Text = "", AutoButtonColor = false, LayoutOrder = i, ZIndex = z(grid) }, grid)
+			local c = new("TextButton", { Name = slot .. "_" .. (o.skin or (tier .. (if o.shiny > 0 then "_" .. o.shiny else ""))), Text = "", AutoButtonColor = false,
+				LayoutOrder = i, ZIndex = z(grid) }, grid)
 			R.card(c, tier, "own")
-			local badge = new("Frame", { BackgroundColor3 = R.OUT, Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(28, 20), ZIndex = c.ZIndex + 4 }, c)
+			local badge = new("Frame", { BackgroundColor3 = R.OUT, Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(if o.skin then 36 else 28, 20), ZIndex = c.ZIndex + 4 }, c)
 			corner(badge, UDim.new(1, 0))
-			label(badge, "T" .. tier, 13, R.TIER[tier][1], { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = badge.ZIndex + 1 })
-			model(c, "part", slot .. "_" .. tier, SLOT_ICON[slot], UDim2.new(0.84, 0, 0.8, 0), UDim2.new(0.5, 0, 0.5, 6), nil, { spin = false, color = view.color })
-			if w.staged[slot] == tier then
+			label(badge, if o.skin then "SET" else "T" .. tier, 13, R.TIER[tier][1], { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, ZIndex = badge.ZIndex + 1 })
+			model(c, "part", if o.skin then slot .. "_3_" .. o.skin else slot .. "_" .. tier, SLOT_ICON[slot], UDim2.new(0.84, 0, 0.8, 0), UDim2.new(0.5, 0, 0.5, 6), nil, { spin = false, color = view.color })
+			if o.tag then
+				-- TEMPORARY text tag (12-11 producer; replaced by the U-G layout)
+				label(c, o.tag, 11, if o.shiny == 2 then R.GOLD elseif o.shiny == 1 then Color3.fromHex("7FE8FF") else nil, { AnchorPoint = Vector2.new(0.5, 1),
+					Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.new(1, -6, 0, 14), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false,
+					TextScaled = true, ZIndex = c.ZIndex + 5 })
+			end
+			if o.inBay then
 				local k = checkMark(c, UDim2.new(1, -4, 0, 4))
 				k.Size = UDim2.fromOffset(22, 22)
 			else
@@ -1291,12 +1448,15 @@ return function(H)
 				label(n, if tier == 1 then "x∞" else "x" .. o.count, 12, nil, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false,
 					ZIndex = n.ZIndex + 1 })
 			end
-			local canStage = canEdit and w.staged[slot] ~= tier
+			local canStage = canEdit and not o.inBay
 			tap(c, function()
 				if c:GetAttribute("Held") then c:SetAttribute("Held", nil) return end -- a hold showed the tip: no tap
-				if canStage then hideTip(view) view:command("stage", slot, tier) end
+				if o.skin then
+					-- set piece: wear it, or take it off when it is the worn one
+					if canEdit then hideTip(view) if o.inBay then view:command("look", slot) else view:command("look", slot .. "_" .. o.set, o.shiny) end end
+				elseif canStage then hideTip(view) view:command("stage", if o.shiny > 0 then slot .. "_" .. o.shiny else slot, tier) end
 			end)
-			tipOn(view, c, slot, tier, compact)
+			if not o.skin then tipOn(view, c, slot, tier, compact) end
 			if slot == "tank" and tier == 2 then guideCard = c end
 		end
 		-- right: hologram + slot boxes, route, numbers, BUILD ROCKET
@@ -1304,11 +1464,22 @@ return function(H)
 		for _, s in SLOTS do if w.staged[s] then filled += 1 end end
 		local btnH, statH, routeH = if compact then 48 else 58, if compact then 40 else 60, if compact then 18 else 48
 		local footH = if editable then btnH else 22
+		-- TEMPORARY (C stage, 12-11; existing text style until the U-G layout has a set-effect spot): the set and shiny bonus
+		-- the bay's rocket will fly with (the same Workshop.activeSet / shinyBonus the server applies at launch). When there is
+		-- one, the hologram gives up lineH so the line sits between the route and the numbers; without one nothing moves.
+		local setText
+		do
+			local active = Workshop.activeSet(w.look)
+			local four = active and active.n >= 4 and E.SETS[active.set].four or nil
+			setText = T.setLine(active and active.set, active and active.n or 0, four, E.SET_TWO,
+				Workshop.shinyBonus(Workshop.rocketEq(w.staged, w.look, w.stagedShiny)))
+		end
+		local lineH = if setText then (if compact then 14 else 20) else 0
 		local stage = new("Frame", { Name = "Stage", BackgroundColor3 = Color3.fromHex("0A0D24"), BackgroundTransparency = 0.2, BorderSizePixel = 0,
-			Size = UDim2.new(1, 0, 1, -(footH + statH + routeH + (if compact then 12 else 24))), ZIndex = z(right) }, right)
+			Size = UDim2.new(1, 0, 1, -(footH + statH + routeH + lineH + (if compact then 12 else 24))), ZIndex = z(right) }, right)
 		corner(stage, UDim.new(0, 14))
 		new("UIStroke", { Thickness = 2, Color = Color3.fromHex("2C3A7A"), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, stage)
-		local holo = ModelView.hologram(stage, w.staged, view.color)
+		local holo = ModelView.hologram(stage, w.staged, view.color, w.look) -- planet sets: the bay look on the hologram
 		if holo then
 			holo.AnchorPoint, holo.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
 			holo.Size = if compact then UDim2.new(0.3, 0, 1, -6) else UDim2.new(0.42, 0, 1, -16)
@@ -1324,10 +1495,14 @@ return function(H)
 			local tier = w.staged[slot]
 			if tier then
 				R.card(b, tier, "own")
-				model(b, "part", slot .. "_" .. tier, SLOT_ICON[slot], if compact then UDim2.new(1, -6, 1, -20) else UDim2.new(1, -12, 1, -50),
+				-- planet sets: a slot wearing a look shows the set piece (id "tank_2_mars_1")
+				local look = w.look and Workshop.parseLook(w.look[slot]) and w.look[slot]
+				model(b, "part", slot .. "_" .. tier .. (if look then "_" .. look else ""), SLOT_ICON[slot], if compact then UDim2.new(1, -6, 1, -20) else UDim2.new(1, -12, 1, -50),
 					UDim2.new(0.5, 0, 0, if compact then 3 else 6), Vector2.new(0.5, 0), { spin = false, color = view.color })
 				if not compact then
-					label(b, T.part(slot, tier), 14, nil, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -22), Size = UDim2.new(1, -8, 0, 16),
+					-- TEMPORARY tag (12-11 producer): the staged shiny level / worn set in front of the part name
+					local tag = if look then setTag(Workshop.parseLook(look)) else SHINY_TAG[(w.stagedShiny or {})[slot] or 0]
+					label(b, (if tag then tag .. " · " else "") .. T.part(slot, tier), 14, nil, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -22), Size = UDim2.new(1, -8, 0, 16),
 						TextXAlignment = Enum.TextXAlignment.Center, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = b.ZIndex + 3 })
 				end
 				label(b, T.SLOT[slot], 12, if compact then nil else Color3.fromHex("D2D6E2"), { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -5),
@@ -1366,7 +1541,7 @@ return function(H)
 		for _, s in SLOTS do eq[s] = w.staged[s] or 1 end
 		local shown = p or Workshop.preview(eq)
 		local dest = shown and shown.destIndex or 0
-		local routeAt = UDim2.new(0, 0, 1, -(footH + statH + routeH + (if compact then 6 else 16)))
+		local routeAt = UDim2.new(0, 0, 1, -(footH + statH + routeH + lineH + (if compact then 6 else 16)))
 		if not compact then
 			local rb = box(right, { Name = "Route", Position = routeAt, Size = UDim2.new(1, 0, 0, routeH), BackgroundTransparency = 0.3 }, R.ROW)
 			text(rb, "ROUTE", MUTED, { Position = UDim2.fromOffset(12, 0), Size = UDim2.fromOffset(64, routeH) }, nil, 16)
@@ -1408,6 +1583,10 @@ return function(H)
 				text(c, cd[1], MUTED, { Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 16) }, Enum.TextXAlignment.Center, 13)
 				text(c, cd[2], if i == 3 then R.GOLD else nil, { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 28) }, Enum.TextXAlignment.Center, 24)
 			end
+		end
+		if setText then
+			text(right, setText, R.GOLD, { Name = "SetLine", Position = UDim2.new(0, 4, 1, -(footH + statH + lineH + (if compact then 5 else 10))),
+				Size = UDim2.new(1, -8, 0, lineH), ZIndex = z(right) + 2 }, Enum.TextXAlignment.Center, if compact then 12 else 15)
 		end
 		local buildButton
 		if editable then

@@ -1168,3 +1168,85 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
     - 12-10 [逻辑] 太阳翼火箭台上折翼、支架夹紧：用户验收通过（总控转达）。Studio 未保存，git 未提交，等用户说。
     - 12-10 [逻辑] 开蛋页 U5（按原画 A-F1-2 重做，含机器人放大、椭圆蛋台）：用户验收通过（总控转达）。Studio 未保存，git 未提交，等用户说。
     - 12-10 [逻辑] 用户决定：`studio/client/FeverFX.lua`、`studio/shared/KunShow.lua` 之后归逻辑会话负责（原属美术）；美术清单 8.1 文件归属表待美术会话同步。两文件当前本地未提交的改动（FeverFX「3 PERFECTS」提示、KunShow 航线平滑）由逻辑会话接手。
+    - 12-10 [逻辑] 星球套装 A 阶段（数据和存档，总控批准计划后开工，待验收）：
+      - 存档 v3：`workshop.skins`（套装件背包，键 `部位_套装_闪光`）、`workshop.look`（组装舱外观）、`workshop.padLook`（组装时的快照）。迁移只补两个空表；老字段不动，可重复执行。
+      - `look` 命令只认存档：件必须在 skins 里，部位、套装名、闪光等级 0–2 都要合法。
+      - TEST 面板 PLANET SETS 一栏（GIVE / WEAR / SHINY / SUPER / TAKE OFF ALL LOOKS）只在 Studio 里生效。
+      - `Workshop.rocketEq` 拼出 eq.skin / eq.shiny，用在组装事件、台上重建、邻居火箭、BUILD 页全息 + 3D 卡、ModelView 单件图。public 只多发 padLook（套装名和闪光等级），不发 skins。
+      - 待定数值集中在 `Economy.SETS / SET_TWO / SHINY / GRADE_NAMES`，每项标「v0.3 草案，待制作人定」。
+      - Edit 单测：v2 存档、没有 version 的极老存档、v3 再迁两次（幂等），背包、组装舱、台上数据不变；9 种伪造的 look 参数全部被拒；穿上、脱下件数守恒。
+      - Play（SKIP TUTORIAL）：穿火星套 → 组装演出 → 台上 4 件火星外观、专属尾焰；发射、坠毁后外观还在，支架合拢正常。木星超级闪光：外观正确，applyShiny 还不存在，跳过没报错。单件卡和全息火箭都显示套装件。控制台没有新报错。
+      - 还没做：AssemblyBay.setHolo / setDock 不带外观（美术做，总控已转）；邻居视角没有真双人测试。
+      - **合并顺序：先合美术分支 feat/rocket-sets-model（PartsSets / 2 / 3、新版 RocketKit、BuildLib），再合 feat/star-map。** 本分支里这几个文件是旧版本，逻辑只调用，不提交它们。
+      - 字节（LF）：Economy 13652、Workshop 20012、Profiles 2652、HomeSession 24909、WorkshopView 57849、HarborView 9503、Pages 100577、ModelView 7671，和 Studio 一致。Studio 未保存，git 未提交。
+    - 12-10 [逻辑] 星球套装 A 阶段补测（美术 AssemblyBay 9711 字节同步之后）：
+      - WorkshopView `staging()` 改成用 `Workshop.rocketEq(w.staged, w.look)`，给 `setDock` 传 skin / shiny，给 `setHolo` 传整个 eq；`look` 命令成功后刷新组装舱。
+      - HarborView 邻居组装舱也传外观；HomeSession 的 public 多发 `look`（只有套装名和闪光等级）。
+      - Play：穿火星套，组装途中 4 个托盘都是 mars；穿海王星超级闪光，4 个托盘是 neptune / 闪光 2；台上火箭外观正确。全息火箭在 Edit 里直接调用核对：已放入的部位带 Skin_<slot>，没放入的不带。
+      - 重进游戏后的重建：Studio 里存档只在本次会话有效，没法真测；代码和邻居火箭走同一个 rocketEq。
+      - 字节（LF）：WorkshopView 58100、HarborView 9687、HomeSession 24959，和 Studio 一致。Studio 未保存，git 未提交。
+    - 12-11 [逻辑] 星球套装 B 阶段（Roll 掉落、追套、闪光、出售、临时标签；制作人 12-11「全按建议」+「先加临时标签」，待验收）：
+      - 存档 v4：`shinyBag`（键 `slot_tier_shiny`，和原 `bag` 分开）、`stagedShiny` / `padShiny`、`chase`、`skinOffers` / `skinSold` / `offerShiny`；迁移只补空表，可重复执行。
+      - Roll 额外抽取用第二个随机数 `Random.new(seed+1)`：1,000 次 Roll 和 B 之前的模块逐次对比，部件档位和保底 0 处不同。
+      - 掉率实测（10 万台次）：火星 7.98%（定 8%）、木星 6.00%（6%）、闪光 2.11%（2%）、超级 0.247%（0.2%）；没飞到的星 0、没追套 0；基础件和新手礼物永不闪光。
+      - 价格（12-11 制作人定）：买价 ×1.5 / ×5，卖价 = 价格 × 0.4 × 3 / 10；所有部件、套装件、闪光等级都满足 卖 < 买。例：燃料舱 T4 买 5,000 / 7,500 / 25,000，卖 2,000 / 6,000 / 20,000；火星件买 1,500 / 2,250 / 7,500，卖 600 / 1,800 / 6,000。
+      - Edit 单测全过（买 / 买套装件 / 放入闪光件 / 组装 / rocketEq / 只算看得见的那件 / 取下 / 台上件 IN USE / 一键卖重复 / 卖套装件 / 鲲不可卖 / 伪造键 / v3→v4）。单测里修了一处：卖伪造的闪光等级（如 `fins_mars_3`）会报错，改成先校验再算价。
+      - Play：TEST 追火星 + 下次每台掉套装 + 超级 → 4 台出临时小牌「SUPER MARS NOSE · 7,500」，按 F 买下扣 7,500；第二次 Roll 出「SUPER SHINY Swept Fins · 1,500」；全服公告横幅「XX ROLLED A SUPER SHINY!」；PARTS / BUILD 页套装件卡有 SET 徽章和文字标签，点卡穿上，槽位名带前缀；组装时托盘 `Shiny=2, Skin=mars`，全息 `Shiny_nose=2`，台上 PadRocket `Shiny_nose=2`，彩虹光环看得见。控制台无脚本报错。
+      - Play 中修两处：临时小牌位置（部件台 Cap 是横放圆柱，偏移要转到它的坐标系）；部件台 E 提示的价格改用闪光价并带 SHINY 前缀。PARTS 卡上的标签改成自动缩放，不再截断。
+      - 没在 Play 里点：SELL 页的闪光件 / 套装件行（逻辑已单测）、闪光普通件放进组装舱（单测覆盖）。
+      - 字节（LF）：Economy 14700、Workshop 30592、Index 5376、Profiles 2674、HomeSession 25781、WorkshopView 62611、HarborView 9831、Pages 105265、FirstFlight 30704，和 Studio 一致。Studio 未保存，git 未提交。
+    - 12-11 [逻辑] 星球套装 B 阶段补测（总控预检提的 3 件事）：
+      - 掉率：之前的偏高是测试分母的问题，代码没问题。原测试 10 万是「台次」（含 T1 和礼物），闪光只在 T1 以上、非礼物的台上抽，实际样本约 5 万次，所以误差大。抽取方式：每台一个随机数，[0, 0.002) 超级、[0.002, 0.022) 闪光，互不重叠；统计时没有强制掉落（每次断言 testForce 为空）。重跑 28.6 万次 Roll、60 万次可抽闪光的台：闪光 2.001%（z 0.06）、超级 0.208%（z 1.42）、火星件 8.05%（z 1.96，分母 114.5 万台），套装件自身闪光 1.94% / 0.215%（9.2 万件）。
+      - Play SELL 页：闪光件「SHINY Aerodynamic Nose Cone · 480」（400 × 0.4 × 3），卖出金币 98,500 → 98,980；套装件「SHINY MARS NOSE · 1,800」（1,500 × 0.4 × 3），卖出 → 100,780。火箭上的闪光引擎不出现在出售列表；直接发命令卖它、卖穿在台上火箭的火星燃料舱，服务器都回 IN USE。
+      - Play 闪光普通件入舱：部件台「SHINY Turbo Engine · 900」（600 × 1.5），买入 shinyBag；放入组装舱后托盘 Dock_3 Shiny=1、全息 Shiny_engine=1；组装上台 PadRocket Shiny_engine=1，金色引擎带闪光环。入舱这步用服务器命令发（BUILD 页点卡的代码路径和套装件相同，套装件已在页面上点过）。
+    - 12-11 [逻辑] 星球套装 B 阶段：12-11 制作人验收通过（制作人回复「都通过」，总控转达）。Studio 未保存，git 未提交。
+    - 12-11 [逻辑] 星球套装 C 阶段（4 件效果 + 闪光加成）：已同步 Studio，Edit 单测和 Play 走通，待验收（总控预检通过，交制作人验收）。
+      - 改动：Economy、Rules、Workshop、Text、HomeSession、FirstFlight.client、FeverFX、Pages（美术文件未动，Orbits.lua 未动）。
+      - 规则：服务器发射时 `Rules.applySet` 把效果写进 plan，判定 / 结算 / 客户端提示读同一份。火星只乘掠过门；木星每圈 3 颗碎片（服务器碎片键 i*3+j）；土星 plan.window +0.10；天王星 plan.feverNeed = 2；海王星只加接住奖金（坠毁不加）。生效的套装：件数最多的那套，同数取更远的星，星鲲号不算。叠加开关 `E.SET_STACK` 默认 "mul"，待制作人定。
+      - 回归：不穿套装时 625 种配装的 performance、所有门的 gateCoins、所有档位的 settle、chain 和 C 之前逐项一致；B 阶段单测重跑通过（1,000 次 Roll 和 C 之前完全一致；买闪光件 → 入舱 → 组装链路新旧一致）。
+      - 叠加两种方式的差：机器人 + 图鉴 30%、套装 5% + 4 件超级闪光 20%、Robux ×2，小计 1,300：mul 4,225，add 4,030（mul 多 4.8%）；只有套装 5% 时 1,775 vs 1,755（+1.1%）。
+      - Play（jupiter 测试火箭，自动点火 / 过门 / 捡碎片 / 接住）：不穿 FEVER n/3；火星掠过门 325→650、650→1300，入轨门不变，回执 MARS SET +5%；木星超级闪光每圈 3 颗、圈门 ×1.75、金币倍率 1.25，伪造碎片（重复、第 4 颗、时间不对）都被拒；土星两个门晚 0.29 / 0.30 s 仍 PERFECT；天王星 FEVER n/2，第 2 个 PERFECT 进狂热，狂热中途断掉时 FeverFX 显示「2 PERFECTS IN A ROW TO GO AGAIN」；海王星接住奖金 400 → 560，回执「PERFECT CATCH +40%」；2 火星 + 2 海王星取海王星 2/4，只加 5%。
+      - Play 里修了两处：STARDUST n/3 原来按碎片模型数，碎片过时 0.9 s 会被销毁，只数到 1，改成按服务器确认的事件逐圈计数；BUILD 页套装文字原来和航线行重叠，改为有文字时模型区让出一行，没有套装时布局不变（手机竖屏 compact 布局没在 Play 里看过）。
+      - 本地 FeverFX 原是旧版（19 KB），Studio 是 m2-art 工作区那版（35 KB），已以 Studio 版为底稿再改，现两边一致。
+      - Studio 未保存，git 未提交。
+    - 12-11 [逻辑] Roll 概率和闪光掉率（12-11 制作人定）+ RollReveal B 接线：已同步 Studio，单测和 Play 走通，待验收。
+      - 数值：土星起基础权重 50 / 32 / 13 / 5 / 1.2 → 49.7 / 32 / 13 / 4.5 / 0.8；闪光 / 超级闪光每件 2% / 0.2% → 0.5% / 0.05%（一个随机数，[0, 0.0005) 超级、[0.0005, 0.0055) 闪光）。`m2_economy.py` 的 BASE_WEIGHT 同步（海王星中位 18:06，20 分钟内到 74%）。
+      - 接线（WorkshopView 自己家 Roll）：partShiny 取 w.offerShiny，extras 取 w.skinOffers（set、grade、shiny），onExtra 调 tempSkinOffer，套装件弹出时才挂牌；揭晓开始先拆上一轮的牌子。开放购买仍看 settleAt。邻居揭晓没接（等制作人定）。
+      - 单测（Edit，新旧模块对比）：月球 / 火星 / 木星各幸运档概率不变；土星起幸运 1 = 49.7 / 32 / 13 / 4.5 / 0.8。1,000 次 Roll 同种子：maxDest 3 档位和保底完全相同；maxDest 5 只有档位分布变（414 / 12000 台不同），保底规则 312 次强制抽全部成立。
+      - 掉率：84 万次 Roll、1008 万台，可闪光台 520.6 万：闪光 0.5027%（z 0.88）、超级 0.0490%（z −1.02，2551 次）；火星套装件 8.001%，套装件自身闪光 0.498% / 超级 0.0501%。
+      - Play：强制每台掉套装件 + 全闪光。牌子在部件落定后约 0.15 s 出现（1.39–1.83 s），开放购买（ROLL 提示重新可用）在 2.12 s = 最后一个牌子 + 0.3 s；超级闪光全屏闪一次（1.42 s）；闪光外观只上非基础件（3 台）；上一轮的 8 个牌子在新一轮开始时清掉。
+      - 手机竖屏 BUILD 页（套装行 NEPTUNE SET 4/4）：iPhone 17 Pro（401×778）和 Galaxy A06（359×718）都放得下，路线、套装、数值三行不重叠，文字放得下。
+      - 注意：①服务器的「XX ROLLED A SUPER SHINY!」全服通知在 Roll 一开始（0.01 s）就弹，早于揭晓里的超级闪光（约 1.4 s），等于先剧透；②面板开着时转屏 / 改分辨率不会重排，要关了重开（以前就这样）。两条都报总控。
+      - Studio 未保存，git 未提交。
+    - 12-12 [逻辑] 星球套装 C 阶段、Roll 概率 / 闪光掉率 + RollReveal B 接线：代验收（总控）通过（制作人移交验收，总控在 Studio 抽查了概率输出、SHINY.drop、SET_STACK 分支和 onExtra 接线）。
+    - 12-12 [逻辑] 手机只支持横屏（12-11 制作人定）：已同步 Studio 并实测，12-12 代验收（总控）通过（A06 套装行字偏小攒给制作人；A06 的 ROBOTS 页在 D4 补测）。
+      - Studio 重启后复核：C 阶段和新概率改过的 10 个脚本（Economy、Workshop、Rules、Text、HomeSession、FirstFlight、FeverFX、Pages、WorkshopView、IndexView）逐字节和本地一致，没丢改动（#Source 比我报的多 1 是末尾换行）。
+      - StarterGui.ScreenOrientation：Sensor → LandscapeSensor。没有脚本改过它。
+      - 竖屏判断：WorkshopView.render 和 IndexView.render 由「视口宽 < 700」改成「宽 < 高」。横屏矮屏的 compact（高 < 520）照旧按高度判断。
+      - 竖屏分支没删，标了「竖屏不支持，待清理」：WorkshopView 的 render 和 bayShares；IndexView.render；Pages 的 columns（P.split / P.egg / P.robots / P.bay 都走它）、sellCols / sellSize、P.robots 的竖屏 3 列、P.bay 的 compact。
+      - 横屏实测（设备模拟）：
+        - iPhone 7（666×374，HUD 316 高）：BUILD（套装行 NEPTUNE 4/4）、SELL、ROBOTS 都放得下，没有越界或放不下的文字。面板缩到 0.79。改前这台会走竖排。
+        - Galaxy A06（705×338，HUD 280 高）：BUILD 和 SELL 放得下，面板缩到 0.69，套装行偏小但读得出。
+        - iPhone 17 Pro（750×381）：BUILD 放得下，缩到 0.81。
+        - 没测到：A06 的 ROBOTS 页（这台模拟里鼠标点击不生效，开不了左侧按钮）；测试档没有机器人，机器人卡片网格本身没看到。选套装胶囊是 D 阶段的东西，游戏里还没有。
+        - 中途模拟器自己变成过 iPhone 11（不是我的调用），已改回。
+      - 控制台无脚本错误。Studio 未保存，git 未提交。
+    - 12-12 [逻辑] D 方案总控审过，D1 规则本地写完：合成（fuse / equipFused / fusable）、火箭图鉴 27 张卡（noteSets，永久点亮）、熔合炉站位、合成出超级闪光公告、IndexView 过渡卡片。**还没进 Studio**，单测等 Studio 排期。合成费两档模拟见 tools/economy/m2_fuse_report.md（合成费只占出口 0.0–0.5%，两档差别很小）。明细见共享笔记 logic_sets_D_plan.md 第 9 节。
+    - 12-12 [逻辑] 额度暂停（总控通知）。D1 已同步 Studio，单测 46 项全过，和 D 之前的模块对比 300 条序列一致。D2 合成页已同步并在 Play 走通：熔合炉 Prompt 距离 9、只弹 FUSE；合成、超级闪光公告、FUSED 小窗和 EQUIP 都正常；A06 横屏放得下。已同步：Economy、Workshop、Index、HomeSession、Profiles、FirstFlight、IndexView、Pages、WorkshopView（第 12 处改动以前的版本）。**没同步**：WorkshopView 第 13 处修正（熔合炉初始化时 HUD 还没建好，controls 报 attempt to iterate over a nil value；不影响使用；本地 69534 / 579570669）。下一步：同步这处修正 → 报 D1、D2 → 让 Studio 给美术 10 分钟 → D3、D4。Studio 未保存，git 未提交。
+    - 12-13 [逻辑] 额度重置后续做：WorkshopView 熔合炉初始化修正已同步（69534 / 579570669），Play 无报错。D1 合成规则（fuse / equipFused / seeSets / fusable、27 张卡图鉴、合成费 {1, 5}×P 待制作人定）Studio 单测 46 项全过；D2 合成页（熔合炉 FUSE Prompt 距离 9、FuseFX.play / setProduct、FUSED 小窗 + EQUIP、合成超级闪光全服公告）Play 走通，A06 横屏放得下，待验收。下一步让 Studio 给美术同步 IndexRocket，再做 D3、D4。
+    - 12-13 [逻辑] D1 合成规则、D2 合成页 12-13 代验收（总控）通过（合成费 {1, 5}×P 仍待制作人定）。等美术同步 IndexRocket 后做 D3。
+    - 12-13 [逻辑] D3 火箭图鉴：ROCKETS 页换成 U-G3 表（4 原厂 + 5 星球 × 普通 / 闪光 / 超级 + 星鲲限定行，SetUI.codexCard + IndexRocket eq 静态火箭，点卡弹 SetUI.detail 显示 4 部位），桌面整表一屏、A06 横屏 0 越界（下半滚动），27 张卡开着帧率和关着一样；Play 走通，无报错，待验收。已同步：Index（9260 / 867813731）、IndexView（30545 / 294590496）、WorkshopView（69536 / 850163466）。
+    - 12-13 [逻辑] D4 追套胶囊：屏幕下方 SetUI.chip（CHOOSE A SET 红点 / CHASING / 4/4 ✓ / NEW，到过火星后在 Roll 区滑入、离开滑出）+ CHOOSE A SET 弹窗（已开放的套装 + 下一套锁卡 + NONE，卡里 IndexRocket 整套火箭，选完 chaseSet、0.3 s 关，打开时 seeSets 清 NEW）；TEST 面板的追套按钮换成 REACH 按钮（新测试命令 testDest，只在 Studio）；桌面和 A06 横屏 Play 走通（A06 胶囊 / 弹窗 / ROBOTS 页 0 越界），无报错，待验收。已同步：Workshop（37681 / 353859116）、HomeSession（27456 / 883958616）、WorkshopView（75372 / 325453642）。
+    - 12-13 [逻辑] D3 火箭图鉴 12-13 代验收（总控）通过（星鲲限定行文案待制作人定；未见过的星显示「REACH ???」，总控确认保留）。
+    - 12-13 [逻辑] 图鉴 / 星图面板被 HUD 透出（总控 12-13 要求修）：HUD 是 ZIndexBehavior Global，A06 横屏面板贴顶后 STAR MAP 卡、金币栏、红点画到面板上面。改为两个面板各放一个独立 ScreenGui（IndexLayer / StarMapLayer，DisplayOrder = HUD + 1，Inset / ScreenInsets 同 HUD），A06 横屏截图确认不再透出，桌面开关正常、无报错。已同步：IndexView（31239 / 196669446）、StarMap（42444 / 460822559）。
+    - 12-13 [逻辑] D4 追套胶囊 12-13 代验收（总控）通过；D 阶段 D1–D4 全部完成。SetUI pill 不显示文字已转美术。
+    - 12-13 [逻辑] 代总控验美术修好的 SetUI（42811 字节）：A06 横屏 REACH JUP、追 MARS，CHOOSE A SET 弹窗套装卡上的 CHASING 和 0/4 已显示文字，无报错。收工：Play 已停，模拟器、相机已复位，Studio 未保存。
+    - 12-13 [逻辑] 红点透出修复 12-13 代验收（总控）通过。A06 矮屏 STAR MAP 卡盖住 INDEX 磁贴（总控 12-13 要求修）：HUD 高 < 520（同 compact）时卡从 x 14 挪到 x 98（磁贴列 14 + 74 + 10 的右边），磁贴不动、桌面仍是 (14, 56)；跟随屏幕尺寸变化实时切换。A06 横屏截图确认不重叠，INDEX 磁贴上方不再有卡片；同一时段再验 SetUI pill 有字；无报错。已同步：StarMap（42926 / 835361123）。收工：Play 已停，模拟器、相机已复位，Studio 未保存。
+    - 12-13 [逻辑] 套装方案 5.1 第 9–11 条（制作人 12-13 定）逻辑部分：① 套装件顶替部件、一台一件（offers = 0 标套装台，sold / offerShiny 一台一份，buy 统一买台上那件，buySkin 作别名；pity 和传说提示不算套装台；礼物台永远是部件；旧存档的额外掉落加载时丢掉）；② E.SET_STACK = "add"；③ Roll 超级闪光全服公告等揭晓落定（Workshop.revealSettle 照抄 RollReveal 节奏）再发；④ 合成费 {1, 5}、FUSE_EQUIP / FUSE_NOTICE 注释改「12-13 制作人定」；⑤ 图鉴三条代码核对无需改；⑥ 邻居揭晓：Activity 新增 offerShiny / skinOffers，HarborView 放整场 Roll（含后排、闪光、套装件，opts.neighbour = true）；⑦ 手机横屏 HUD 问题清单（共享笔记 hud_landscape_inventory.md，未改 HUD）。临时：套装台在美术 RollReveal 加 RR.ONE_PER_PAD 之前不参加揭晓，告示牌 _TempSkinOffer 改到台上、用台自己的购买 Prompt。经济模拟 tools/economy/m2_sets_report.md（--sets）。Studio 单测 20 项全过，Play 走通（强制套装 Roll、买套装台、普通 Roll、公告 1.94 s 落定后到），待验收。已同步：Economy（16295 / 210960009）、Workshop（40026 / 884083366）、HomeSession（28195 / 905412351）、WorkshopView（76395 / 503981898）、HarborView（11155 / 276675251）。A06 新发现：PARTS、SHOP 磁贴在屏幕外。Studio 未保存，git 未提交。
+    - 12-13 [逻辑] 邻居揭晓接口对齐美术 RollReveal：新增 Workshop.revealData（自己和邻居同一份 results / partShiny / extras，套装台 partShiny = 0、闪光放 extra 里），onExtra 摆套装件（View:setPiecePad / HarborView neighbourSetPad：PartPad.SKIN 开 → setState offer + skin，关 → 临时告示牌 / idle），showPads 带 shiny / skin，HarborView NEIGHBOUR_BACK_ROWS = true（待制作人定）。Edit 单测 13 项全过（含和美术 RollReveal 落定时间一致 2.91 s）；Play 测 SKIN 关 / 开 × 自家 / 邻居四种都对，无报错。已同步：Workshop（41457 / 157598522）、WorkshopView（76755 / 384732471）、HarborView（11894 / 86300588）；RollReveal、PartPad 没碰。Studio 未保存，git 未提交。
+    - 12-13 [逻辑] 手机横屏 HUD 按版式 v0.3 A（制作人 12-13 定，胶囊水平居中）：矮屏（HUD 高 < 520）磁贴 40 / 间距 46 / 左 6 / 从 y 14 起（底边 192），星图卡紧凑版 196×52 放磁贴右边（「21% → SATURN」），金币 190×44，NEIGHBORS 124×32 挪到金币栏下，Buff 34 在 y 100，提示条第二行 y 72（最宽 400，字 15 → 14 → 折两行），大横幅 360 宽，追套胶囊离底 8 水平居中（美术固定像素版前先缩放到 240 宽；参数 SetChipLayer.ChipFixed + SetUI.CHIP_FIXED），飞行 BACK 200×40 放左上；PC 只改 NEIGHBORS（1432–1552 / 74–108）和 Buff 下移到 y 116。设备模拟 A06 / iPhone 7 / iPhone 17 Pro 横屏 + PC 实测都不出屏、不重叠。已同步：WorkshopView（79471 / 920238462）、StarMap（44660 / 725030848）、Notice（15919 / 303973617）、FirstFlight（33935 / 830989870）、HarborView（12581 / 471380397）。Studio 未保存，git 未提交。
+    - 12-13 [逻辑] 手机横屏 HUD 补测：制作人确认飞行 BACK 放左上角。PC（2222×938）Buff 栏 2008–2208 / 116–164（200×48），三个图标 44×44 在 y 116–160，NEIGHBORS 2088–2208 / 74–108，互不重叠。A06 上美术的固定像素胶囊（SetUI.CHIP_FIXED）和逻辑胶囊层对上：240×44、层不缩放、水平居中、离底 8，字 CHASING 12 / 星名 16 / 计数 14；右上角 NEW 角标高出胶囊 11 px（美术设计），不压其他元素。Studio 脚本未改、未保存，git 未提交。
+    - 12-13 [逻辑] 星间飞行互动经济模拟（A 弹弓 + B 小行星带 + C 补给舱，只跑模拟，没进 Studio、没改游戏代码）：脚本 tools/economy/interstellar_sim.py，报告 interstellar_report.md。结论：基础金币下调 7%（A + C 和 A + B + C 同一个值）后 60 分钟收入和各星首达和现状基本一致；B 推荐按趟分配小行星（木星 8 / 土星 10 / 天王星 12 / 海王星 13），所有航线 ≤ 40 s；原文每段 ≥ 6 s 会让海王星单趟到 51.7 s、收入 −12% 到 −15%。待制作人定数值。
+    - 12-13 [逻辑] A 引力弹弓逻辑本地写完（开关 Economy.SLING_ON 默认关），未进 Studio、单测未跑、未提交；明细见 M2_逻辑开发清单。只上 A 的经济：建议 7% 下调等 C 一起生效。
+    - 12-13 [逻辑] 每圈基础金币下调 7% 现在生效（制作人定，不挂弹弓开关）：Economy.PLANETS[*].base 100 / 200 / 400 / 800 / 1600 / 3200 → 93 / 186 / 372 / 744 / 1488 / 2976，m2_economy.py 同步；单测 Performance（coins 列）、Settle（A–D 手算值）、Kun（光球金币）按新值改。注意：首航「普通接住」从 200 变 193，比月球蛋 200 少 7（好的首航照样够）。本地已改，未进 Studio、未跑单测、未提交。
+    - 12-14 [逻辑] 交接补充（HANDOFF_12-14 没写到的）：月球改回 100 时，除了 Kun 单测，还要一起改回 Performance（1111 / 1211 / 1131 三行的 coins）、Settle（A 的 lap / dust / total，B 的月球掠过门，C 的 floor / mult / leave，D 的 93 / 193），以及 tools/economy/m2_economy.py 的月球 base；这些值是按月球 93 在 Python 里算的，改回 100 要重算。interstellar_report.md 的数字是下调前跑的。给美术的弹弓接口在共享笔记 logic_A_slingshot_interface.md。邻居（HarborView）也接了 unsling / showTime。

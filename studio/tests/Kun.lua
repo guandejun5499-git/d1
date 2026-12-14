@@ -16,13 +16,13 @@ return function(Kun,Robots,W,E)
 	-- Open window: from t (a little slack) to t + life
 	local orb={t=3}
 	assert(not Kun.open(orb,100,102.5) and Kun.open(orb,100,103) and Kun.open(orb,100,108) and not Kun.open(orb,100,108.5))
-	-- Coins: destination base × 1.5 × (1 + robot coin)
-	assert(Kun.coins(1,0)==150 and Kun.coins(1,.1)==165 and Kun.coins(6,0)==4800)
+	-- Coins: destination base × 1.5 × (1 + robot coin) (12-13: base −7%, moon 93 / Neptune 2976)
+	assert(Kun.coins(1,0)==140 and Kun.coins(1,.1)==153 and Kun.coins(6,0)==4464)
 	local rng=Random.new(5)
 	local potions,scales=0,0
 	for _=1,20000 do
 		local r=Kun.roll(3,0,rng)
-		assert(r.coins==600)
+		assert(r.coins==558)
 		if r.potion then potions+=1 end
 		if r.scale then scales+=1 end
 	end

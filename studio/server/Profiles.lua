@@ -40,7 +40,9 @@ function Profiles.open(player)
 		Index.initialize(data)
 		if data.owner and data.owner~=session and (data.expires or 0)>os.time() then return nil end
 		Workshop.initialize(data)
+		data.version=4 -- 12-10 planet sets: v3 workshop.skins / look / padLook, v4 shinyBag / stagedShiny (Workshop.initialize adds them, idempotent)
 		Index.noteParts(data)
+		Index.noteSets(data) -- D stage: set rocket cards (12-12)
 		Robots.initialize(data)
 		StarLog.initialize(data) -- 12-08 star map (old saves: no log, planets up to maxDest marked legacy)
 		data.owner=session

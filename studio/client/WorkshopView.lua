@@ -20,6 +20,11 @@ local RR=require(shared.RollReveal)
 local JR=require(shared.JupiterReveal)
 local Gate=require(shared.OrbitGate)
 local RK=require(shared.RocketKit)
+-- D stage (12-12): fusion furnace show and the FUSED popup (art FuseFX / SetUI / BuildLib); a missing module is skipped
+local function optional(name) local m=shared:FindFirstChild(name) if not m then return nil end local ok,r=pcall(require,m) return ok and r or nil end
+local FuseFX,SetUI,BL=optional("FuseFX"),optional("SetUI"),optional("BuildLib")
+local IR=optional("IndexRocket") -- D4: set cards in the CHOOSE A SET popup
+local Index=require(shared.logic.Index)
 local Catch=require(shared.CatchShow)
 local Notice=require(script.Parent:WaitForChild("Notice")) -- 12-07: top notices (capsule + gold banner)
 local GuideArrows=require(shared.GuideArrows) -- W2 (12-07, art feat/tutorial-arrows): V arrows on the ground from the player to the target
@@ -38,6 +43,10 @@ local EggShow=shared:FindFirstChild("EggShow") and require(shared.EggShow)
 local SellShow=shared:FindFirstChild("SellShow") and require(shared.SellShow)
 
 local View={}
+-- 12-13 one item per pad: "SHINY MARS NOSE" (set piece names on the pads, prompts and tells)
+local function setPieceName(set,slot,shiny)
+	return ("%s%s %s"):format(({"","SHINY ","SUPER SHINY "})[(shiny or 0)+1] or "",string.upper(T.planet(set)),T.SLOT[slot] or string.upper(slot))
+end
 View.__index=View
 local style=require(shared.UIStyle)
 local R=style.R
@@ -198,6 +207,22 @@ function View.new(ctx)
 	self.potionAura=script.Parent:FindFirstChild("PotionAura")~=nil
 	self.eggPrompt,self.eggPart=shop("eggs","HATCH","egg")
 	self.giftPrompt=shop("gift","SHOP","shop")
+	-- D stage: the fusion furnace (art B26: Home_k.FuseStation, not in ShopSlots). Its prompt is short (9) because the BUILD
+	-- ROCKET turntable 20.2 studs away reaches 22 and would take the E otherwise (总控 12-12)
+	task.spawn(function()
+		local station=self.home:WaitForChild("FuseStation",30)
+		local at=station and station:WaitForChild("Base",10) and station:FindFirstChild("ShopPrompt",true)
+		if not at then return end
+		self.fuseStation=station
+		self.fusePrompt=self.prompt(at,"FUSE")
+		self.fusePrompt.MaxActivationDistance=9
+		self.fusePrompt.Triggered:Connect(function() self:open("fuse") end)
+		-- the furnace may already be there while new() is still building the HUD: refresh only once the first snapshot is in
+		if self.data and self.tiles then
+			self:fuseProduct()
+			self:controls()
+		end
+	end)
 	self.oddsSign=self.rollArea:FindFirstChild("OddsSign")
 	self.rollPrompt.Triggered:Connect(function() self:command("roll") end)
 	-- U14 entry bar (left middle)
@@ -234,6 +259,27 @@ function View.new(ctx)
 			TextXAlignment=Enum.TextXAlignment.Center,TextWrapped=false,ZIndex=5})
 		self.boostIcons[b[1]]={frame=f,text=t}
 	end
+	-- 12-13 (producer, HUD layout v0.3 A, art U-H1): short screens (height < 520, phones in landscape) put the tiles at the
+	-- top left, 40 px every 46 px from y 14 (A06 bottom edge y 192), 6 from the left; the label (12 px) and the red dot
+	-- scale with the tile. Boosts go under NEIGHBORS: 34 px icons from y 100 on short screens, y 116 on desktop (NEIGHBORS
+	-- moved under the coins). Desktop tiles unchanged.
+	local function placeHud()
+		local short=self.gui.AbsoluteSize.Y<520
+		for i,name in {"INDEX","ROBOTS","PARTS","SHOP"} do
+			local b=self.tiles[name]
+			if short then
+				b.AnchorPoint,b.Position,b.Size=Vector2.zero,UDim2.fromOffset(6,14+(i-1)*46),UDim2.fromOffset(40,40)
+			else
+				b.AnchorPoint,b.Position,b.Size=Vector2.new(0,.5),UDim2.new(0,14,.36,(i-1)*100),UDim2.fromOffset(74,74)
+			end
+		end
+		local icon=if short then 34 else 44
+		self.boosts.Position=UDim2.new(1,-14,0,if short then 100 else 116)
+		self.boosts.Size=UDim2.fromOffset(200,if short then icon else 48)
+		for _,b in self.boostIcons do b.frame.Size=UDim2.fromOffset(icon,icon) end
+	end
+	self.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeHud)
+	placeHud()
 	-- Panel (one frame, the content is rebuilt per mode)
 	self.panel=new("Frame",{Name="WorkshopPanel",Visible=false,ZIndex=5},self.gui)
 	local p=R.panel(self.panel,"",{})
@@ -289,6 +335,7 @@ function View.new(ctx)
 	-- a guide sentence written to the status line while the bubble is up is cleared at once (see quietStatus)
 	local status=self.gui:FindFirstChild("Status",true)
 	if status then status:GetPropertyChangedSignal("Text"):Connect(function() self:quietStatus() end) end
+	if SetUI then self:setChipBuild() end
 	self:controls()
 	return self
 end
@@ -356,16 +403,31 @@ function View:controls()
 	end
 	local rollNear=root and (root.Position-self.rollPart.Position).Magnitude<=ROLL_CLOSE
 	consider(self.rollPrompt,free and (not atPads or rollNear))
+	-- D4: the set chip shows in the Roll area (at the pads, or within the FREE ROLL prompt's reach) once a planet set is open.
+	-- Not tied to busy (it would slide out and back on every roll); leaving the Roll area also closes the popup.
+	if self.chip then
+		local inRoll=root~=nil and (atPads or (root.Position-self.rollPart.Position).Magnitude<=self.rollPrompt.MaxActivationDistance)
+		local calm=w~=nil and self.idle() and not self.mode and self.flights.Value>0 and not self.indexView.open and not self.starMap.open
+		self:setChipShow(calm==true and (self.chipOpen or 0)>0 and inRoll)
+		if self.setPopup.frame.Visible and not inRoll then self.setPopup:show(false) end
+	end
 	consider(self.sellPrompt,free)
 	consider(self.eggPrompt,free)
 	consider(self.giftPrompt,free)
+	if self.fusePrompt then consider(self.fusePrompt,free) end
 	for p,at in self.padPrompts do
-		local tier=w and w.offers[at.slot] and w.offers[at.slot][at.k]
-		local offer=free and tier and tier>1 and not w.sold[at.slot][at.k]
+		-- 12-13 one item per pad: the pad sells its part, or the set piece that took the part's place
+		local kind,what,sh
+		if w and w.offers[at.slot] then kind,what,sh=Workshop.padItem(w,at.slot,at.k) end
+		local offer=free and kind~=nil and (kind=="set" or what>1) and not w.sold[at.slot][at.k]
 		consider(p,offer)
-		if offer then p.ActionText=("%s · %s"):format(T.part(at.slot,tier),T.n(E.PRICE[at.slot][tier])) end
+		if offer then
+			-- planet sets stage B: shiny offers say so and cost more (same text as the pad card)
+			if kind=="set" then p.ActionText=("%s · %s"):format(setPieceName(what,at.slot,sh),T.n(Workshop.skinPrice(what,sh)))
+			else p.ActionText=("%s%s · %s"):format(({"","SHINY ","SUPER SHINY "})[sh+1] or "",T.part(at.slot,what),T.n(Workshop.partPrice(at.slot,what,sh))) end
+		end
 	end
-	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.sellPrompt,self.eggPrompt,self.giftPrompt} do p.Enabled=p==nearest end
+	for _,p in {self.assemblePrompt,self.padPrompt,self.rollPrompt,self.sellPrompt,self.eggPrompt,self.giftPrompt,self.fusePrompt} do p.Enabled=p==nearest end
 	for p in self.padPrompts do p.Enabled=p==nearest end
 	local target,text
 	if idle then
@@ -506,6 +568,217 @@ function View:foldOnPad()
 		Run.RenderStepped:Wait()
 	end
 end
+--[[ D stage (12-12): fusion. Keys are Workshop fuse keys / results: "tank_4" / "tank_4_1" (part), "nose_mars_0" (set piece) ]]
+local function pieceOf(key)
+	local slot,mid,lv=string.match(key or "","^(%a+)_(%w+)_(%d)$")
+	if not slot then slot,mid=string.match(key or "","^(%a+)_(%d)$") lv="0" end
+	if not slot then return nil end
+	local tier=tonumber(mid)
+	return slot,tier,if tier then nil else mid,tonumber(lv)
+end
+local function pieceName(key)
+	local slot,tier,set=pieceOf(key)
+	if not slot then return "" end
+	return string.upper(if tier then T.part(slot,tier) else T.planet(set).." "..T.SLOT[slot])
+end
+View.fusePieceName=pieceName
+-- A loose model of the piece (RocketKit.part; set pieces over the bay's part of that slot). shiny = apply its shiny level
+function View:pieceModel(key,shiny)
+	local slot,tier,set,lv=pieceOf(key)
+	if not slot then return nil end
+	local ok,m=pcall(RK.part,slot,tier or math.max(2,self.data and self.data.staged[slot] or 3),self.color,set)
+	if not ok or not m then return nil end
+	if shiny and lv>0 and BL and BL.applyShiny then pcall(BL.applyShiny,m,lv) end
+	return m
+end
+-- The gold piece floating in the furnace = what the first FUSE row would make (FuseFX.setProduct, key = no flicker)
+function View:fuseProduct()
+	if not (FuseFX and self.fuseStation and self.data) then return end
+	local r=Workshop.fusable(self.data,0)[1]
+	local src=r and Workshop.fuseSource(r.key)
+	local key=if src then src.out else "none"
+	if key==self.fuseKey then return end
+	self.fuseKey=key
+	pcall(FuseFX.setProduct,self.fuseStation,src and self:pieceModel(src.out,false),{key=key,shiny=src and src.shiny+1 or 0})
+end
+-- A fuse went through (w.fused = the new piece): furnace show (1.2 s), then the FUSED popup with OK / EQUIP
+function View:fuseShow(w)
+	local out=w.fused
+	local slot,tier,set,lv=pieceOf(out)
+	if not slot then return end
+	local srcKey=if lv==1 then (if tier then slot.."_"..tier else slot.."_"..set.."_0") else (if tier then slot.."_"..tier.."_1" else slot.."_"..set.."_1")
+	local one=self:pieceModel(srcKey,true)
+	local inputs={}
+	if one then for i=1,E.SHINY.merge do inputs[i]=one end end
+	if FuseFX and self.fuseStation then
+		self.fuseKey=out -- the show leaves the result floating; the next row (if any) comes after it (FuseFX queues setProduct)
+		local ok=pcall(FuseFX.play,self.fuseStation,{inputs=inputs,result=self:pieceModel(out,true),shiny=lv,guiParent=self.gui.Parent})
+		if not ok then self.fuseKey=nil end
+	else
+		sound.chord("claim")
+	end
+	task.delay(3,function() if one then one:Destroy() end end) -- FuseFX only clones the inputs
+	task.delay(if FuseFX then 1.25 else 0,function() self:fusePopup(out) end)
+end
+function View:fusePopup(out)
+	if not SetUI then self.tell(pieceName(out).." FUSED!","event") return end
+	if not self.fuseResult then
+		-- the popup is laid out at 420 × 400 (1920 × 1080); a holder with a UIScale shrinks it on short screens
+		local holder=new("Frame",{Name="FuseResultHolder",BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),
+			Size=UDim2.fromOffset(420,400),ZIndex=40},self.gui)
+		self.fuseScale=new("UIScale",{},holder)
+		local ctl=SetUI.fuseResult(holder)
+		ctl.frame.Position=UDim2.fromScale(.5,.5)
+		ctl.onOk=function() ctl:hide() end
+		ctl.onEquip=function()
+			ctl:hide()
+			if self.data and self.data.fused then self:command("equipFused",self.data.fused) end
+		end
+		self.fuseResult=ctl
+	end
+	self.fuseScale.Scale=math.min(1,(self.gui.AbsoluteSize.Y-24)/400)
+	local equip=self.fuseResult.frame:FindFirstChild("Equip",true)
+	if equip then equip.Visible=E.FUSE_EQUIP==true end -- 制作人选 b：E.FUSE_EQUIP = false 就只剩 OK
+	local slot,_,_,lv=pieceOf(out)
+	self.fuseResult:show({slot=slot,name=(if lv==2 then "SUPER SHINY " else "SHINY ")..pieceName(out),variant=if lv==2 then "super" else "shiny"})
+end
+-- D4 (12-13, U-G2): set chip + CHOOSE A SET popup (art SetUI.chip / setPopup, laid out at 1920 × 1080). Each sits in a
+-- full-screen layer whose UIScale shrinks it on small screens (layer size 1/s, so it still covers the screen).
+local function scaledLayer(gui,name,z,base)
+	local f=new("Frame",{Name=name,BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),ZIndex=z},gui)
+	local sc=new("UIScale",{},f)
+	local function fit()
+		local s=math.clamp(math.min(gui.AbsoluteSize.X/base.X,gui.AbsoluteSize.Y/base.Y),.4,1)
+		sc.Scale=s
+		f.Size=UDim2.fromScale(1/s,1/s)
+	end
+	fit()
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	return f
+end
+-- still rocket of a whole planet set (body tier = the set's grade, 2–5), like the index cards
+local function setEq(set)
+	local k=math.clamp(tonumber(E.SETS[set].grade) or 5,2,5)
+	return {nose=k,tank=k,engine=k,fins=k,skin={nose=set,tank=set,engine=set,fins=set}}
+end
+-- 12-13 (producer: "chasing 按钮需要居中", HUD layout v0.3 A): on short screens (height < 520) the chip leaves the scaled
+-- layer: centred, CHIP_BOTTOM px above the bottom, a fixed CHIP_SHORT (240 × 44). The fixed-pixel chip itself is the art's
+-- (SetUI.chip): the layer carries the size in its "ChipFixed" attribute (Vector2; nil on desktop), and once SetUI says it
+-- builds that (SetUI.CHIP_FIXED = true) the layer stops scaling. Until then the 440 × 76 chip is scaled down to 240 wide.
+-- self.chipRest = the chip's resting Y offset in the layer (bottom-anchored), used by setChipShow.
+local CHIP_SHORT,CHIP_BOTTOM=Vector2.new(240,44),8
+function View:chipLayerFit()
+	local f=self.chipLayer
+	local sc=f:FindFirstChildOfClass("UIScale")
+	local size=self.gui.AbsoluteSize
+	local s
+	if size.Y<520 then
+		s=if SetUI.CHIP_FIXED==true then 1 else CHIP_SHORT.X/440
+		f:SetAttribute("ChipFixed",CHIP_SHORT)
+		self.chipRest=-CHIP_BOTTOM/s
+	else
+		s=math.clamp(math.min(size.X/1400,size.Y/800),.4,1)
+		f:SetAttribute("ChipFixed",nil)
+		self.chipRest=-74
+	end
+	sc.Scale=s
+	f.Size=UDim2.fromScale(1/s,1/s)
+	if self.chip and self.chipShown then self.chip.frame.Position=UDim2.new(.5,0,1,self.chipRest) end
+end
+function View:setChipBuild()
+	self.chipLayer=new("Frame",{Name="SetChipLayer",BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),ZIndex=4},self.gui)
+	new("UIScale",{},self.chipLayer)
+	self:chipLayerFit() -- before SetUI.chip, so the art's chip can read ChipFixed when it builds
+	self.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() self:chipLayerFit() end)
+	self.chip=SetUI.chip(self.chipLayer)
+	self.chip.frame.Visible=false
+	self.chipShown=false
+	self.chip.onClick=function() self:setPopupOpen() end
+	self.setPopup=SetUI.setPopup(scaledLayer(self.gui,"SetPopupLayer",60,Vector2.new(1140,720)))
+	self.setPopup:show(false)
+	self.setPopup.onClose=function() self.setPopup:show(false) end
+	self.setPopup.onPick=function(key)
+		-- "" = chase nothing; picking the set already chased just closes
+		if key~=self.data.chase then self:command("chaseSet",key or "") end
+		task.delay(.3,function() self.setPopup:show(false) end)
+	end
+end
+-- Chip data: state none (no set chased, red dot) / new (more sets open than seen in the popup) / done (4/4) / chasing;
+-- owned = a piece of the chased set held anywhere (bag, bay, pad, any shiny level). Also returns the open set count.
+function View:setChipData(w)
+	local open=Workshop.setsOpen({maxDest=self.maxDest or 0})
+	local owned,n={},0
+	if w.chase then
+		local _,skin=Index.held(w)
+		for _,slot in E.SLOTS do
+			owned[slot]=skin[slot.."_"..w.chase]~=nil
+			if owned[slot] then n+=1 end
+		end
+	end
+	local st=if not w.chase then "none" elseif open>(w.setsSeen or 0) then "new" elseif n>=4 then "done" else "chasing"
+	return {state=st,name=w.chase and T.planet(w.chase) or nil,tier=w.chase and E.SETS[w.chase].grade or nil,owned=owned},open
+end
+function View:setChipUpdate()
+	if not self.chip or not self.data then return end
+	local d,open=self:setChipData(self.data)
+	local prev=self.chipOwned or {}
+	self.chip:set(d)
+	-- a slot of the same chased set that lights up now pops
+	if self.chipSet~=nil and self.chipSet==self.data.chase then
+		for _,slot in E.SLOTS do if d.owned[slot] and not prev[slot] then self.chip:pop(slot) end end
+	end
+	self.chipSet,self.chipOwned,self.chipOpen=self.data.chase,d.owned,open
+	if self.setPopup.frame.Visible then self:setPopupFill() end
+end
+-- Slides up into place in the Roll area, down and out when leaving it
+function View:setChipShow(on)
+	if on==self.chipShown then return end
+	self.chipShown=on
+	local f=self.chip.frame
+	if on then
+		f.Position=UDim2.new(.5,0,1,60)
+		f.Visible=true
+	end
+	local t=Tween:Create(f,if on then TweenInfo.new(.3,Enum.EasingStyle.Back,Enum.EasingDirection.Out) else TweenInfo.new(.25,Enum.EasingStyle.Quad,Enum.EasingDirection.In),
+		{Position=UDim2.new(.5,0,1,if on then self.chipRest or -74 else 100)})
+	t.Completed:Connect(function(state) if state==Enum.PlaybackState.Completed and not self.chipShown then f.Visible=false end end)
+	t:Play()
+end
+-- Popup cards: every open planet set, then the next one locked ("REACH X"); NONE is added by SetUI
+function View:setPopupFill()
+	local w=self.data
+	local _,skin=Index.held(w)
+	local items={}
+	for _,set in E.SET_ORDER do
+		local s=E.SETS[set]
+		local open=Workshop.chaseOpen({maxDest=self.maxDest or 0},set)
+		local owned={}
+		for _,slot in E.SLOTS do owned[slot]=skin[slot.."_"..set]~=nil end
+		table.insert(items,{key=set,name=T.planet(set),tier=s.grade,owned=owned,locked=not open,
+			lockText=if open then nil else "REACH "..T.where(s.planet,self.maxDest or 0)})
+		if not open then break end
+	end
+	self.setPopup:set(items,w.chase)
+	if not IR then return end
+	for _,it in items do
+		local c=self.setPopup.cards[it.key]
+		if c and not it.locked then
+			local ok,vp=pcall(IR.new,c.view,setEq(it.key),{state="lit",color=self.color})
+			if ok and vp then
+				local ar=vp:FindFirstChildOfClass("UIAspectRatioConstraint")
+				if ar then ar:Destroy() end
+				vp.Size,vp.ZIndex=UDim2.fromScale(1,1),c.view.ZIndex
+			end
+		end
+	end
+end
+function View:setPopupOpen()
+	if not self.data then return end
+	self:setPopupFill()
+	self.setPopup:show(true)
+	-- NEW goes once the player has seen the open sets here
+	if Workshop.setsOpen({maxDest=self.maxDest or 0})>(self.data.setsSeen or 0) then self:command("seeSets") end
+end
 function View:command(op,slot,tier)
 	if self.busy or self.animating or self.slidOut or not self.data or not self.idle() then return end
 	if op=="buy" then self.lastBuy=tier end
@@ -615,12 +888,13 @@ end
 local Pages=require(script.Parent:WaitForChild("Pages"))({new=new,corner=corner,outline=outline,label=label,button=button,tap=tap,R=R,style=style,T=T,E=E,
 	Workshop=Workshop,Robots=Robots,Rules=Rules,SLOTS=Parts.SLOTS,SLOT_ICON=SLOT_ICON,percent=percent})
 View.pages=Pages
-local PAGE={roll="roll",sell="sell",egg="egg",robots="robots",robux="shop",shop="shop",bay="bay",bag="bay",upgrade="upgrade"}
+local PAGE={roll="roll",sell="sell",egg="egg",robots="robots",robux="shop",shop="shop",bay="bay",bag="bay",upgrade="upgrade",fuse="fuse"}
+-- 竖屏不支持，待清理（12-11 制作人定：手机只支持横屏）：下面 bayShares 和 render 里的 portrait 分支
 -- Panel size per page (desktop; portrait is always 96% × 86%)
 -- {width share, height share, max height px}: the catcher board shrinks to its content
 -- L2 (12-04): HATCH / ROBOTS / SELL (and the index) share one size, Pages.SPLIT_SIZE
 -- 12-07 W1: BUILD ROCKET (bay / bag) is sized by bayShares: centred, about 4:3, the HUD on both sides stays in view
-local PAGE_SIZE={roll={.42,.56,390},sell=Pages.SPLIT_SIZE,egg=Pages.SPLIT_SIZE,robots=Pages.SPLIT_SIZE,shop={.72,.76},upgrade={.26,.56,390}}
+local PAGE_SIZE={roll={.42,.56,390},sell=Pages.SPLIT_SIZE,egg=Pages.SPLIT_SIZE,robots=Pages.SPLIT_SIZE,shop={.72,.76},upgrade={.26,.56,390},fuse={.6,.8,843}}
 -- width = clamp(screen × 0.58, 760, 1200), height = min(width / 1.32, screen × 0.8); phones (short screens) nearly fill the screen
 local function bayShares(screen,portrait)
 	local compact=portrait or screen.Y<520
@@ -632,7 +906,9 @@ end
 function View:render()
 	local mode,w=self.mode,self.data
 	if not mode or not w then return end
-	local portrait=workspace.CurrentCamera.ViewportSize.X<700
+	-- 竖屏不支持，待清理（12-11 制作人定：手机只支持横屏）。12-12 起按方向判断（宽 < 高才算竖屏），原来按宽 < 700 会让横屏小手机（如 iPhone 7 横屏 667 宽）走竖排；横屏矮屏的 compact 按高度判断，不受影响
+	local vp=workspace.CurrentCamera.ViewportSize
+	local portrait=vp.X<vp.Y
 	self.panel.Size=if portrait then UDim2.fromScale(.96,.62) else UDim2.fromScale(.5,.74)
 	self.panel.Position=if portrait then UDim2.fromScale(.02,.36) else UDim2.fromScale(.47,.16)
 	if self.panel:FindFirstChild("PhoneScale") then self.panel.PhoneScale.Scale=1 end -- set again by Pages.place for full pages
@@ -644,9 +920,10 @@ function View:render()
 	local titleIcon=self.panel:FindFirstChild("TitleIcon")
 	if titleIcon then titleIcon:Destroy() end
 	self.panelTitle.Position=UDim2.fromOffset(22,10)
-	local titles={test="TEST",unlock="NEW PLANET!",upgrade="CATCHER",roll="ROLL UPGRADES",egg="HATCH",robots="ROBOTS",sell="SELL",robux="SHOP",shop="SHOP",bay="BUILD ROCKET",bag="PARTS"}
+	local titles={test="TEST",unlock="NEW PLANET!",upgrade="CATCHER",roll="ROLL UPGRADES",egg="HATCH",robots="ROBOTS",sell="SELL",robux="SHOP",shop="SHOP",bay="BUILD ROCKET",bag="PARTS",fuse="FUSE"}
 	local subs={roll="Luck = better parts · PADS = parts per roll",egg="Switch unlocked eggs with < > · buy with coins",sell="One of each part is always kept",
-		robots="Equipped robots add coins and luck",shop="Robux packs and passes",upgrade="Bigger catch bonus and PERFECT window",bay=""}
+		robots="Equipped robots add coins and luck",shop="Robux packs and passes",upgrade="Bigger catch bonus and PERFECT window",bay="",
+		fuse="5 of the same part → 1 shiny level up · parts on your rocket are kept"}
 	self.panelTitle.Text=titles[mode] or ""
 	self.panelSub.Text=subs[mode] or subs[PAGE[mode] or ""] or ""
 	self.panelSub.Position=UDim2.fromOffset(34+self.panelTitle.TextBounds.X,22)
@@ -665,6 +942,7 @@ function View:render()
 			local size=PAGE_SIZE[page]
 			local width,maxH=if portrait then .96 else size[1],size[3]
 			if page=="sell" then width,maxH=Pages.sellSize(w,self.gui.AbsoluteSize,portrait) end -- 12-08: a small page, as tall as its cards
+			if page=="fuse" then width=Pages.fuseSize(self.gui.AbsoluteSize) end -- D stage: 1114 px wide like the U-G4 layout
 			Pages.place(self.panel,self.gui,{top=PANEL_TOP,width=width,share=if portrait then .86 else size[2],maxH=maxH}) -- 12-08 U4: SELL is centred like the other pages
 		end
 		self.panelHome=self.panel.Position
@@ -703,6 +981,33 @@ function View:render()
 		b:bar({{text="KUN EVENT",tone="pink",fn=function() self:command("testEvent") end,enabled=not self.busy},{text="SHOP (TEST BUY)",tone="robux",fn=function() self:open("robux") end}})
 		-- 12-09 (user): jump past the new-player guide (server: Workshop.applyTest "testSkipGuide", Studio only)
 		b:bar({{text=if w.guide=="free" then "TUTORIAL DONE" else "SKIP TUTORIAL",tone="emerald",fn=function() self:command("testSkipGuide") end,enabled=w.guide~="free" and not self.busy}})
+		-- 12-10 planet sets stage A (temporary, Studio only, until the BUILD ROCKET look UI is designed): GIVE = the 4 pieces of a set
+		-- (shiny level of the WEAR row), WEAR = put all 4 on (missing pieces are given) and assemble; TAKE OFF = every look back to the bag
+		b:note("PLANET SETS (TEST) · WEAR assembles the rocket")
+		local worn=w.look and w.look.nose
+		for _,set in {"mars","jupiter","saturn","uranus","neptune","kun"} do
+			local function wear(lv) return {text=({"WEAR","SHINY","SUPER"})[lv+1],tone=if worn==set.."_"..lv then "emerald" else "blue",
+				fn=function() self:command("testWearSet",set,lv) end,enabled=not self.busy and w.guide=="free",width=86} end
+			local n=0
+			for key,c in w.skins or {} do if string.find(key,"_"..set.."_",1,true) then n+=c end end
+			b:row({icon="rocket",title=string.upper(set),sub=("%d in the bag"):format(n),
+				buttons={{text="GIVE",tone="gold",fn=function() self:command("testGrantSet",set,0) end,enabled=not self.busy,width=76},wear(0),wear(1),wear(2)}})
+		end
+		-- D4 (12-13): the set chip at the Roll replaced the test chase buttons; these reach a planet on a test save
+		-- (testDest) so the chip and the CHOOSE A SET popup can be tried, then force the next roll's extras
+		b:note(("ROLL DROPS (TEST) · chasing %s · REACH:"):format(if w.chase then string.upper(w.chase) else "NOTHING"))
+		local reach={}
+		for _,set in E.SET_ORDER do
+			local at=E.PLANET_INDEX[E.SETS[set].planet]
+			table.insert(reach,{text=string.upper(string.sub(set,1,3)),tone=if (self.maxDest or 0)>=at then "emerald" else "blue",
+				fn=function() self:command("testDest",nil,at) end,enabled=not self.busy and (self.maxDest or 0)~=at,width=62})
+		end
+		b:bar(reach)
+		local force=w.testForce or {}
+		b:bar({{text=if force.skin then "SET DROP ARMED" else "NEXT ROLL: SET ON EVERY PAD",tone="gold",fn=function() self:command("testForceSkin") end,enabled=not self.busy and w.chase~=nil and not force.skin},
+			{text=if force.shiny then ("SHINY %d ARMED"):format(force.shiny) else "NEXT: SHINY",tone="blue",fn=function() self:command("testForceShiny",nil,1) end,enabled=not self.busy},
+			{text="NEXT: SUPER",tone="pink",fn=function() self:command("testForceShiny",nil,2) end,enabled=not self.busy}})
+		b:bar({{text="TAKE OFF ALL LOOKS",tone="pink",fn=function() self:command("testWearSet","",0) end,enabled=not self.busy and w.guide=="free" and next(w.look or {})~=nil}})
 	elseif mode=="unlock" then
 		local jupiter=E.PLANETS[E.PLANET_INDEX.jupiter]
 		b:row({icon="planet",title="JUPITER UNLOCKED!",color=R.GOLD,sub=("Fly past the Moon and Mars · %d coins per lap · more Δv = more laps (2-3)"):format(jupiter.base),height=74})
@@ -713,13 +1018,74 @@ end
 function View:staging()
 	local w=self.data
 	local count=0
+	-- planet sets: the docks and the hologram wear the bay look (art AssemblyBay 12-10: setDock skin / shiny, setHolo eq.skin / eq.shiny)
+	local eq=Workshop.rocketEq(w.staged,w.look,w.stagedShiny)
 	for i,slot in Parts.SLOTS do
 		if w.staged[slot] then count+=1 end
-		AB.setDock(self.bay,i,w.staged[slot],self.color)
+		AB.setDock(self.bay,i,w.staged[slot],self.color,eq.skin and eq.skin[slot],eq.shiny and eq.shiny[slot] or 0)
 	end
-	AB.setHolo(self.bay,w.staged,self.color)
+	AB.setHolo(self.bay,eq,self.color)
 	local _,reason=Workshop.preview(w.staged)
 	AB.setStatus(self.bay,reason and "staging" or "ready",count)
+end
+-- 12-13 one item per pad: put the set piece on a set pad. With the art's PartPad st.skin (PartPad.SKIN) the pad builds it
+-- (st.skin = set, st.shiny, beam tier for the card colour); until then the _TempSkinOffer sign. RollReveal calls this
+-- through opts.onExtra when the pad lands (after it turned the pad idle), and View:offers for the resting state.
+function View:setPiecePad(pad,slot,k)
+	local w=self.data
+	local kind,set,shiny=Workshop.padItem(w,slot,k)
+	if kind~="set" then return end
+	if Parts.SKIN==true then
+		Parts.setState(pad,{mode=if w.sold[slot][k] then "sold" else "offer",tier=Workshop.beamTier(w,slot,k),skin=set,shiny=shiny,
+			price=Workshop.skinPrice(set,shiny),name=setPieceName(set,slot,shiny)},{homeColor=self.color})
+	end
+	self:tempSkinOffer(pad,slot,k)
+end
+-- TEMPORARY (planet sets, until the art's PartPad st.skin): the set piece on a set pad shows as a sign on the pad
+-- itself, where the part card would be (12-13: one item per pad, the pad's own BUY prompt buys it). Named
+-- _TempSkinOffer so it is easy to find and delete later.
+function View:tempSkinOffer(pad,slot,k)
+	local w=self.data
+	local old=pad:FindFirstChild("_TempSkinOffer")
+	local look=((w.skinOffers or {})[slot] or {})[k]
+	local set,shiny=Workshop.parseLook(look)
+	local sold=(w.sold[slot] or {})[k]
+	if not set or (w.offers[slot] or {})[k]~=0 or sold or Parts.SKIN==true then
+		if old then old:Destroy() end
+		return
+	end
+	if old and old:GetAttribute("Look")==look then return end
+	if old then old:Destroy() end
+	local cap=pad:FindFirstChild("Cap") or pad:FindFirstChildWhichIsA("BasePart",true)
+	if not cap then return end
+	local f=Instance.new("Folder")
+	f.Name="_TempSkinOffer"
+	f:SetAttribute("Look",look)
+	local grade=E.SETS[set].grade
+	local color=if shiny==2 then R.GOLD else (R.TIER[math.min(grade,5)] and R.TIER[math.min(grade,5)][1] or R.GOLD)
+	local bb=Instance.new("BillboardGui")
+	bb.Size=UDim2.fromScale(7.6,1.5)
+	-- the pad's Cap is a sideways cylinder and the offset follows the adornee's axes: turn world up into its space
+	bb.StudsOffsetWorldSpace=cap.CFrame:VectorToObjectSpace(Vector3.new(0,4.2,0))
+	bb.AlwaysOnTop=false
+	bb.MaxDistance=90
+	bb.Adornee=cap
+	bb.Parent=f
+	local label=Instance.new("TextLabel")
+	label.Size=UDim2.fromScale(1,1)
+	label.BackgroundColor3=Color3.fromRGB(16,20,44)
+	label.BackgroundTransparency=0.15
+	label.TextColor3=Color3.new(1,1,1)
+	label.Font=Enum.Font.FredokaOne
+	label.TextScaled=true
+	label.Text=("%s · %s"):format(setPieceName(set,slot,shiny),T.n(Workshop.skinPrice(set,shiny)))
+	label.Parent=bb
+	Instance.new("UICorner",label).CornerRadius=UDim.new(0.3,0)
+	local stroke=Instance.new("UIStroke",label)
+	stroke.Color=color
+	stroke.Thickness=3
+	stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+	f.Parent=pad
 end
 -- Every built pad shows its offer (pads beyond the current offers stay idle until the next roll)
 -- The beams of the last roll reveal (fading after settleAt): run them to the end and clean up
@@ -737,11 +1103,23 @@ function View:offers()
 			local pad=self.rollArea:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
 			if pad then
 				local tier=w.offers[slot] and w.offers[slot][k]
+				-- 12-13 one item per pad: a set pad (tier 0) shows its set piece. With the art's PartPad st.skin (PartPad.SKIN)
+				-- the pad builds it (st.skin = set, st.shiny, beam tier for the card colour); until then no part card and the
+				-- _TempSkinOffer sign stands there instead
+				if Workshop.padItem(w,slot,k)=="set" then
+					if Parts.SKIN==true then self:setPiecePad(pad,slot,k) continue end
+					tier=nil
+				end
 				-- 12-07 W1: the first roll's Large Fuel Tank is a gift (FREE GIFT card, no buy prompt: sold already closes it)
 				local mode=if tier and Workshop.isGift(w,slot,k) then "gift" elseif tier and w.sold[slot][k] then "sold" elseif tier then "offer" else "idle"
 				-- 12-01: the card only shows the price (no NEED x / GET COINS)
-				local price=tier and E.PRICE[slot][tier]
-				Parts.setState(pad,{mode=mode,tier=tier,price=price,name=tier and T.part(slot,tier)},{homeColor=self.color})
+				-- planet sets stage B: shiny parts cost more (Workshop.partPrice); st.shiny is for the art's PartPad (ignored until then)
+				local shiny=tier and mode=="offer" and ((w.offerShiny or {})[slot] or {})[k] or 0
+				local price=tier and Workshop.partPrice(slot,tier,shiny)
+				local name=tier and T.part(slot,tier)
+				if name and shiny>0 then name=(if shiny==2 then "SUPER SHINY " else "SHINY ")..name end
+				Parts.setState(pad,{mode=mode,tier=tier,price=price,name=name,shiny=shiny},{homeColor=self.color})
+				self:tempSkinOffer(pad,slot,k)
 			end
 		end
 	end
@@ -779,7 +1157,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	local prevBots=self.bots
 	self.bots=bots or self.bots
 	local litBefore=self.indexView.data and table.clone(self.indexView.data.index.robots) or {}
-	self.indexView:update(index,maxDest)
+	self.indexView:update(index,maxDest,w)
 	self.data=w
 	self.maxDest=maxDest or 0
 	self.ctx=ctx or Workshop.context({workshop=w})
@@ -795,7 +1173,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		JR.setUnlocked(w.jupiter and 1 or 0)
 		if w.pad then
 			local old=self.area:WaitForChild("PadRocket")
-			local rebuilt=RK.build(w.pad,self.color,old:GetPivot(),self.area)
+			local rebuilt=RK.build(Workshop.rocketEq(w.pad,w.padLook,w.padShiny),self.color,old:GetPivot(),self.area) -- planet sets: pad look
 			old:Destroy()
 			rebuilt.Name="PadRocket"
 			-- 12-04 (art): a rocket on the pad sits with its T4 solar wings folded; 12-09 (user): fresh from the bay too (open wings
@@ -823,7 +1201,16 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		sound.play("roll",self.rollPart)
 		-- 12-05 (art, random hologram reveal): every row turns at once (w.offers, back rows too), in real time. Buying
 		-- opens at show.settleAt (all pads settled, price cards out); the beams fade on in the background to show.duration.
-		local show=RR.prepare(self.rollArea,w.offers,{homeColor=self.color})
+		-- planet sets: RollReveal applies the shiny look itself. Last roll's temporary set signs (_TempSkinOffer, until the
+		-- art's PartPad st.skin) come down first so a stale one doesn't stand over a pad while it turns.
+		-- 12-13 one item per pad (sets plan 5.1 #9): results = beam tier, extras = {set, grade, shiny, replace = true} on a set
+		-- pad (Workshop.revealData); the set piece lands with the parts and RollReveal calls onExtra to put it on the pad.
+		-- Until the art's RollReveal says it handles that (RR.ONE_PER_PAD), set pads sit the reveal out and their sign goes
+		-- up at settleAt with the other cards.
+		local results,partShiny,extras=Workshop.revealData(w,RR.ONE_PER_PAD==true)
+		for _,d in self.rollArea:GetDescendants() do if d.Name=="_TempSkinOffer" then d:Destroy() end end
+		local show=RR.prepare(self.rollArea,results,{homeColor=self.color,partShiny=partShiny,extras=extras,
+			onExtra=function(pad,slot,k) self:setPiecePad(pad,slot,k) end})
 		self.rollShow=show
 		local start=os.clock()
 		repeat
@@ -860,11 +1247,13 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		local i,k=table.find(Parts.SLOTS,slot),self.lastBuy or 1
 		local pad=self.rollArea:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
 		local root=Players.LocalPlayer.Character and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if root and pad then RR.buy(pad,root,{homeColor=self.color}) end
+		-- 12-13: a set pad has no part model to fly (until the art's PartPad st.skin); its sign just goes
+		if root and pad and Workshop.padItem(w,slot,k)~="set" then RR.buy(pad,root,{homeColor=self.color}) end
 		self:offers()
 		self.animating=false
-		self.tell("BOUGHT · "..T.part(slot,w.offers[slot][k]).." is in your bag","event")
-	elseif op=="testKit" then
+		local kind,what,sh=Workshop.padItem(w,slot,k)
+		self.tell("BOUGHT · "..(if kind=="set" then setPieceName(what,slot,sh) else T.part(slot,what)).." is in your bag","event")
+	elseif op=="testKit" or op=="testWearSet" then
 		self:close()
 		self:staging()
 		if w.jupiter and prev and not prev.jupiter then self.pendingJupiter=true end
@@ -878,6 +1267,12 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		if op=="upgradeLuck" then sound.chord("unlock") end
 		self:offers()
 		self.tell(("TOTAL LUCK %gx · chances updated"):format(self.ctx.luck),"event")
+	elseif op=="fuse" then
+		self:fuseShow(w)
+	elseif op=="equipFused" then
+		sound.play("buy")
+		self:staging()
+		self.tell("EQUIPPED · CHECK IT IN BUILD ROCKET","event")
 	elseif op=="sell" or op=="sellDuplicates" then
 		self.tell(op=="sell" and "SOLD" or "DUPES SOLD","event")
 		self:sellShow(prev,w,op)
@@ -922,6 +1317,17 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	elseif op=="testSkipGuide" then
 		self:close()
 		self.tell("TEST · TUTORIAL SKIPPED","event")
+	elseif op=="testGrantSet" then
+		self.tell("TEST · SET PIECES ADDED","event")
+	elseif op=="testDest" then
+		self.tell(("TEST · REACHED %s"):format(T.planet(E.PLANETS[self.maxDest].key)),"event")
+	elseif op=="testChase" or op=="chaseSet" then
+		self.tell(if self.data.chase then ("CHASING %s"):format(string.upper(self.data.chase)) else "NOT CHASING A SET","event")
+	elseif op=="testForceSkin" or op=="testForceShiny" then
+		self.tell("TEST · NEXT ROLL ARMED","event")
+	elseif op=="look" then
+		sound.play("buy")
+		self:staging()
 	elseif op=="grant" then
 		-- art A7: the Robux purchase cue (the old claim chord until the bank has it)
 		if sound.has and sound.has("robuxOk") then sound.play("robuxOk") else sound.chord("claim") end
@@ -949,6 +1355,8 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	end
 	self:dots()
 	self:planets()
+	self:fuseProduct()
+	self:setChipUpdate()
 	if op~="init" and op~="error" then self:offers() end -- odds sign, price cards and the Roll board follow every snapshot
 	self:render()
 	self:controls()

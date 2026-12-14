@@ -223,10 +223,42 @@ function SM:buildCard()
 	R.reddot(card, false)
 	self.card = card
 	self.cardParts = { icon = icon, title = title, row = row, from = from, to = to, toRing = toRing, bar = bar, fill = fill, head = head, line = line }
+	-- 12-13 (producer, HUD layout v0.3 A, art U-H1): short screens (height < 520, phones in landscape) get the compact card,
+	-- 196 × 52, right of the tile column (x 52, y 14): icon, STAR MAP, the bar and "21% → SATURN" (the Δv numbers are in the
+	-- panel). Desktop keeps the full card at (14, 56).
+	local function place()
+		local short = gui.AbsoluteSize.Y < 520
+		self.compact = short
+		card.Position = if short then UDim2.fromOffset(52, 14) else UDim2.fromOffset(14, 56)
+		card.Size = if short then UDim2.fromOffset(196, 52) else UDim2.fromOffset(282, 84)
+		edge.Size = UDim2.fromOffset(if short then 164 else 250, 2)
+		icon.Position = if short then UDim2.fromOffset(5, 6) else UDim2.fromOffset(7, 7)
+		icon.Size = if short then UDim2.fromOffset(40, 40) else UDim2.fromOffset(70, 70)
+		title.Position = if short then UDim2.fromOffset(52, 4) else UDim2.fromOffset(88, 6)
+		title.Size = if short then UDim2.fromOffset(136, 22) else UDim2.fromOffset(186, 32)
+		title.TextSize = if short then 17 else 26
+		row.Position = if short then UDim2.fromOffset(52, 27) else UDim2.fromOffset(88, 40)
+		row.Size = if short then UDim2.fromOffset(136, 22) else UDim2.fromOffset(186, 40)
+		bar.Position = if short then UDim2.fromOffset(0, 0) else UDim2.fromOffset(24, 6)
+		bar.Size = if short then UDim2.fromOffset(136, 4) else UDim2.fromOffset(134, 6)
+		head.Size = if short then UDim2.fromOffset(12, 12) else UDim2.fromOffset(18, 18)
+		from.Visible, to.Visible = not short, not short
+		line.Position = if short then UDim2.fromOffset(0, 6) else UDim2.fromOffset(0, 20)
+		line.Size = if short then UDim2.fromOffset(136, 16) else UDim2.fromOffset(186, 18)
+		if self.log then self:refreshCard() end
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	place()
 end
 
 function SM:buildPanel()
-	local gui = self.work.gui
+	-- 12-13 (总控): own ScreenGui one DisplayOrder above the HUD, so the STAR MAP card and the HUD red dots can't draw over
+	-- the panel (the HUD is ZIndexBehavior Global). Same size and inset as the HUD, so fit() and the positions are unchanged.
+	local hud = self.work.gui
+	local gui = Instance.new("ScreenGui")
+	gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "StarMapLayer", false, hud.DisplayOrder + 1
+	gui.IgnoreGuiInset, gui.ZIndexBehavior, gui.ScreenInsets = hud.IgnoreGuiInset, hud.ZIndexBehavior, hud.ScreenInsets
+	gui.Parent = hud.Parent
 	local holder = new("Frame", { Name = "StarMapPanel", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromOffset(W0, H0),
 		Visible = false, ZIndex = 5 }, gui)
 	local p = R.panel(holder, nil, {})
@@ -369,15 +401,17 @@ function SM:refreshCard()
 	c.to.ImageColor3, c.to.ImageTransparency = WHITE, 0
 	c.toRing.Visible = true
 	c.head.Visible = true
-	local color, fillX, line
+	local color, fillX, line, short
 	if log.newPlanet then
 		local key = log.newPlanet
 		color, fillX, line = R.GOLD, 1, ("NEW PLANET · %s"):format(T.planet(key))
+		short = ("NEW · %s"):format(T.planet(key))
 		c.to.Image, c.to.ImageColor3 = ART.planets[key] or ART.planets.moon, WHITE
 		c.toRing.Visible = false
 		c.head.Visible = false
 	elseif not nextPl then
 		color, fillX, line = R.GOLD, 1, "NEXT GALAXY · coming soon"
+		short = "NEXT GALAXY"
 		c.to.Image, c.to.ImageTransparency = ART.wormhole, 0
 		c.head.Visible = false
 	else
@@ -386,17 +420,24 @@ function SM:refreshCard()
 		local where = planetName(nextPl.key, maxDest)
 		if built and dv and dv >= need then
 			color, line = R.GREEN, ('<font color="#FFAA2E">READY</font> · Δv %s/%s → %s'):format(T.n(dv), T.n(need), where)
+			short = ('<font color="#FFAA2E">READY</font> → %s'):format(where)
 		else
 			color, line = CYAN, ("Δv %s/%s → %s"):format(dash(dv), T.n(need), where)
+			short = ("%d%% → %s"):format(math.floor(fillX * 100), where)
 		end
 		if not built then color = MUTED end
 	end
 	c.fill.BackgroundColor3 = color
 	c.fill.Size = UDim2.fromScale(fillX, 1)
+	-- 12-13: the compact card (short screens) shows the short line ("21% → SATURN"); its planet icons stay hidden
+	if self.compact then
+		line = short or line
+		c.from.Visible, c.to.Visible = false, false
+	end
 	c.line.Text = line
 	-- card B: white text on the bright card (READY tag is orange via RichText), lighter grey when no rocket, gold stays gold
 	c.line.TextColor3 = if color == MUTED then H("B8C2E0") elseif color == R.GOLD then R.GOLD else WHITE
-	c.line.TextScaled = utf8.len((line:gsub("<[^>]->", ""))) > 24
+	c.line.TextScaled = utf8.len((line:gsub("<[^>]->", ""))) > (if self.compact then 18 else 24)
 end
 
 ------------------------------------------------------------------ panel

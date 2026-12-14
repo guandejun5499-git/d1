@@ -72,6 +72,38 @@ function R.performance(eq)
 	return p
 end
 
+-- C 阶段（12-11）：套装效果写进 plan，服务器判定 / 结算和客户端提示都读 plan 上同一个值，所以两边一致。
+-- active = Workshop.activeSet(台上外观) → {set, n} 或 nil；shiny = 闪光金币加成合计（0.02 / 0.05 每件，看得见的那件）。
+--   plan.set / setPieces / setBonus（2 件起 +E.SET_TWO）/ shinyBonus / setFour（4 件的效果名）
+--   火星 plan.flybyMult；木星 每圈 lap.shards 3 颗；土星 plan.window +；天王星 plan.feverNeed；海王星 plan.catchBoost
+--   不穿套装时只多写 feverNeed / setBonus=0 / shinyBonus，其余和 R.performance 完全一样。
+function R.applySet(p,active,shiny)
+	p.feverNeed, p.setBonus, p.shinyBonus = E.FEVER_NEED, 0, shiny or 0
+	if not (active and active.n>=2 and E.SETS[active.set]) then return p end
+	local s = E.SETS[active.set]
+	p.set, p.setPieces, p.setBonus = active.set, active.n, E.SET_TWO
+	if active.n<4 then return p end
+	p.setFour = s.four
+	if s.four=="flybyX2" then
+		p.flybyMult = s.mult
+	elseif s.four=="shardPlus1" then
+		for _,lap in p.laps do
+			if lap.kind=="lap" then
+				local d = lap.gate-lap.start
+				lap.shards = {}
+				for j,u in s.at do lap.shards[j] = lap.start+u*d end
+			end
+		end
+	elseif s.four=="perfectWindow" then
+		p.window += s.window
+	elseif s.four=="feverNeed" then
+		p.feverNeed = s.need
+	elseif s.four=="catchBonus" then
+		p.catchBoost = s.bonus
+	end
+	return p
+end
+
 -- A5（12-04）：首次飞海王星（存档 seenLevel2 还没置）的那趟，最后一圈结束后在海王星多停 E.L2_TEASER 秒播二级预告，
 -- 返航和落地整体后移（catchWindow 不变）。时长按实际秒数，不 ÷ 发动机速度（最后一道门后狂热已退，时钟倍率 = 1）。
 function R.teaser(p)
@@ -88,7 +120,9 @@ end
 function R.gateCoins(plan,lap,ignition,gate,shards,fever)
 	local feverMult = fever and E.FEVER_MULT or 1
 	if lap.kind ~= "lap" then
-		return math.round(lap.base*plan.coinFactor*ignition*gate*feverMult), 1, 1
+		-- C stage: the 4-piece Mars set doubles flyby gates (not the entry gate); plan.flybyMult is nil otherwise
+		local setMult = if lap.kind=="flyby" and plan.flybyMult then plan.flybyMult else 1
+		return math.round(lap.base*plan.coinFactor*ignition*gate*feverMult*setMult), 1, 1
 	end
 	local order = 1+E.LAP_STEP*(lap.lap-1)
 	local shard = 1+E.SHARD_BONUS*shards
@@ -117,6 +151,9 @@ function R.settle(rows,dust,bracket,result,catchFactor,streak,mult)
 		if r.kind=="flyby" then flyby+=r.coins elseif r.kind=="entry" then entry+=r.coins else laps+=r.coins end
 	end
 	local coinMult,money = mult and mult.coin or 1, mult and mult.money or 1
+	-- C stage: the rocket bonus (2-piece set + shiny pieces) joins the permanent multipliers (Economy.SET_STACK)
+	local rocket = mult and mult.rocket or 0
+	if rocket~=0 then coinMult = if E.SET_STACK=="add" then coinMult+rocket else coinMult*(1+rocket) end
 	if result=="crash" then
 		local floor = 0
 		for _,r in rows do floor += r.floor or 0 end
@@ -127,7 +164,8 @@ function R.settle(rows,dust,bracket,result,catchFactor,streak,mult)
 	local earned = flyby+entry+laps+dust
 	local factor = catchFactor
 	local streakMult = 1+E.STREAK_STEP*math.clamp(streak-1,0,E.STREAK_MAX)
-	local bonus = math.round((bracket.bonus+earned*bracket.share)*factor*streakMult)
+	-- C stage: the 4-piece Neptune set adds to the catch bonus only (mult.catch = 0.40), not to gates or stardust
+	local bonus = math.round((bracket.bonus+earned*bracket.share)*factor*streakMult*(1+(mult and mult.catch or 0)))
 	local subtotal = earned+bonus
 	return {flyby=flyby,entry=entry,laps=laps,dust=dust,bonus=bonus,subtotal=subtotal,coinMult=coinMult,money=money,
 		total=math.round(subtotal*coinMult*money)}
@@ -162,10 +200,94 @@ function R.tooEarly(errorTime)
 	local d=math.abs(errorTime-.04)
 	return errorTime<.04 and d>.5 and d<=.5+E.EARLY_MISS
 end
+--[[
+	12-13 A 引力弹弓（E.SLING_ON 打开时才用；关着时掠过门照旧走 R.gate，航段时刻不变）
+	R.sling(errorTime, window, fever, held, first)：掠过门按住、松手判定。errorTime = 松手时刻 − 门时刻；held = 按住的秒数，
+	  不到 E.SLING.holdMin（只点一下）最多 GREAT；first = 第一次用弹弓，PERFECT 窗口加宽 E.SLING.firstWindow。
+	R.slingSegment(plan, i)：掠过门 i 后面那一段：from = 掠过窗口结束，to = 下一道掠过门的开始（或入轨门 = 转场结束）。
+	R.slingBelt(plan, i)：这一段有没有小行星（E.BELT_ON 关着时都没有；B 上线后火星之后的段有）。
+	R.applySling(plan, i, grade, t)：按判定缩短这一段，返回 info（不缩也返回，给演出用）：
+	  {i, grade, cut, from, len = 原段长, newLen = 缩短后段长, delta = 缩掉的秒数, belt}
+	  t = 判定那一刻的服务器时刻；判得晚、段已经开始时，只缩剩下的部分。delta > 0 时改 plan（R.commitSling）。
+	R.commitSling(plan, info)：把 info.to 以后的所有时刻（后面的门、碎片、返航、落地、预告）提前 info.delta 秒，
+	  记进 plan.slings。服务器和客户端各自对同一个 plan 用同一个 info，所以两边一致。
+	R.showTime(plan, t)：FlightShow 是按发射时的原始航段排的；把服务器时刻 t 换算回原始时间轴（缩短的那段按比例快放）。
+	R.unsling(plan)：复制一份、把缩短撤掉的原始 plan（邻居半路看到时用来排 FlightShow）。
+]]
+function R.sling(errorTime,window,fever,held,first)
+	local grade,k=R.gate(errorTime,window+(if first then E.SLING.firstWindow else 0),fever)
+	if grade=="PERFECT" and (held or 0)<E.SLING.holdMin then grade,k="GREAT",1.5 end
+	return grade,k
+end
+function R.slingSegment(plan,i)
+	local lap,nxt=plan.laps[i],plan.laps[i+1]
+	if not lap or lap.kind~="flyby" or not nxt then return nil end
+	return lap.finish,if nxt.kind=="entry" then nxt.gate else nxt.start
+end
+function R.slingBelt(plan,i)
+	-- 掠过门的序号就是途经星的序号（1 月球 …）；火星（2）起后面那段是小行星带
+	return E.BELT_ON and plan.laps[i]~=nil and plan.laps[i].kind=="flyby" and i>=2
+end
+local SHIFT={"start","gate","finish"}
+local function shift(plan,at,delta)
+	local function move(v) return if v>=at-1e-6 then v+delta else v end
+	for _,lap in plan.laps do
+		for _,f in SHIFT do if lap[f] then lap[f]=move(lap[f]) end end
+		if lap.shards then for j,v in lap.shards do lap.shards[j]=move(v) end end
+	end
+	plan.landStart,plan.duration=move(plan.landStart),move(plan.duration)
+	if plan.teaser then plan.teaser.start,plan.teaser.finish=move(plan.teaser.start),move(plan.teaser.finish) end
+end
+function R.applySling(plan,i,grade,t)
+	if not E.SLING_ON then return nil end
+	local from,to=R.slingSegment(plan,i)
+	if not from then return nil end
+	local cut=E.SLING.cut[grade] or 0
+	local info={i=i,grade=grade,cut=cut,from=from,to=to,len=to-from,newLen=to-from,delta=0,belt=R.slingBelt(plan,i)}
+	if cut<=0 or info.belt then return info end
+	local left=to-math.max(from,t or from)-E.SLING.margin
+	info.delta=math.max(0,math.min(cut*info.len,left))
+	info.newLen=info.len-info.delta
+	if info.delta>0 then R.commitSling(plan,info) end
+	return info
+end
+function R.commitSling(plan,info)
+	if not info or (info.delta or 0)<=0 then return plan end
+	plan.slings=plan.slings or {}
+	for _,s in plan.slings do if s.i==info.i then return plan end end -- 同一道门只缩一次
+	shift(plan,info.to,-info.delta)
+	table.insert(plan.slings,{i=info.i,from=info.from,to=info.to-info.delta,len=info.len})
+	return plan
+end
+function R.showTime(plan,t)
+	local add=0
+	for _,s in plan.slings or {} do
+		if t>=s.to then add+=s.len-(s.to-s.from)
+		elseif t>s.from then return s.from+add+(t-s.from)*s.len/(s.to-s.from)
+		else break end
+	end
+	return t+add
+end
+function R.unsling(plan)
+	if not plan.slings or #plan.slings==0 then return plan end
+	local copy=table.clone(plan)
+	copy.laps={}
+	for k,lap in plan.laps do
+		copy.laps[k]=table.clone(lap)
+		if lap.shards then copy.laps[k].shards=table.clone(lap.shards) end
+	end
+	if plan.teaser then copy.teaser=table.clone(plan.teaser) end
+	for k=#plan.slings,1,-1 do
+		local s=plan.slings[k]
+		shift(copy,s.to,s.len-(s.to-s.from))
+	end
+	copy.slings=nil
+	return copy
+end
 R.FEVER_NEED = E.FEVER_NEED -- PERFECTs in a row for orbit fever (the HUD shows FEVER n/3)
-function R.chain(previous,grade)
+function R.chain(previous,grade,need)
 	local count=if grade=="PERFECT" then previous+1 else 0
-	return count,count>=E.FEVER_NEED -- 12-08: 3 PERFECTs in a row (was 2)
+	return count,count>=(need or E.FEVER_NEED) -- 12-08: 3 PERFECTs in a row (was 2); C stage: plan.feverNeed (4-piece Uranus = 2)
 end
 
 function R.catch(left,win)

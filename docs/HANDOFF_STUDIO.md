@@ -1405,3 +1405,126 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
 - `FirstFlight.client`：`AS.play(...)` 之后调用 `work:foldOnPad()`。
 - `WorkshopView` init 重建台上火箭：不再看 `maxDest>0`，有太阳翼就折起。
 - 太阳翼的碰撞不动（支架合拢角照样按实体件量），只是保证台上姿态是折起的；发射时 LaunchShow 在支架张开后展开。
+
+### [逻辑] 星球套装 A 阶段：数据、存档、外观（12-10，feat/star-map）
+
+- **存档 v3**（`Workshop.initialize`、`Profiles.open`）：
+  - `workshop.skins` = `{ ["nose_mars_0"] = 件数 }`
+  - `workshop.look` = `{ nose = "mars_0" }`
+  - `workshop.padLook` = 组装时 look 的快照，没穿就是 nil
+  - 库存不变式：每件套装件要么在 skins，要么在 look。迁移只补空表，可以重复执行。
+- **命令**：`look`（站点 = 组装舱）。
+  - 参数：`slot = "nose_mars"`、`tier = 闪光等级` 是穿上；`slot = "nose"`、`tier = nil` 是脱下。
+  - 首飞前不允许；全部由服务器按存档校验。
+  - `assemble` 时写 padLook。
+- **TEST**（只在 Studio 里生效，HomeSession 的 testing 列表）：
+  - `testGrantSet(set, shiny)`：送这一套 4 件。
+  - `testWearSet(set, shiny)`：4 件全穿上，缺的件补发，然后组装。
+  - `testWearSet("")`：全部脱下，然后组装。
+- **拼 eq**：`Workshop.rocketEq(tiers, look)` → `{ nose, tank, engine, fins, skin?, shiny? }`。
+  - HomeSession 的 assemble 事件发它。
+  - `public.padLook` 只有套装名和闪光等级，不发 skins。
+  - WorkshopView init 台上重建、HarborView 邻居火箭（外观变了也重建）、Pages BUILD 页全息和槽位 3D 卡都用它。
+- **ModelView**：
+  - `part` 的 id 可以写成 `"tank_2_mars_1"`，走 `RocketKit.part(slot, tier, color, set)`；闪光 > 0 且 `BuildLib.applyShiny` 存在时调用它。
+  - `hologram(parent, staged, color, look)`。
+- **数值**：`Economy.SET_ORDER / SETS / SET_KEYS / SET_TWO / SHINY_LEVELS / SHINY / GRADE_NAMES`，待定数值都标「v0.3 草案，待制作人定」。
+- **依赖美术**：
+  - `AssemblyBay.setHolo` 带上 eq.skin、`setDock` 加 skin / shiny 参数（总控已转美术）。
+  - `B.applyShiny` 由美术实现。
+  - 合并顺序：先合美术分支 feat/rocket-sets-model，再合 feat/star-map。
+
+### [逻辑] 星球套装 B 阶段：Roll 掉落、追套、闪光、出售（12-11，feat/star-map）
+
+- **存档 v4**（`Profiles` data.version=4）：
+  - `workshop.chase` = 正在追的套装名；`skinOffers[slot][k]` = `"mars_0"` 或 false；`skinSold[slot][k]`；`offerShiny[slot][k]` = 0 / 1 / 2。
+  - `workshop.shinyBag` = `{ ["fins_2_1"] = 件数 }`（和 `bag` 分开，旧的 `slot_tier` 解析不用改）；`stagedShiny` / `padShiny` = `{ slot = 等级 }`。
+  - `testForce = { skin, shiny }` 只在 Studio 测试用。
+- **Roll**：`Workshop.apply` 第 7 个参数是第二个随机数（HomeSession 传 `Random.new(seed+1)`），部件档位和保底完全不受影响。
+  - 每台抽闪光（T1 和新手礼物除外）；追的那一套对应的星飞到过（`Workshop.chaseOpen`），就按 `E.SETS[set].drop` 掉套装件，再抽它的闪光。
+  - 抽到超级闪光：服务器 `FireAllClients("superShiny", DisplayName)`，每人至少隔 `E.SUPER_NOTICE_GAP`（10 s）；FirstFlight 弹金色横幅。
+- **新命令**：`buySkin(slot, k)`（站点 = 部件台，揭晓中不可买）、`chaseSet(set 或 "")`（没飞到那颗星 → REACH THAT PLANET FIRST）。
+  - `stage` 接受 `"tank_1"` + 档位 = 放入闪光件；`sell` 认 3 种键（`slot_tier`、`slot_tier_sh`、`slot_set_sh`），台上和组装舱里的件 IN USE；`sellDuplicates` 也处理闪光件和套装件。
+  - TEST：`testChase`（直接设，不查星球）、`testForceSkin`（下次每台都掉）、`testForceShiny(1|2)`。
+- **价格**：`Workshop.partPrice / sellPrice(slot, tier, shiny)`、`skinPrice / skinSell(set, shiny)`；鲲没有价格，不能买卖。
+- **rocketEq(tiers, look, partShiny)**：穿了套装件就用套装件的闪光，没穿才用部件的闪光（只算看得见的那件）。
+- **临时 UI（12-11 制作人「先加临时标签」，等 U-G 排版替换，代码里都标 TEMPORARY）**：
+  - 部件台：套装件小牌 `_TempSkinOffer`（BillboardGui 挂 Cap，偏移要用 `cap.CFrame:VectorToObjectSpace` 转，因为 Cap 是横放圆柱）+ F 键「BUY SET PIECE」。
+  - TEST 面板「ROLL DROPS (TEST)」：MAR / JUP / SAT / URA / NEP / OFF + 三个强制按钮（替代将来的 HUD 追套胶囊，UI 选 B）。
+  - Pages：SELL 页、PARTS / BUILD 页加闪光件和套装件卡（SET 徽章 + 英文标签），槽位名带前缀。
+- **依赖美术**：PartPad 的 `st.shiny` / `st.skin` 外观、U-G 排版、6 级以上揭晓特效（钩子：卡片颜色按 `E.SETS[set].grade`）。
+
+### [逻辑] 星球套装 C 阶段：4 件效果 + 闪光加成（12-11，feat/star-map）
+- **在哪算**：`HomeSession.launch` 里 `Rules.applySet(plan, Workshop.activeSet(w.padLook), Workshop.shinyBonus(Workshop.rocketEq(w.pad, w.padLook, w.padShiny)))`，效果写在 plan 上并随 plan 发给客户端，服务器判定 / 结算和客户端提示读同一份。邻居机器人飞行（FirstFlight.server）没调 applySet，按默认值。
+  - plan 新字段：`set / setPieces / setBonus / shinyBonus / setFour / feverNeed`，火星 `flybyMult`，木星每圈 `lap.shards` 3 个时间点（`E.SETS.jupiter.at`），土星 `window` +0.10，海王星 `catchBoost`。
+  - `Rules.gateCoins` 掠过门乘 `plan.flybyMult`；`Rules.chain(prev, grade, need)`；`Rules.settle` 的 `mult.rocket`（套装 + 闪光）按 `E.SET_STACK` 和机器人 / 图鉴那层叠，`mult.catch` 只乘接住奖金。
+  - 服务器碎片记录键改为 `i*3+j`，收碎片时校验 `lap.shards[j]` 存在、时间差 ≤ 0.9 s、没收过。
+- **生效判定**：`Workshop.activeSet(look)` 件数最多的套装，同数取 `E.PLANET_INDEX` 更大的；不到 2 件 nil；星鲲号（无 planet）不算。`Workshop.shinyBonus(eq)` 累加 `E.SHINY.bonus`。
+- **客户端文字（现有样式，英文在 `Text.SET_FOUR` / `Text.setLine`）**：发射状态栏 `IGNITION … · MARS SET 4/4 · FLYBY COINS x2`；门判定 `x2 MARS SET`、`FEVER n/need`；木星 `STARDUST n/3`（按服务器 shard 事件计数，`shardGot` 发射时清零）；回执加成行 `MARS SET +5%` / `SHINY +x%`，接住行带 `+40%`；FeverFX 退出提示读 `self.need`（FirstFlight 在 `fever:start` 前写入）；BUILD 页 `SetLine`（TEMPORARY，有文字时模型区让出 lineH）。
+- **第 3 颗碎片的位置**：FirstFlight 本地 `shardPoints(body, lap)`，2 颗时仍用 `Orbits.shardPoints`，3 颗按时间比例在轨道上取点、内外交替偏移。
+- **待制作人定**：`E.SET_STACK`（"mul" / "add"）。
+
+### [逻辑] Roll 概率 / 闪光掉率改值 + RollReveal B 接线（12-11，feat/star-map）
+
+- `Economy.BASE_WEIGHT = {49.7, 32, 13, 4.5, 0.8}`（土星起用，12-11 制作人定），`E.SHINY.drop = {0.005, 0.0005}`（12-11 制作人定）。抽档顺序和随机流没变：同种子下木星及以前的结果和保底跟改前逐台一致。
+- `WorkshopView` 的 roll 分支给 `RR.prepare` 传 `partShiny`（w.offerShiny）、`extras`（w.skinOffers → {set, grade = E.SETS[set].grade, shiny}）和 `onExtra(pad, slot, k)` → `View:tempSkinOffer`。RollReveal 自己调 `B.applyShiny`、自己放全屏超级闪光；settleAt 已含套装件弹出 + 0.3 s，购买照旧在 settleAt 开放。
+- 揭晓开始前会拆掉 RollArea 里所有 `_TempSkinOffer`；之后 offers() 再调 tempSkinOffer 是幂等的（同一个 Look 不重建）。美术的 PartPad st.skin 做好后，把 onExtra 和 offers() 里的 tempSkinOffer 换掉即可。
+- HarborView（邻居，lite）没传这些字段：邻居的公开数据里没有 offerShiny / skinOffers。
+
+### [逻辑] 手机只支持横屏（12-12，feat/star-map）
+
+- `StarterGui.ScreenOrientation = LandscapeSensor`（12-11 制作人定）。这是 Studio 属性，不在脚本里，本地没有对应文件。
+- `portrait` 现在按方向判断（`vp.X < vp.Y`），在 WorkshopView.render 和 IndexView.render。锁横屏后实际不会再为真；竖屏分支留着，标「竖屏不支持，待清理」，以后统一删。
+- 横屏矮屏靠 `compact`（`gui.AbsoluteSize.Y < 520`，Pages.bay、bayShares）和 `Pages.place` 的 PhoneScale（面板最低 380 高，不够就整体缩）。手机检查一律横屏，最小看 A06 横屏。
+
+## [逻辑] D1 合成规则 / D2 合成页（12-12 ~ 12-13，feat/star-map）
+
+- **规则**（Workshop）：`fuseSource(key)` 认零件 `slot_tier[_1]`（tier ≥ 2）和皮肤 `slot_set_0|1`；5 件同款 → 闪光等级 +1，费用 `round(基价 × E.SHINY.mergeFee[shiny+1])`，`mergeFee={1,5}` 待制作人定。火箭上、发射台上、装配舱里的件不算。`fuse` 成功后 `w.fused = 产物 key`；`equipFused` 只认这个 key、用一次就清（`E.FUSE_EQUIP=false` 可整块关掉）。`fusable(w, coins)` 返回可合成行和 ALMOST（2–4 件）。
+- **图鉴**（Index）：火箭类 27 张卡 `f_<t>_<v>` / `s_<set>_<v>`，`noteSets` 点亮后永久；星鲲 3 张限定不计总数；`rocketModels` 暂停返回 {}。IndexView 有过渡卡片，D3 换成 SetUI codexCard + IndexRocket。
+- **服务器**（HomeSession）：熔合炉 = `Home_k.FuseStation`（ShopKind="fuse"，Prompt 挂在 `Base.ShopPrompt`），找不到时报 NO FURNACE；合成出超级闪光走 `superShiny` 公告（参数 "fuse"，和 Roll 共用 10 s 间隔，`E.FUSE_NOTICE` 开关）。
+- **客户端**（WorkshopView / Pages）：逻辑自己建 FUSE ProximityPrompt（距离 9，参与 `controls()` 最近优先）；每次快照调 `FuseFX.setProduct`（第一条可合成行的产物，去重）；合成成功调 `FuseFX.play`（pcall），1.25 s 后弹 SetUI.fuseResult。页面 `P.fuse` 用 Fit + UIScale（bodyW / 1060）适配手机。
+- 测试：`testGrantSet(set, shiny)` 每次给该套 4 件各 1；熔合炉前站位 (22.2, 2.5, 134.6)。
+
+## [逻辑] D3 火箭图鉴（12-13，feat/star-map）
+
+- IndexView 的 ROCKETS 页不再用卡片网格，改成 `View:rocketPage(grid)`：按 1920 × 1080 尺寸摆 956 × 612 的表（列头 SetUI.colHead、行头 SetUI.rowTag、27 张 SetUI.codexCard、SetUI.limitedStrip），外层 UIScale 按页宽 / 页高取小值，手机不小于 0.6 再往下滚。
+- 卡状态：点亮 = own；没点亮但能拿 = dim（sub「4 PARTS / 4 SHINY / 4 SUPER」，火箭按已有部位 collect 着色）；拿不到 = lock（原厂按 `Workshop.tierLocks`，星球套装按没到那颗星，只在普通行写「REACH X」，X 未见过时为 ???）。
+- 卡里的火箭：`IndexRocket.new(view, eq)`，eq = 4 个部位同档（星球套装：4 个部位 skin = 套装，档位取 grade 限在 2–5），变体 > 0 加 shiny。
+- 部位拥有：`Index.held(w)`（从 noteSets 拆出，两边共用）+ `Index.cardOwned(id, part, skin)`；WorkshopView 把快照 w 传给 `indexView:update(index, maxDest, w)`。
+- 点卡弹 `SetUI.detail`（挂在 body，按高度缩小），X 或下一次刷新关闭。
+- 星鲲 3 张固定 dim「EVENT」，没模型（E 阶段再接）。
+
+## [逻辑] D4 追套胶囊 + CHOOSE A SET 弹窗（12-13，feat/star-map）
+
+- WorkshopView `setChipBuild`：`SetUI.chip` 和 `SetUI.setPopup` 各放在一个全屏层（`SetChipLayer` z 4 / `SetPopupLayer` z 60），层上 UIScale = min(屏宽 / 基准宽, 屏高 / 基准高)，限在 0.4–1（基准：胶囊 1400 × 800，弹窗 1140 × 720），层尺寸 1/s 保证仍铺满屏。
+- 胶囊状态（`setChipData`）：没追 = none（红点）；开放套数 > `w.setsSeen` = new；4 个部位都有该套件（任意闪光，背包 / 组装舱 / 台上）= done；否则 chasing。同一套的部位新亮起时 `chip:pop(slot)`。
+- 显示：`controls()` 里判断——到过至少一颗套装星球、不在飞行 / 页面 / 图鉴 / 星图里、人在 Roll 区（任一部件台的 Prompt 范围内或 FREE ROLL 范围 13 内）。不跟 busy 走（否则每次 Roll 都会滑出滑入）。离开 Roll 区弹窗也关。
+- 弹窗（`setPopupFill`）：已开放的星球套装 + 下一套锁卡（REACH X）+ SetUI 自带 NONE；卡里 `IndexRocket.new(view, 整套 eq, {state="lit"})`。选卡 → `chaseSet(key 或 "")`（选当前这套就只关），0.3 s 后关；打开时若有没看过的套装发 `seeSets`。
+- 测试：TEST 面板「ROLL DROPS」一行原来的追套按钮换成 REACH MAR / JUP / SAT / URA / NEP（`testDest`，Workshop.applyTest 设 `data.maxDest`，HomeSession 只在 Studio 放行）。`testChase` 命令还在，没按钮。
+- Studio 设备模拟里 `user_mouse_input` 的坐标是截图坐标（不是 GUI AbsolutePosition），桌面两者恰好一致。
+
+## [逻辑] 图鉴 / 星图面板独立 ScreenGui（12-13）
+
+- `FirstFlightHUD` 是 ZIndexBehavior Global，面板（ZIndex 5）和 HUD 元素（STAR MAP 卡 4–12、红点 = 父 ZIndex + 8）同层比 ZIndex，矮屏上会透出。
+- 现在 IndexView 的 `IndexPanel` 在 `PlayerGui.IndexLayer`，StarMap 的 `StarMapPanel` 在 `PlayerGui.StarMapLayer`，两者 DisplayOrder = HUD + 1，IgnoreGuiInset / ZIndexBehavior / ScreenInsets 照抄 HUD，所以 AbsoluteSize 和位置不变。`Pages.summary` 的 gui 参数随之改成 IndexLayer。
+- 测试脚本里找面板的路径要改：`PlayerGui.IndexLayer.IndexPanel`、`PlayerGui.StarMapLayer.StarMapPanel`。
+
+- [逻辑] 12-13 补充：StarMap `buildCard` 里的 `place()` 按 HUD 高度摆卡：高 < 520 时 (98, 56)，否则 (14, 56)，挂在 HUD 的 AbsoluteSize 变化上。左侧磁贴列（WorkshopView 第 232 行，x 14、宽 74、y 36% 起每个间隔 100）不动。
+
+## [逻辑] 套装件一台一件、加成相加、公告时机、邻居揭晓（12-13）
+
+- 存档：套装台 `w.offers[slot][k] = 0`，`w.skinOffers[slot][k] = "mars_1"`，`w.offerShiny` 是台上那件的闪光，`w.sold` 两种都用；`w.skinSold` 删掉（`Workshop.initialize` 看到旧字段就把旧的额外掉落丢掉）。
+- Roll 顺序：`rollSets`（rng2：每台按追的那套掉率 → 套装件闪光）→ `roll`（rng：每台照常抽部件，套装台丢掉这件、pity / legend 不记）→ `rollExtras`（rng2：剩下部件台的闪光）。
+- 共用函数：`Workshop.padItem`、`Workshop.beamTier`、`Workshop.revealSettle`（照抄 RollReveal 的 1.2 / 0.06 / 0.2 / +0.3 / +0.45 / +0.3，美术改节奏要同步）。
+- 购买：`buy` 和 `buySkin` 同一分支，买台上那件。客户端套装台的 Prompt 文字是「SUPER SHINY MARS NOSE · 7,500」；`_TempSkinOffer` 只是告示牌（台上高 4.2），没有自己的 Prompt 了。
+- 揭晓：`RR.ONE_PER_PAD == true` 时传 `results = beamTier`、`extras = {set, grade, shiny, replace = true}`；否则套装台传 `false`。HarborView 邻居揭晓同一套数据，加 `neighbour = true`，并先 `Parts.setRows`。
+- 公告：HomeSession Roll 出超级闪光后 `task.delay(Workshop.revealSettle(w))` 再 `FireAllClients("superShiny", name, "roll")`；10 s 节流在排期时就记。
+- `Activity` 属性新增 `offerShiny`、`skinOffers`。
+- 经济模拟：`python tools/economy/m2_economy.py --sets`（m2_sets_report.md）。
+
+- [逻辑] 12-13 补：揭晓数据统一走 `Workshop.revealData(w, onePerPad, rows)` → `results, partShiny, extras`（套装台 partShiny = 0，闪光在 extra.shiny，否则特效放两次）。RollReveal 也认 `partSet`，但两种都传时以 extras 为准，逻辑只传 extras + onExtra。onExtra：自家 `View:setPiecePad`，邻居 `neighbourSetPad`；`PartPad.SKIN == true` 时 setState(offer / sold + skin, tier = 品级光柱档位)，否则自家用临时告示牌、邻居 idle。
+
+## [逻辑] 手机横屏 HUD 版式 v0.3 A（12-13）
+
+- 判断矮屏统一用 HUD `AbsoluteSize.Y < 520`，每个文件各自监听 AbsoluteSize 重排：WorkshopView `placeHud`（磁贴 + Buff）、`chipLayerFit`（追套胶囊层）；StarMap `place`（紧凑卡）；Notice `N:short()` / `N:top()`；FirstFlight `placeCoins` / `placeCancel`；HarborView `place`（NEIGHBORS）。
+- 追套胶囊：`View.chipRest` 是胶囊在层里的落位（PC −74；矮屏 −8 ÷ 缩放）；层属性 `ChipFixed`（矮屏 Vector2(240, 44)）+ `SetUI.CHIP_FIXED` 开关，见共享笔记 logic_hud_short_chip.md。
