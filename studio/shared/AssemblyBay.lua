@@ -9,6 +9,9 @@
 	  tier = nil 清空，显示青色虚线空位框。墙上铭牌跟着变（11-25）：空位 = 深色牌写部位名「空位」；
 	  放入后 = 和 Roll 台价格卡同一套稀有度配色（基础灰 / 高级蓝 / 精英金渐变），写级别 + 部件名。
 	AB.setHolo(bay, eq, homeColor)：转台上的青色全息按当前组合重建（缺的部位用基础件、更淡），客户端自转。
+	  12-10：eq.skin / eq.shiny 一起带上（只带已放入的部位），全息里也能看到套装外观。
+	AB.setDock(bay, i, tier, homeColor, skin, shiny)（12-10 加后两个参数，可省略）：skin = 套装 id（如 "mars"）时放套装外观件；
+	  shiny = 0 / 1 / 2（原版 / 闪光 / 超级闪光），B.applyShiny 做好之前忽略，不报错。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -153,7 +156,12 @@ function AB.drawLabel(dk, slot, tier)
 	return sg
 end
 
-function AB.setDock(bay, i, tier, homeColor)
+-- 闪光后处理（M-G3）：B.applyShiny 还没做时什么也不做
+local function shine(model, level)
+	if level and level > 0 and type(B.applyShiny) == "function" then B.applyShiny(model, level) end
+end
+
+function AB.setDock(bay, i, tier, homeColor, skin, shiny)
 	local dk = bay.Docks:FindFirstChild("Dock_" .. i)
 	if not dk then return end
 	AB.drawLabel(dk, AB.SLOTS[i], tier)
@@ -170,7 +178,13 @@ function AB.setDock(bay, i, tier, homeColor)
 	-- 部件竖立在托盘中心，整体缩到 2.3 studs 以内；DockPoint 的本地 +Z 朝舱内（部件舷窗朝舱门方向）
 	local base = point.WorldCFrame
 	local d
-	if slot == "nose" then
+	if skin and slot ~= "fins" then
+		d = B.skinPart(slot, tier, skin, base, dk, homeColor or hex("3BD85C"))
+	elseif skin then
+		d = B.model("FinsDock", dk)
+		B.cylAt(4, 0, 4, base * CFrame.new(0, -1.5, 0), { Name = "Core", Color = B.C.graphite2 }, d)
+		B.skinPart("fins", tier, skin, base, d, homeColor or hex("3BD85C"))
+	elseif slot == "nose" then
 		d = B.nose(tier, base, dk)
 	elseif slot == "tank" then
 		d = B.tank(tier, base, homeColor or hex("3BD85C"), dk)
@@ -181,8 +195,9 @@ function AB.setDock(bay, i, tier, homeColor)
 		B.cylAt(4, 0, 4, base * CFrame.new(0, -1.5, 0), { Name = "Core", Color = B.C.graphite2 }, d)
 		B.fins(tier, base, d)
 	end
+	shine(d, shiny)
 	for _, x in ipairs(d:GetDescendants()) do
-		if x:IsA("Model") then CS:RemoveTag(x, "SpinFX") end
+		if x:IsA("Model") and x.Name ~= "ShinyGlint" and x.Parent.Name ~= "ShinyRings" then CS:RemoveTag(x, "SpinFX") end -- 闪光环照转
 	end
 	local _, size0 = d:GetBoundingBox()
 	d:ScaleTo(AB.DOCK_FIT / math.max(size0.X, size0.Y, size0.Z))
@@ -191,6 +206,8 @@ function AB.setDock(bay, i, tier, homeColor)
 	B.decoAll(d)
 	d.Name = "DockPart"
 	d:SetAttribute("Tier", tier)
+	d:SetAttribute("Skin", skin)
+	d:SetAttribute("Shiny", shiny)
 end
 
 function AB.setHolo(bay, eq, homeColor)
@@ -203,6 +220,16 @@ function AB.setHolo(bay, eq, homeColor)
 	base = base or (bay:GetPivot() * CFrame.new(0, 1.7, 0))
 	local full = {}
 	for _, s in ipairs(AB.SLOTS) do full[s] = eq[s] or 1 end
+	-- 12-10：套装外观 / 闪光只带已放入的部位（缺的部位仍是淡淡的基础件）
+	if type(eq.skin) == "table" or type(eq.shiny) == "table" then
+		full.skin, full.shiny = {}, {}
+		for _, s in ipairs(AB.SLOTS) do
+			if eq[s] then
+				full.skin[s] = type(eq.skin) == "table" and eq.skin[s] or nil
+				full.shiny[s] = type(eq.shiny) == "table" and eq.shiny[s] or nil
+			end
+		end
+	end
 	local holo = B.rocket(full, homeColor or hex("3BD85C"), base, bay)
 	holo.Name = "HoloPreview"
 	B.holo(holo, B.C.cyan)

@@ -19,7 +19,9 @@ local cues={
 	sell={135483737426662,2.1,.36,3}, padRise={9119992547,.7,.30,2},
 	kunCall={92777055952573,.35,.55,1}, kunHorn={81435732851200,.5,.55,1}, skim={9119379402,1.6,.38,2},
 	planetUnlock1={81435732851200,.8,.50,1}, planetUnlock2={81435732851200,.9,.50,1}, planetUnlock3={81435732851200,1,.50,1}, planetUnlock4={81435732851200,1.1,.50,1},
-	legendary={81435732851200,1.5,.55,1}, robuxOk={135483737426662,1.5,.45,1},
+	legendary={81435732851200,1.5,.55,1}, superShiny={81435732851200,1.75,.58,1}, robuxOk={135483737426662,1.5,.45,1},
+	-- 12-08 狂热 PERFECT 加强：重低音冲击、冲刺「嗖」、第 3 / 6 / 9… 次的升级音（占位，换正式资源时名字不变）
+	feverBoom={impact,.5,.6,2}, whoosh={9119379402,2.1,.42,2}, feverLevel={81435732851200,1.2,.42,4},
 }
 local Bank={}
 -- 12-04 anti-clipping: every cue goes through one SoundGroup with a compressor, each cue has a copy limit,
@@ -74,8 +76,16 @@ end
 function Bank.chord(name)
 	for i,r in {1,1.25,1.5} do task.delay((i-1)*.10,Bank.play,name,nil,r) end
 end
+-- 升级音：四个音一级比一级高，step = 第几级（1 = 连击 3，2 = 连击 6 …），每级整体再高一点
+function Bank.level(step)
+	local base=1+.08*math.min((step or 1)-1,6)
+	for i,r in {1,1.26,1.5,2} do task.delay((i-1)*.07,Bank.play,"feverLevel",nil,base*r) end
+end
 local generation=0
 local playing=false
+local fillUntil=0
+-- 鼓点过门：接下来约 0.5 s，节拍里每个半拍都打军鼓，音高逐个升
+function Bank.feverFill() fillUntil=os.clock()+.5 end
 function Bank.fever(on)
 	if playing==on then return end
 	playing=on
@@ -86,7 +96,13 @@ function Bank.fever(on)
 	task.spawn(function()
 		local step=0
 		while generation==id do
-			Bank.play(step%4==2 and "snare" or "kick")
+			if os.clock()<fillUntil then
+				local k=1+.12*((step*2)%8)
+				Bank.play("snare",nil,k)
+				task.delay(.125,function() if generation==id then Bank.play("snare",nil,k*1.12) end end)
+			else
+				Bank.play(step%4==2 and "snare" or "kick")
+			end
 			Bank.play("arpeggio",nil,({1,1.25,1.5,2})[step%4+1])
 			step+=1 task.wait(.25)
 		end

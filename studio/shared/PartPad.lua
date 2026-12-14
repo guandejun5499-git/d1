@@ -9,6 +9,10 @@
 	  { mode = "sold" }                    已售出：环灯熄灭、SOLD 卡
 	  { mode = "gift", tier, name? }       新手礼物已进背包（12-07 W1）：部件和环灯同 offer，卡片换成绿色「FREE GIFT · IN YOUR BAG」，无价格、无 NEED；
 	                                        offer ↔ gift（tier、lite、homeColor 相同）只换卡，部件不动；属性 State = "Gift"
+	  { mode = "offer", tier, skin = "mars", shiny?, name?, price? }  12-13 一台一件（P.SKIN = true）：台上是套装件（PartsSets，带闪光材质），
+	                                        不建部件；tier = 光柱档位（环灯 / 卡片颜色）；光柱直接是常驻标记（揭晓的大特效在 RollReveal 品级爆点里）；
+	                                        模型仍叫 Display（买下缩小、幂等判断照旧），属性 Skin = 套装名；sold 不需要 skin
+	  st.shiny（可选 0 / 1 / 2）：台上那件（部件或套装件）加闪光外观（B.applyShiny，同一件只加一次）
 	  opts.homeColor（燃料舱家园色带）、opts.lite（邻居简化版：不挂卡片、光柱、点光源）
 	悬浮部件带 SpinFX 标签（客户端自转）。
 	12-05 幂等（逻辑会话要求）：状态键存在属性 StateKey 上（mode / tier / name / price / need / lite / homeColor）。
@@ -35,6 +39,7 @@ local CS = game:GetService("CollectionService")
 local RS = game:GetService("RunService")
 
 local P = {}
+P.SKIN = true -- 12-13：认 st.skin（套装件上台）。逻辑看到它才传 skin，并去掉临时告示牌 _TempSkinOffer
 P.SLOTS = { "nose", "tank", "engine", "fins" }
 P.SLOT_NAMES = { nose = "NOSE", tank = "TANK", engine = "ENGINE", fins = "FINS" }
 P.NAMES = {
@@ -434,11 +439,21 @@ end
 
 ------------------------------------------------------------------ 悬浮部件
 -- 部件正面（舷窗）朝出生点一侧：FACE = 台心转 180°
-function P.display(slot, tier, PC, homeColor, parent, floatY)
+-- skin（可选）= 套装名：建套装件（高度按 3 档，反正要缩到 FLOAT_H），尾翼同样配一根石墨芯
+function P.display(slot, tier, PC, homeColor, parent, floatY, skin)
 	floatY = floatY or P.FLOAT_Y
 	local FACE = PC * CFrame.Angles(0, math.pi, 0)
 	local d
-	if slot == "nose" then
+	if skin then
+		if slot == "fins" then
+			d = B.model("FinsDisplay", parent)
+			B.cylAt(4, 0, 4, FACE * CFrame.new(0, -1.5, 0), { Name = "Core", Color = C.graphite2 }, d)
+			B.skinPart("fins", 3, skin, FACE, d, homeColor or hex("3BD85C"))
+		else
+			d = B.skinPart(slot, 3, skin, FACE, parent, homeColor or hex("3BD85C"))
+		end
+		d:SetAttribute("Skin", skin)
+	elseif slot == "nose" then
 		d = B.nose(tier, FACE, parent)
 	elseif slot == "tank" then
 		d = B.tank(tier, FACE, homeColor or hex("3BD85C"), parent)
@@ -641,6 +656,7 @@ function P.buildPad(PC, slot, parent, name, opts)
 end
 
 ------------------------------------------------------------------ 状态切换
+local PSets -- 套装件库 PartsSets（第一次用到再 require）
 local function clear(pad)
 	local d = pad:FindFirstChild("Display")
 	if d then d:Destroy() end
@@ -759,6 +775,7 @@ end
 local function keyOf(st, opts)
 	local hc = opts.homeColor
 	local kind = (st.mode == "offer" or st.mode == "gift") and "part" or st.mode
+	if kind == "part" and st.skin then kind = "skin:" .. st.skin .. ":" .. tostring(st.shiny or 0) end -- 套装件的闪光在建模时加，算进 body
 	local body = table.concat({ kind, tostring(st.tier), opts.lite and "lite" or "", typeof(hc) == "Color3" and hc:ToHex() or tostring(hc) }, "|")
 	return body .. "|" .. st.mode .. "|" .. tostring(st.name) .. "|" .. tostring(st.price) .. "|" .. tostring(st.need), body
 end
@@ -779,8 +796,22 @@ function P.setState(pad, st, opts)
 	local prevState = pad:GetAttribute("State")
 	local mode = st.mode
 	local part = mode == "offer" or mode == "gift" -- 台上有悬浮部件
+	local skin = nil -- 套装件（P.SKIN）：只在 offer 上；套装名不认识就退回部件外观并警告
+	if mode == "offer" and type(st.skin) == "string" then
+		if PSets == nil then
+			local ok, m = pcall(require, script.Parent.PartsSets)
+			PSets = ok and m or false
+		end
+		if PSets and PSets.has(st.skin) then
+			skin = st.skin
+		else
+			warn("PartPad: unknown set skin " .. tostring(st.skin))
+		end
+	end
+	local shiny = part and tonumber(st.shiny) or 0
 	if mode == "offer" then
 		st = table.clone(st)
+		st.skin = skin
 		st.name = st.name or P.NAMES[slot][st.tier]
 		st.price = st.price or P.PRICES[slot][st.tier]
 	elseif mode == "gift" then
@@ -794,9 +825,14 @@ function P.setState(pad, st, opts)
 	local att = cap and cap:FindFirstChild("CardAnchor")
 	local intact = (not part or pad:FindFirstChild("Display") ~= nil)
 		and (opts.lite or mode == "idle" or (att ~= nil and #att:GetChildren() > 0))
+	local function shineOn() -- 部件的闪光不算进 body（RollReveal 揭晓时已经加过），这里补加；同一件只加一次
+		local d = pad:FindFirstChild("Display")
+		if d and shiny > 0 and B.applyShiny then B.applyShiny(d, shiny) end
+	end
 	if prevKey and intact then
-		if prevKey == key then return end
+		if prevKey == key then shineOn() return end
 		if part and prevKey:sub(1, #body + 1) == body .. "|" then -- 同一件部件：只换卡（lite 不挂卡，只改属性）
+			shineOn()
 			if not opts.lite then hangCard(pad, cap, PC, st, compact) end
 			pad:SetAttribute("State", stateName(st))
 			pad:SetAttribute("StateKey", key)
@@ -825,13 +861,15 @@ function P.setState(pad, st, opts)
 
 	-- 悬浮部件
 	if part then
-		P.display(slot, st.tier, PC, opts.homeColor, pad, top + 0.45)
+		P.display(slot, st.tier, PC, opts.homeColor, pad, top + 0.45, skin)
+		shineOn()
 	end
+	pad:SetAttribute("Skin", skin)
 
 	-- 价格卡 / 光柱（简化版不挂）
 	if not opts.lite and mode ~= "idle" then
 		hangCard(pad, cap, PC, st, compact)
-		if part and st.tier >= 3 then elitePillar(cap, ring, PC, top, prevState ~= ("Tier" .. st.tier) and prevState ~= "Gift", st.tier) end
+		if part and st.tier >= 3 then elitePillar(cap, ring, PC, top, not skin and prevState ~= ("Tier" .. st.tier) and prevState ~= "Gift", st.tier) end
 	end
 	pad:SetAttribute("State", stateName(st))
 	pad:SetAttribute("StateKey", key)

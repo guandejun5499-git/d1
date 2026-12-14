@@ -4,7 +4,7 @@
 	  返回 Model「OddsSign」；opts.lite = 邻居简化版（不建牌面文字）。
 	OB.set(sign, odds, luck)：odds = { p1, …, p5 }（0–1，第 1–5 档：BASIC / ADVANCED / ELITE / EPIC / LEGEND），luck = 当前总幸运倍率。
 	  标题「CHANCES」，底行「LUCK 1.25x」，五行 = 色块 + 档名 + 进度条 + 百分比（xx.x%）。付费随机物品要公示概率，牌子永远显示当前值。
-	OB.DEFAULT：幸运 1x 时的五档概率（Economy.BASE_WEIGHT 换算：48.8 / 32 / 13 / 5 / 1.2）。
+	OB.DEFAULT：幸运 1x 时的五档概率（Economy.BASE_WEIGHT 换算：49.7 / 32 / 13 / 4.5 / 0.8，12-11 制作人定）。只管建造时的初始牌面，运行时逻辑用 Workshop.odds 刷新。
 	12-03 用户「展示牌保持一致、简洁明了」：外观统一成 RollBoard / Catcher 牌同款——深蓝面板 + 青色霓虹边框呼吸（PulseFX）、
 	  居中标题「CHANCES」、一块圆角行底里五档（色点 + 档名 + 进度条 + 百分比），底部一行三叶草「LUCK 1.25x」。纯公示，没有按钮。
 	  节点名不变（Root / Luck / Row1–5 / Bar.Fill / Pct），OB.set 改成递归查找。
@@ -29,7 +29,7 @@ OB.TIERS = {
 	{ name = "EPIC", color = hex("A45CFF") },
 	{ name = "LEGEND", color = hex("FF9A2E"), rainbow = true },
 }
-OB.DEFAULT = { 0.488, 0.32, 0.13, 0.05, 0.012 }
+OB.DEFAULT = { 0.497, 0.32, 0.13, 0.045, 0.008 }
 OB.TILT = math.rad(20)
 OB.W, OB.H, OB.BOTTOM = 5.6, 3.4, 1.0
 

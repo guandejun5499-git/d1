@@ -1405,3 +1405,158 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
 - `FirstFlight.client`：`AS.play(...)` 之后调用 `work:foldOnPad()`。
 - `WorkshopView` init 重建台上火箭：不再看 `maxDest>0`，有太阳翼就折起。
 - 太阳翼的碰撞不动（支架合拢角照样按实体件量），只是保证台上姿态是折起的；发射时 LaunchShow 在支架张开后展开。
+
+## [美术] 12-10 星球套装第一期 M-G1 + 专属尾焰 F-G1（feat/rocket-sets-model）
+
+- **接口**：`eq.skin = { nose = "mars" | "jupiter", tank = …, engine = …, fins = … }`，可选、可只填部分槽位；不填 = 原厂外观。外观套在任意档位上，高度沿用 `B.*_H[档位]`（AssemblyShow 不用改）。4 件同套 → `PartsSets.fullSet` 返回套装名 → 专属尾焰。
+- **模块**：`OrbitShared.PartsSets`（新，美术）：`PS.build(B, slot, set, tier, cf, parent, homeColor)`；`PS.TEX` 贴图表（id 为 0 时跳过 Texture / Beam 贴图）；`PS.FIN` 尾翼轮廓。`BuildLib.skinPart`、`B.rocket` 的 `part()` 路由；零件属性 `Skin_<slot>`。
+- **RocketKit**：`K.FLAME_SET`、`K.setExtras`（火星黑烟 + 火山弹，木星 3 道闪电 Beam + 火花）、`K.layoutExtras`（随 setFlame 缩放，彩虹狂热时关掉）；`K.part(slot, tier, homeColor, skin)` 单件模型（卡片 / ViewportFrame 用）。
+- **Studio 专用模板**（不归 Rojo，同 ConeTemplate）：`RocketAssets.SetFrustum46 / SetFrustum72`（截顶锥，轴在本地 X，Size = (高, 底径, 底径)，CFrame 绕 Z 90°）、`SetFin_mars / SetFin_jupiter`（属性 Origin，摆放 = `PS.finFrame(cf, d) * Origin`，翼面是本地 ±X → 贴图面 Left / Right）。重建跑 `WorldBuild.B21_set_templates`。
+- **验收台** `_G1Review`（`WorldBuild.B22_g1_review`）：世界 x −106…−36、z 223…257，东沿贴 M1 台，Play 可走到。
+- **待办**：4 张贴图（`art/textures/rocket_sets/` tx_lava_crust / tx_lava_crack / tx_jup_bands / fx_bolt）待用户确认上传后填 `PS.TEX`。
+- **注意**：ViewportFrame 不渲染 Beam，`K.stripFX` 也会剥掉粒子 → 卡片里靠 Neon 件和贴图撑外观；单件发光件 ≤ 9。
+- **12-10 细节优化后补充**：PartsSets 新增 `ellipsoid`（SpecialMesh 球体椭球）和 `zigzag`（发光折线闪电，PulseFX 快闪，ViewportFrame 可见）。等离子球壳不能用 Glass（Glass 后面的透明件 / Beam 不渲染）。Beam 贴 `fire_main.dds` 几乎全透明，喷发焰 Beam 不贴图。RocketKit：`FLAME_SET.mars.eruption`、`FLAME_SET.jupiter.storm / cloud`；SetExtras 里火星 EruptionBurst / LavaBombs / LavaDrips / 两个 BlackSmoke（挂在 SmokeL / SmokeR 附件上），木星 4 道两段折线闪电 `StormBolt<i>a/b` + `Vortex`（13 朵云团，SpinFX，layoutExtras 保留已转角度）。
+- **12-10 火山口鼻锥熔岩改版**：`MARS.nose` 用 `lavaCrack`（沿 `fsurf` 折线点、按 `surfN` 法向贴面的两层 Neon 细条 LavaCrack / LavaCore）画锯齿熔岩裂纹，口沿 RimGlow 环 + LavaPool / LavaCore 平盘，底座 BaseGlow。不依赖贴图，ViewportFrame 卡片可见。
+- **12-10 套装贴图 ID**：crust 114813995583016、crack 73024446067952、bands 94321305319442、bolt 137678298334846（`PartsSets.TEX`）。坑：`B.cylAt` / frustum 是横躺转 90° 的零件，侧面 Texture 的 U 轴朝上，带方向的贴图要先在图上转 90°（`tx_jup_bands_v.png`，待上传）。
+- **12-10 云带方向已修**：`TEX.bands` = 135983402033340（`tx_jup_bands_v`，给圆柱 / 圆台侧面），`TEX.bandsFlat` = 94321305319442（原方向，给尾翼 ±X 面）。
+- **12-10 套装贴图第二版**：`TEX.crack` = 86029731996929（tx_lava_crack2）、`TEX.bands` = 122542888736686（tx_jup_bands2_v）、`TEX.bandsFlat` = 135951792430060（tx_jup_bands2）。第一版 crack 73024446067952 / bands 94321305319442 / bands_v 135983402033340 已不用。
+- **12-10 等离子球闪电**：`JUP.tank` 球内 = PlasmaDeep（2E2378，T 0.5）+ Plasma 模型（Electrode / ElectrodeGlow / ElectrodeHalo + 8 道 `zigzag` 闪电 + 分叉 + StrikeDot + 6 道 Filament Beam），SpinFX 1.6。单件约 60 个 Neon 细条，交付前按性能预算复查，必要时减到 6 道。
+- **12-10 比例 / 发动机改版**：`JUP.tank` capH = clamp(H×0.1, 0.5, 0.9)、球径 min(4.1, 空间 − 0.3)；`JUP.engine` 短颈 + 三道 Coil / CoilEdge（46 截顶锥喇叭）；`MARS.engine` 改为三联火山喷口（Slab + 3 × Volcano，粒子挂在不旋转的 MouthFX 挂点上，方向按世界坐标）。显示名 mars.engine = "Triple Volcano Engine"。
+- **12-10 木星玻璃球**：`JUP.tank` 球径 gd = min(4.6, H − 2)（比舱盖略宽；5.2 用户嫌过大），capH = max(0.5, (H − 1 − gd) / 2)。
+- **12-10 [美术] M-G2 第二期套装件（土星 · 星环 / 天王星 · 冰晶 / 海王星 · 深渊，按原画 A-G4 定稿）**：
+  - 新模块 `OrbitShared.PartsSets2`（40953 / 745537691）：`return function(PS, H, BUILD)`，由 `PartsSets` 在 `BUILD = { mars, jupiter }` 之后调用，往 `PS.SETS / NAMES / TIER / FIN / TEX` 和 `BUILD` 里加三套；`H` 是 PartsSets 的内部工具（pulse / spin / glowPart / beam / vein / texture / emitter / ellipsoid / frustum / finPlate / SIDES / FSIDES）。PartsSets 47182 / 523519878。品级：土星传说 5、天王星 / 海王星神话 6。
+  - 新增 CSG 模板（`21_set_templates.lua`，Studio `WorldBuild.B21_set_templates` 7718 / 661315618，已跑）：SetFrustum85、SetHex40（六棱台，上下比 0.405）、SetHex100（六棱柱）、SetCrystal（六棱冰晶）、SetRing90 / 96 / 70（圆环，外径 4、厚 1）、SetFin_neptune（蝠鲼翼）。六棱件边心距 2，两角在本地 ±Z、两平行边在本地 ±Y，要正对观察者转 π/6。
+  - 环（土星环、冰环、星环）用同心圆环 CSG 叠 4 层（R / 0.9R / 0.81R / 0.729R），侧看是薄片，俯看有色带。
+  - 尾焰 `RocketKit.K.FLAME_SET`：saturn（金 FFD66B + 冰晶 SetSparkles / IceShards）、uranus（冰蓝 6FDCEB + SnowFlakes / FrostMist）、neptune（深蓝 2F6BFF + 9 条 Tentacle Beam + Bubbles）。RocketKit 33922 / 109655264（LF 计）。
+  - 验收台 `23_g4_review.lua` → `_G4Review`（`WorldBuild.B23_g4_review` 5402 / 60334876）：世界 x −176…−106、z 220…260，甲板东沿和 `_G1Review` 西沿在 x −106 对接；三排各 4 件 + 三枚整箭（尾焰点着）+ 比例人。`22_g1_review.lua` 只建火星 / 木星（5562 / 45832958）。
+  - 坑：Glass 会把后面的半透明件和 Beam 藏掉 → 海王星玻璃舱、水母伞用 SmoothPlastic 半透明；天王星冰块 Glass 叠在发光舱芯外几乎看不见 → 改 Ice 材质 T 0.4。
+  - 客户端不支持、已替代的原画动效：贴图 UV 滚动（改 Beam 自带滚动 / SpinFX 转动）、水母伞呼吸（BreatheFX 对火箭 ScaleTo 有风险，改 PulseFX 心脏脉动）、触手摆动、翼尖拍动（静态 S 形 + 脉动亮点）。
+  - **7 张贴图待用户确认上传**（`art/textures/rocket_sets/`，脚本 `tools/art/rocket_sets_g4_textures.py`）：tx_sat_bands_v、tx_sat_rings、tx_ice_crack、tx_wave、tx_wave_v、tx_jelly、tx_abyss_skin；`TEX` 里对应 ID 先留空，零件照建、只是没贴图。
+- **12-10 [美术] G4 套装贴图已上传**（用户确认）：`PartsSets2.TEX` = tx_sat_bands_v 107020867511906、tx_sat_rings 130487844023427、tx_ice_crack 72875267153877、tx_wave 71124149242602、tx_wave_v 138328919132142、tx_jelly 137687820537034、tx_abyss_skin 98106239610750。PartsSets2 41146 / 917372207，Studio 一致，`_G4Review` 已重建（7 种贴图全部挂上）。
+- **12-10 [美术] G4 用户反馈第一轮 + 三套尾焰加强**：
+  - 天王星 Play 爆亮：Lighting Bloom 阈值 1.35，大面积亮青 Neon（舱芯 4FD8E8）+ 亮度 2–2.5 的点光源打在纯白 Snow / Ice 上 + 白色雾粒子叠加会糊成白光。改：舱芯 Neon 降到 2A9FBF、冰块 9AD6EA T 0.45、雪 D6ECF5（`C.snowS`）、点光源 0.8 / 8 格、雾粒子去自发光（light 0）、减量缩小、喷口光盘 6FDCEB T 0.35、尾翼冰芯 / 芯线降色。规范：Play 里 Neon 大面积用中低亮度色，白色材质旁的点光源 ≤ 1。
+  - 冰晶簇鼻锥 → 晶体：Glass 5FC4DE T 0.22 + Reflectance 0.3（反射夜空，显得像宝石），三根大晶体各描 6 条竖棱 + 6 条尖棱（白细条 T 0.35，不发光），芯线改暗青 Neon。
+  - 三叉戟：戟身 Metal A9B8D0 + Reflectance 0.25，三个戟尖改 Neon 3BE6FF（`SpearTip`），底座 12286E 深蓝（浪花贴图透明 0.45），戟尖点光源 1。
+  - 蝠鲼翼：改为左右各一片（原画「每侧一片」），尾刺单根在正面中线。`SetFin_neptune` 改渐薄翼：`FIN.neptune.taper = {0.36, 0.05}`，`PS.finSurf(F)` 给出上表面三角形（翼弦中线隆起、前后缘收成薄边，根部 → 翼尖线性变薄）+ 根部 / 翼尖封口，模板 21 上下两层 0.04 斜薄片拼成菱形截面；第一个件放一块轴向小方块，让合成件本地 X = 翼厚（±X 面 = 翼面，贴图规则不变）。光斑用 `PS.finHalf(F, x, y)` 取当地厚度。
+  - 尾焰（RocketKit `FLAME_SET.*.boost`）：焰锥长 ×1.3–1.35、粗 ×1.25–1.3，喷射粒子 ×1.6–1.7、大小 ×1.35–1.4、寿命 0.3–0.55，附加件按放大后的长宽摆。土星：3 道 `HaloRing` 金色光环（SetRing90 模板克隆成 Neon，斜 ±10°，SpinFX + PulseFX，焰长 22/45/68% 处）+ GoldBurst 金火团；天王星：6 道 `FrostStreak` 冰棱光束 Beam + IceCrystals 大冰晶；海王星：触须长 1.0–1.3 倍焰长、宽 0.3 → 0.08、弯曲 1.8 / 1.4，AbyssGlow 蓝紫荧光雾 + PlasmaSparks。
+  - 字节：PartsSets2 44031 / 720807940、RocketKit 39515 / 860244057（LF 计）、B21 8742 / 591626794；模板已重跑，`_G4Review` 已重建；Play 无新报错（控制台 203785492 资源类型报错不是套装代码引起的，套装代码里没有这个 ID）。
+- **12-10 [美术] M-G2 第二期套装 + 专属尾焰：用户验收通过**（`_G4Review` 验收台保留，等用户说删再删）。
+- **12-10 [美术] M-G4 星鲲号（限定，按原画 A-G5 定稿 B 版）**：用户要求腹舱更科幻、细节和贴图高质量、造型照原画。
+  - 新模块 `PartsSets3.lua`（22207 / 567272407）：星海鲸头（半椭球头 + 白下巴喉褶、金边大眼 + 青色发光虹膜、粉腮红、微笑、头顶星屑、气孔两道星星泉 + 星芒 + 喷落粒子）；宇宙鲸腹舱（科幻加强：半透明全息桶舱贴六角网格、星云内壁、正反两个旋转星系、三条发光轨道 + 绕舱小行星、漂浮星点、四道金色鲸骨 + 依次闪的灯点、左右极光能量脊、上下极光边环、斜 9° 旋转扫描环）；极光纱尾喷口（鲸皮 + 菱形鳞格尾柄、青色接缝环、白色发光喷口、三条 S 形极光纱带贴图薄片 ×2 组、星尘水花）；座头鲸长鳍（渐薄翼模板 `SetFin_kun`、极光渐变贴图、前缘 8 个依次亮的圆疙瘩、白色高光线、鳍根包边 + 正面极光小腹鳍）。`PS.TIER.kun = "limited"`。
+  - `PartsSets.lua`（47435 / 973671795）：工具表改成 `SETH`，PartsSets2 之后再 require PartsSets3；`PartsSets2.lua`（44154 / 639909833）末尾把 tplPart / ring / ifaceRing / strip / tri 导出到 SETH。
+  - `RocketKit.lua`（LF 计 43799 / 713567857）：`FLAME_SET.kun` 极光纱尾——三条 S 形纱带（每条 A→M→B 两段 Beam，中段最宽，tx_kun_aurora 贴图流动）+ KunStarDust / AuroraGlow / StarSplash 三个发射器，boost 同第二期。
+  - `21_set_templates.lua`（8767 / 840690835）加 `fin("kun")`，已重跑：SetFin_kun 0.359 × 4.416 × 2.777。
+  - 验收台 `24_kun_review.lua` → `_KunReview`（`WorldBuild.B24_kun_review` 4524 / 690709691）：世界 x −176…−120、z 260…290，南沿紧贴 `_G4Review` 北沿；一排 4 件 + 整箭（尾焰点着）+ 比例人。
+  - 7 张 1024 贴图已生成（`tools/art/rocket_sets_kun_textures.py`，预览 `_preview_kun.png`）：tx_kun_nebula_v、tx_kun_galaxy、tx_kun_hex、tx_kun_lattice、tx_kun_aurora、tx_kun_fin、tx_kun_skin，**待用户确认后上传**；`PartsSets3.TEX` 先留空（空着就不贴，纱尾薄片退回半透明纯色）。
+  - 客户端做不了的原画动画（眨眼、星云 UV 漂、纱尾波动、长鳍划水）用旋转 / 脉动 / Beam 贴图流动代替。Studio 未保存，git 未提交。
+- **12-10 [美术] 星鲲号 7 张贴图已上传**（用户确认）：`PartsSets3.TEX` = tx_kun_nebula_v 93480006391096、tx_kun_galaxy 98171052439861、tx_kun_hex 75150350309490、tx_kun_lattice 104817327073511、tx_kun_aurora 76273142859436、tx_kun_fin 99296353066053、tx_kun_skin 76448605519702。长鳍渐变贴图改成一片盖满整片鳍（StudsPerTile = 鳍的 Z / Y 尺寸），去掉鳍中间的粉 / 青接缝。PartsSets3 22641 / 778411647，Studio 一致；`_KunReview` 已重建，7 张贴图加载状态全部 Success。
+- **12-10 [美术] 星鲲号第二轮（用户意见：长鳍圆疙瘩改小、腹舱不要胖木桶、鲸骨改贴在肚子上、星云放大、星系照原画）**：`PartsSets3` 腹舱腰径 4.6 / 两头 3.9（RB 2.3）；外凸骨环去掉，改 4 道贴舱壳的 Metal 金边带 `RibBand`；星云内壁贴图放大（每片 7 格）；星系换斜看椭圆星系贴图、不转，亮核 + 粉晕呼吸；鳍前缘圆疙瘩改小（越往鳍尖越小）。
+  - 新贴图 2 张已上传（用户确认）：tx_kun_galaxy2 106082005385237（替换 TEX.kunGalaxy，第一轮 98171052439861 不再用）、tx_kun_ribband_v 113818683724298（TEX.kunRib）。贴图脚本 `tools/art/rocket_sets_kun_textures.py` 中途被打断写坏过，已恢复，原 7 张重新生成逐像素一致。
+  - 字节（LF 计）：PartsSets3 23139 / 187627021；RocketKit 43799 / 713567857、BuildLib 31679 / 739002501、B21 8767 / 840690835、B24 4524 / 690709691 本轮未改、已核对一致。`_KunReview` 已重建（824 个对象），待用户验收。前一个账号做到同步 Studio 时额度用完，本会话接手完成上传、同步和重建。
+- **12-10 [美术] 星鲲号第三轮（用户：要胖木桶；外壳支架难看；要原来的星云；背景照原画）**：`PartsSets3` 腹舱壳改「腰部直筒 + 上下 72% 截顶锥收口」（RB 2.9，腰径 5.8、两头 4.2，直段占半高 40%）；两侧金色鲸骨支架 + 极光能量脊整组去掉，金边带保留当木桶箍；星系用回第一轮 tx_kun_galaxy 98171052439861、放大到 4.4 格并绕法线慢转（galaxy2 不用）；星云内壁 wallR 1.8 → 2.05，绕舱小行星轨道 1.98 → 2.32；扫描环 RB + 0.12。PartsSets3 23016 / 7113879（Studio 一致），`_KunReview` 已重建。
+  - 腹舱背景新贴图 tx_kun_belly_bg_v（照原画：深空底 + 粉 / 紫 / 青三团柔光 + 星点，`rocket_sets_kun_textures.py r3`，预览 `_preview_kun_r3.png`）已生成，**待用户确认上传**后替换 TEX.kunNebula。
+  - 注意：multi_edit 的 replace_all 这次没生效（报成功但没改），改用逐条替换；同步后一定比对校验值。
+- **12-10 [美术] 腹舱背景贴图已上传**（用户确认）：tx_kun_belly_bg_v 131242473097183 → `PartsSets3.TEX.kunNebula`（第一轮 tx_kun_nebula_v 93480006391096 不用）。PartsSets3 23183 / 678602196（Studio 一致），`_KunReview` 已重建，待用户验收。
+- **12-10 [美术] 星鲲号限定光环粒子**（用户：活动限定款，机身加粒子突出限定）：`PartsSets3` 新增 `limitedAura` / `auraShell`，发射器名 `LimitedAura`（SPARK 四芒星，限定青绿 5CFFC0 → kunVio → kunPink，Surface + Outward 从表面往外飘、加速度 +1.6 上升、1.2–2 s 淡出）。鼻锥透明圆柱壳 7/s、腹舱透明圆柱壳 12/s（宿主名 `LimitedAuraFX`）、两片鳍板各 4/s；喷口已有 2 个发射器，不加。PartsSets3 24960 / 67938156（Studio 一致），`_KunReview` 已重建（LimitedAura 共 8 个），待用户验收；Edit 里粒子不一定动，Play 里看。
+- **12-10 [美术] 星鲲号限定光环升级**（用户：效果太普通）：① `LimitedAura` 尺寸曲线改成忽大忽小的闪烁；② `auraShell` 多挂一个 `LimitedFlare`（引擎星芒 glow.png，0.4–0.6 s 亮一下 1.5 格大星芒，鼻锥 0.8/s、腹舱 1.6/s）；③ 新增 `limitedComets`：腹舱外斜轨道（半径 RB + 0.75，倾 14° / -8°）两颗彗星（白核 + 青绿 / 粉光晕），各拖一条极光 `CometTrail`（0.9 s）+ `CometDust` 星尘，SpinFX 1.5 rad/s——Trail 只有客户端转起来才有，Edit 里看不到。PartsSets3 27513 / 206450664（Studio 一致），`_KunReview` 已重建，待用户 Play 验收。
+- **12-10 [美术] 星鲲号限定光环升级：用户验收通过**（闪烁星光 + 星芒闪 + 两颗环绕彗星，PartsSets3 27513 / 206450664）。Studio 未保存，git 未提交。
+- **12-10 [美术] M-G4 星鲲号整套：用户验收通过**（鲸头、胖木桶腹舱、极光纱尾喷口、座头鲸长鳍、限定光环）。Studio 未保存，git 未提交。
+- **12-10 [美术] AssemblyBay 带套装外观**（总控追加，逻辑 A 阶段要用）：`setHolo` 把 eq.skin / eq.shiny 一起带上（只带已放入的部位，缺的仍是淡基础件；全息青色和 Beam 不变）；`setDock(bay, i, tier, homeColor, skin, shiny)` 后两个参数可省，skin 有值走 `B.skinPart`（尾翼仍带灰芯柱），DockPart 记 `Skin` / `Shiny` 属性；shiny 在 `B.applyShiny` 做好前忽略。Studio 同步 LF 9711 / 384144197（原 8318 / 240516423），Edit 里用 mars / jupiter 测过 setDock、setHolo 和旧调用都正常，已恢复家园 0 组装舱原状（空位 + 第 1 档全息）。
+- **12-11 [美术] M-G3 B.applyShiny 进 Studio**（BuildLib，LF 38043 / 307450328；AssemblyBay 9791 / 702719640）：`B.applyShiny(partModel, level)` 单件后处理，level 1 闪光 = 非发光零件按亮度映射金色梯度 8A5200 → FFC531 → FFE98A（输入亮度先压到 0.25–1，SmoothPlastic、反光 0.15），Neon 改 FFF1B0，贴图 Color3 FFD873 + 透明 0.6；斜 24° 白色掠光环 `ShinyGlint`（SpinFX 2.2）+ 金白闪粒子。level 2 超级 = 亮零件 RainbowFX（RainbowOffset = 高度比例 × 0.85，先填静态彩虹），暗零件珍珠银，贴图白 + 透明 0.6；`ShinyRings` 两道静态彩虹环反向转（不逐帧换色）+ 点光 + 彩色闪 + 星芒；超级燃料舱约 25 个 RainbowFX 零件。重复调用只生效一次（属性 ShinyApplied）。`B.rocket` 按 `eq.shiny` 自动调，并写 `Shiny_<slot>` 属性。AssemblyBay 部件坞不再去掉 ShinyGlint / ShinyRings 的 SpinFX。Edit 里测过 6 种件 × 3 档、整箭、部件坞，已清理。已知：本来就是金色的件（精英鼻锥、尾翼）闪光后变化小，主要靠掠光环区分；火星这类重贴图件闪光偏琥珀。Play 里的动态效果未看。
+
+### 12-11 [美术] U-G1 品级色 + SetUI 构件（已同步 Studio，未保存）
+- `OrbitShared.UIStyle`（LF 39604 / 校验 383651289）：R.TIER[6–8] + R.TIER.limited、TIER_GRAD / TIER_INNER / TIER_NAME / TIER_TEXT / VARIANT、R.tierKey、R.card 第 4 参数 variant、R.variant；渐变转动挂在原 RenderStepped 循环（spin 弱表，减弱动态时停）。旧调用 33 种（6 个中文稀有度 + 1–5 级 × own/dim/lock）逐项比对和改前一致。星芒改用 BackgroundGlow（glow.png 在卡上显示成灰方块）。
+- `OrbitShared.SetUI`（新，LF 42556 / 293353213）：U-G2 chip / setCard / noneCard / setPopup，U-G3 codexCard / rowTag / colHead / limitedStrip / detail，U-G4 fuseRow / almost / fuseResult / fuseEmpty，SetUI.demo(gui, page)。只管外观，接线归逻辑，接口见文件头。
+- 预览：`StarterGui._UIPreview_SetUI`（Archivable = false），三个子 Frame `SetUIDemo_roll / _codex / _fuse`，切 Visible 看；验收后删。卡面模型位用火箭图标占位。
+- 12-11 制作人验收 U-G1 / SetUI，预览 `_UIPreview_SetUI` 已删。
+
+### 12-11 [美术] 部件台套装件摆位白模（M-G5，待确认，未保存）
+- 建造脚本 `world/25_skinpad_review.lua` = `ServerStorage.WorldBuild.B25_skinpad_review`（LF 9646 / 20822543，一致）→ `Workspace.OrbitWorld._SkinPadReview`，_M23Review 北边（x −42…42、z 342…372），甲板南沿紧贴 M23 甲板，可走到。
+- 两组各 4 列 × 3 排，用 `PartPad.buildPad(row = k)` + `setRows` 建，和家园同间距 / 排高 / 卡高：`A_Satellite`（台前右侧 x +3.0、z +3.3 小圆台 + 细支柱，套装件 2.1 格，胶囊在小台上方）、`C_SideBySide`（部件 Display 缩 0.78 左移 1.25，套装件 2.3 格放右 1.25，胶囊在价格卡下方）。每台挂 `SkinOffer` 子模型。
+- 套装件用 `RocketKit.part(slot, 3, color, set)` + `B.applyShiny`；胶囊是白模 BillboardGui（R.TIER_GRAD 品级渐变 + 名字 + 价格 + SHINY / SUPER 角标）。
+- 摆位定了再写进 `PartPad.setState` 的 `st.skin`（逻辑会删掉 WorkshopView 的 `_TempSkinOffer` 占位）。
+- 12-11 本地修：`_SkinPadReview` 的台原来背朝观察者（名牌、部件正面朝后），本地脚本已改成和家园一样台的 −Z 朝玩家（LF 9894 / 527546880），**Studio 里还是旧版，下次时段重跑 B25**。
+
+### 12-11 [美术] RollReveal B 阶段（F-G2 前半，本地写好，未进 Studio、未实测）
+- `RollReveal.lua`（LF 40955 / 332259443）：`opts.partShiny[slot][k]`（落定时 B.applyShiny + 金 / 彩虹爆点）、`opts.extras[slot][k] = {set, grade, shiny}` + `opts.onExtra(pad, slot, k, extra)`（部件落定 + `RR.SKIN_DELAY` 0.15 s 弹出，台上 `SkinDisplay` 鼓一下，settleAt 顺延）；`RR.gradeFX[6]` 神话红金爆裂 + 红金流动光柱（高 96）；`RR.superShinyFX` 全屏彩虹闪 +「SUPER SHINY!」（两层字），一次 Roll 最多一次、邻居不做；`RR.shinyFX`；`RR.SKIN_AT` 先按白模 C。
+- `SoundBank.lua`（LF 3959 / 151550978）：新增占位 `superShiny`。
+- 接口说明在总控共享笔记 `美术_RollReveal_B阶段_接口说明.md`。
+
+### 12-11 [美术] Studio 时段：RollReveal B 阶段同步 + 实测、_SkinPadReview 重跑、熔合炉白模（未保存）
+- `RollReveal` 同步，Studio = 本地（LF 40955 / 332259443，Studio 末尾多一个换行）。Edit 实测（C 组台，部件 + 套装件 + 闪光强制组合）：12 台、settleAt 3.47；套装件在各自部件落定 + 0.15 s 弹出，onExtra 按顺序收到 (pad, slot, k, extra)；神话光柱 1 根；两件超级闪光只全屏闪 1 次；两件闪光部件 Display 有 ShinyApplied；无报错。截图看过神话红金光柱和「SUPER SHINY!」两层字。
+- `SoundBank`：Studio 版本比本分支新（12-08 m2-art 的狂热音效 feverBoom / whoosh / feverLevel、Bank.level / feverFill），只在 Studio 加了 `superShiny` 一行；本地改为 m2-art 版 + superShiny，和 Studio 一致（LF 4859 / 237468531，不含末尾换行）。
+- `_SkinPadReview` 按朝向修正版重跑（B25 = 本地 LF 9894 / 527546880）：名牌、部件正面朝观察者。
+- 熔合炉白模 `world/26_fuse_white.lua` = `ServerStorage.WorldBuild.B26_fuse_white`（LF 6327 / 973172016）→ `Home_0._FuseWhite`，位置 L(−26, 0, 33)（世界 −26, 0, 155）：岛在店铺排北端是圆角，x −30 两个角悬空，往里收 4 格后底板全在地板上，不碰任何东西。实测问题：玻璃筒（Glass 0.6）远看几乎看不见，成品要加实一点。
+- 测试件都清了（_OrbitSharedTest、_FXFreeze、StarterGui 的 SuperShinyFX、_ShowFX）。
+- 12-11 本地：`OddsBoard.OB.DEFAULT` 改成制作人 12-11 定的 49.7 / 32 / 13 / 4.5 / 0.8（只影响建造时的初始牌面）。**待下次 Studio 时段：同步 OddsBoard + 重跑 B06_home_roll**。
+- 12-11 制作人定熔合炉放「组装台北侧」：本地 `26_fuse_white.lua` 改成 6 个家园循环，中心 L(33.8, 0, 12.6)（组装舱底座北沿 + 4 格走道），正面朝 −X（家园中心）。**待下次 Studio 时段：删旧 `Home_0._FuseWhite`、跑新 B26、6 个家园逐个核对不悬空 / 不碰东西 / 不挡门和 Build Rocket 交互点**；同时补 OddsBoard 同步 + 重跑 B06（先看 RollArea 有没有逻辑挂的东西）。
+- 12-12 Studio 已做（未保存，待制作人验收）：OddsBoard 同步（10901 / 171081053）+ 重跑 B06，家园 0 牌面 49.7 / 32 / 13 / 4.5 / 0.8（邻居简化版本来就没有文字，不显示数字）；RollArea 重跑前确认没有逻辑挂件。B26 同步（6912 / 703931999），旧 `Home_0._FuseWhite`（回收站旁）已被替换，6 个家园各一台，中心世界坐标：0 (33.8, 0, 134.6) · 1 (133.5, 0, 38.0) · 2 (99.7, 0, −96.6) · 3 (−33.8, 0, −134.6) · 4 (−133.5, 0, −38.0) · 5 (−99.7, 0, 96.6)。核对：底板 9 点都在地板上、0 重叠、8 格内唯一邻居是组装舱底座（间距 4.0）、RollArea 很远。注意：熔合炉 ShopPrompt 点离转台 20.2，BUILD ROCKET 的 MaxActivationDistance 是 22，逻辑接熔合炉 Prompt 时要把距离设短（约 8–10），免得两个 E 抢。
+- 12-12 熔合炉成品（A-G7b，未保存，待总控代验收）：新 `world/26_fuse_station.lua` = Studio `B26_fuse_station`（11017 / 552931613），6 家园 `Home_k.FuseStation`（标签 FuseStation，每台 173 件，旧 `_FuseWhite` 已删；`26_fuse_white.lua` / `B26_fuse_white` 留作白模记录，别再跑）；新 `shared/FuseFX.lua`（17538 / 907524178）、`client/FuseStation.client.lua`（1331 / 344920396），逐字节一致。闲置动效靠 RocketFX 标签（光柱 / 天线 PulseFX，粉环 / 金件 SpinFX），光点靠 FuseFX.idle。接口说明见共享笔记「美术_FuseFX_熔合炉接口说明.md」。实测：Edit 里 play / 打断（A:false, B:true，只剩 1 份）/ setProduct key 去重 / 演出中排队都过；舱灯峰值 2.7 回落 0.6。
+- 12-12 本地：`shared/IndexRocket.lua` 从 m2-art 拷进本分支（原 7228 / 26629801）并扩展：id 可传 Workshop.rocketEq 的 eq 表（套装外观 + 闪光），模板去掉动效标签保持静止（8941 / 777298574）。**待下次 Studio 时段同步**，同步前先核对 Studio 现有版本是否还是 7228 / 26629801。接口说明见共享笔记「美术_IndexRocket_套装卡接口.md」。
+- 12-13 Studio：IndexRocket 已同步（同步前 Studio 是 7228 / 26629801；同步后 8941 / 777298574，与本地一致）。Edit 实测：字符串 "3_3_3_3"（lit / lock / collect）照旧；eq 表 火星套装原版 / 闪光 / 超级闪光、原厂 4 档超级闪光都能画，卡里 0 个动效标签；坏 eq 返回 nil。未保存。
+- 12-13 SetUI 修复（待总控代验收）：CHOOSE A SET 套装卡的 CHASING、0/4 胶囊只剩空椭圆。原因是 setCard 建好胶囊后把胶囊 ZIndex 抬到 z+6，字还在旧层（Global 层级下被盖住）。pill() 里字的 ZIndex 改成跟着胶囊走（GetPropertyChangedSignal），始终高一层。本地 = Studio 42811 / 229772681，未保存。A06 Play 截图由逻辑代验。
+- 12-13 RollReveal 一台一件 + 邻居版（待总控代验收）：本地 = Studio 46379 / 694165375（改前 40955 / 332259443，两边一致）。`RR.ONE_PER_PAD = true`（逻辑看到它就把套装台按 extras[slot][k].replace = true 传）；SKIN_DELAY / SKIN_AT 删掉，套装台和部件台一起转、同一拍落定、在台中央：台转 idle → onExtra → SkinDisplay 鼓 / `_TempSkinOffer` 告示牌像价格卡一样弹出 → 档位爆点 + 品级小爆点 + 闪光；神话（gradeFX[6]）不升彩虹光柱改走红金爆裂 + 红金光柱。settleAt 不再因套装件顺延，和逻辑 `Workshop.revealSettle` 同一算法（4 台基础 1.68 s、带传说 2.13 s 不变）。`opts.neighbour`：不全屏闪、不震屏（局部 shake 包一层，gradeFX 加 o.noShake）；开关 `RR.NEIGHBOUR_MYTHIC_PILLAR`（邻居看神话光柱）、`RR.NEIGHBOUR_SHINY_TAG`（邻居超级闪光 → `RR.shinyTag` 台上 BillboardGui「SUPER SHINY!」2.2 s，MaxDistance 185）默认开，待制作人定。实测：Edit 克隆跑自家 / 邻居两场（settle 2.71 / 2.01，自家全屏 1 次、震 4 次；邻居全屏 0、震 0、小气泡 2）；Play 客户端在 Home_1 跑：邻居全屏 +0、自家 +1，无报错。Home_0 前排台被测试改过状态，已恢复 Idle（homeColor 3bd85c，和后排一致）。**截图没拍成**：Studio 3D 视图 Edit / Play 都渲染成全白（UI 正常），Output 提示 Assistant 插件版本变了、建议重启 Studio。未保存。
+- 12-13 RollReveal 兼容逻辑新接口：套装台两种传法都认——新 `opts.partSet[slot][k] = "mars"`（逻辑 `Workshop.revealData`，闪光取 partShiny，品级查 `logic.Economy.SETS[set].grade`）/ 旧 `extras[slot][k].replace`。本地 = Studio 47315 / 156791975（Server 只读核对）。partSet 的 Edit 实测没跑完（Studio 被切进 Play），待逻辑同步后 Play 里确认套装台不出部件模型。未保存。
+- 12-13 PartPad 认 st.skin（套装件上台）：
+  - `PartPad.SKIN = true`；`setState(pad, { mode = "offer", tier = 光柱档位, skin = "mars", shiny, price, name })` 在台上建 PartsSets 套装件（`P.display(..., skin)`，按 3 档高度建再缩到 FLOAT_H；尾翼配石墨芯），加闪光（`B.applyShiny`），不建部件。
+  - 模型仍叫 Display（属性 Skin），所以买下缩小（RR.buy）、幂等、clear 照旧；台的属性 Skin = 套装名。
+  - 幂等键里加了 skin 和闪光；部件的 st.shiny 不进键，同一件补加闪光（同一件只加一次）。
+  - 套装台光柱直接是常驻标记，揭晓的大特效交给 RollReveal 的品级爆点；sold 不需要 skin。
+  - 不认识的套装名：退回部件外观并 warn（PartsSets 现有 mars / jupiter / saturn / uranus / neptune）。
+  - RollReveal 配合：`_extra` 找不到 SkinDisplay 时，用带 Skin 属性的 Display；没有临时告示牌时，弹 PartPad 自己的 PriceCard。
+  - 本地 = Studio：PartPad 41722 / 306548235，RollReveal 47715 / 450875049。
+  - 实测：
+    - Edit：offer、重复调用、sold、邻居 lite、闪光部件只换价格都正常。
+    - Play：自家未买 → 火星套装件 + 闪光 + 价格卡（SHINY MARS NOSE 2,250），没有临时告示牌；买下 → Sold。
+    - 邻居（Home_1 伪造 Activity）：未买的台是套装件 + 闪光，不挂卡；已买的台是 Sold；全屏 UI 0；超级闪光小气泡 1。
+    - 没有报错。
+  - 未保存。
+
+### 12-13 [美术] SetUI.chip 矮屏固定像素版（CHIP_FIXED，已同步 Studio，未保存）
+
+- `SetUI.CHIP_FIXED = true`。逻辑的 `SetChipLayer` 在矮屏（HUD 高 < 520）设属性 `ChipFixed = (240, 44)`，层缩放 1；PC 为 nil，保持 440×76。
+- `SetUI.chip` 内两套尺寸表 `CHIP_L`（PC）/ `CHIP_S`（矮屏）；`fit()` 读 `ChipFixed`，并监听它变化重排。重排范围：底框、描边、星球圆盘、问号、CHASING 小字 12、星名 16、CHOOSE A SET 18、四个槽位 17、4/4 ✓ / NEW 胶囊（高 23、字 14）、红点 12。**不写 Position**，位置和锚点（0.5, 1）归逻辑 `setChipShow`。
+- 长星名用 `TextService:GetTextBoundsAsync` 量宽，16 逐级缩到 12，宽度 100 内放下（`TextFits` 在渲染前是 false，不能用）。实测 RED DUNE 16、JUPITER STORM 14、RINGED SATURN 14。
+- 说明：胶囊上没有「1/4」字样，进度是四个槽位图标加绿点，集齐后是「4/4 ✓」胶囊（14）。
+- 校验：本地 = Studio = 47007 / 903351380。
+- Play 设备模拟实测（跳过新手引导，testChase mars）：
+
+| 设备 | 视口 | ChipFixed | 胶囊 | 底边 / HUD 高 |
+|---|---|---|---|---|
+| Galaxy A06 | 705×338 | 240,44 | 240×44，x 232–472 居中 | 272 / 280 |
+| iPhone 7 | 666×374 | 240,44 | 240×44，x 213–453 | 308 / 316 |
+| iPhone 17 Pro | 750×381 | 240,44 | 240×44，x 255–495 | 315 / 323 |
+| PC（不模拟） | 2222×996 | nil | 440×76，层缩放 1.0，字号同原版 | 864 / 938 |
+
+  都没出屏；A06 上点胶囊能打开 CHOOSE A SET（面板 424×264，顶 8），关闭按钮正常。
+- 同时段补了三张 RollReveal 截图：自家套装台（闪光火星 3 件 + FREE GIFT）、超级闪光套装台（揭晓瞬间 + 落定后）、邻居视角（Home_1 用假 Activity，4 件超级闪光、无价格卡）。
+
+### 12-13 [美术] 金币栏「+」矮屏放大到 40（UIStyle R.counter，已同步 Studio，未保存）
+
+- 总控提出：手机横屏上金币栏是 190×44，「+」按 0.78 倍只有 34，低于可点底线 38。
+- 改法：`R.counter` 加 `fitPlus()`，监听栏的 AbsoluteSize。栏高 < 52 时「+」固定 40×40、描边 3；否则仍是 0.78 倍、描边 3.5（PC 54 高 → 42，和原来一样）。
+- 校验：UIStyle 本地 = Studio = 40252 / 350447534（改前 39603 / 851085531）。
+- Play 实测（跳过引导，100K 金币）：
+
+| 设备 | 金币栏 | 「+」 | 数字区右缘 → 「+」左缘 |
+|---|---|---|---|
+| Galaxy A06 | 190×44 | 40×40，描边 3 | 6 px（「100K」文字到「+」20 px） |
+| iPhone 7 | 190×44 | 40×40 | 6 px |
+| iPhone 17 Pro | 190×44 | 40×40 | 6 px |
+| PC | 250×54 | 42×42，描边 3.5（不变） | 3 px（不变） |
+
+  A06 上点「+」能打开 SHOP（Robux 页）。三台手机复测胶囊：仍是 240×44、居中。没有脚本报错。
+- 测试备注：设备模拟时 `user_mouse_input` 的坐标有偏移（按 x 实际 −47、y 实际 +58 落点），要换算后再点；按 instance_path 点窄按钮会点空。
+
+## [美术] 12-13 A 引力弹弓白模验收台 `_SlingshotReview`（feat/rocket-sets-model，分镜 A-T1 v0.2）
+
+- **文件**：`studio/shared/SlingshotDemo.lua` → `ReplicatedStorage.OrbitShared.SlingshotDemo`（21780 / 272965186）；`studio/client/SlingshotReview.client.lua` → `StarterPlayerScripts.SlingshotReview`（432 / 901072927）。只做演示，不接真实飞行，不碰逻辑文件。
+- **台子**：`OrbitWorld._SlingshotReview`，`SD.build()` 建（再跑会先删旧的），中心 (-82.5, 0, 280.75)，台面 42 × 46.5，夹在 `_G4Review`（西）、`_M6Review`（东）之间、`_G1Review` 北边，和邻台无重叠；Persistent；61 个零件。
+  - 月球（灰球 Ø7，离地 11）、26 块白色虚线弧（160°→330°，R 8.5）、末端 5 块浅绿绿区、青色门环（转 55° 从台前看是椭圆）、白身红头小火箭、3 根引力光 Beam。
+  - 前沿 3 个切换台（ProximityPrompt）：1× 月→火（段长 2.34 s）/ 2× 月→火（0.66 s）/ 小行星段；左前说明牌。
+- **玩法（客户端）**：站上台面出底部时机条（矮屏 340 × 40，PC 440 × 52），白指针 3.7 s 一轮，门在 3.0 s。鼠标左键 / 触屏 / Space 按住：弧线走过的部分亮青、火箭内收 14%、引力光和月球光晕；松手判定 |差| ≤ 0.15 s PERFECT、≤ 0.4 s GOOD、其余 MISS，按住过门 0.4 s 或不按自动 MISS。
+  - PERFECT：门变金 + 爆点 + WARP（本地镜头 Scriptable、FOV 70→92、70 根星线、远处火星），时长 = clamp(段长 × 0.65, 0.45, 1.2)，甩出 0.15 s 固定，其余 43% 冲刺 3×、57% 减速；结束复原镜头。小行星段只放迷你 WARP 0.3 s（闪光 + 爆点 + 尾焰拉长，不动镜头）。
+  - GOOD：门变浅青 + 青色爆点 + 「−10%」；MISS：弧线和绿区变灰。
+- **验收调试**：客户端把台子属性 `Demo` 设成 `"PERFECT:x2"` / `"GOOD"` / `"MISS:belt"`，直接看某档反馈（只影响本客户端）。
+- **Play 实测（PC）**：PERFECT 1× WARP ≈ 1.27 s、2× ≈ 0.49 s（含帧），FOV 峰值 92，镜头复原为 Custom；小行星段迷你 WARP 不动镜头；GOOD / MISS 正常；`_WarpFX` / `_SlingBurst` 无残留；无脚本报错。手机实机触屏和真按键时机**没测**。
+- 验收台按规矩留着，等制作人说删再删（连同 StarterPlayerScripts.SlingshotReview）。Studio 未保存。

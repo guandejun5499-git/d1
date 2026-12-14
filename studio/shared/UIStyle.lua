@@ -92,6 +92,7 @@ local Btn = {}
 Btn.__index = Btn
 local live = {}
 local clock = 0
+local spin = setmetatable({}, { __mode = "k" }) -- UIGradient → 每秒转多少度（M2 卡片：超级闪光光圈、神话内圈流光）
 
 function Style.button(btn, tone)
 	for _, c in ipairs(btn:GetChildren()) do
@@ -239,6 +240,11 @@ if Run:IsClient() or not Run:IsRunning() then
 		for b in pairs(live) do
 			if b.btn.Parent and b.btn.Visible then step(b, dt) end
 		end
+		if not Style.reduced() then
+			for g, sp in pairs(spin) do
+				if g.Parent then g.Rotation = (clock * sp) % 360 end
+			end
+		end
 	end)
 end
 
@@ -252,8 +258,8 @@ end
 	  R.button(textButton, tone, {icon=name})  胶囊按钮；返回控制器 ctl:set(text?, tone?)；tone 见 R.BTN
 	  R.tab(textButton, active)                页签：选中 = 蓝色按钮，未选 = 深色胶囊灰字
 	  R.tile(textButton, color, icon, label)   分类方块按钮（U14 入口栏、商店页签）；color 见 R.TILE
-	  R.card(frame, rarity, state?)            稀有度卡底：rarity = "普通" / "稀有" / "史诗" / "传说" / "限定" / "活动" 或部件档位 1–5；
-	                                           state = "own"（默认）/ "dim"（未拥有）/ "lock"（未解锁）；传说加彩虹描边
+	  R.card(frame, rarity, state?, variant?)  稀有度卡底：rarity = "普通" / "稀有" / "史诗" / "传说" / "限定" / "活动" 或品级 1–8 / "limited"；
+	                                           state = "own"（默认）/ "dim"（未拥有）/ "lock"（未解锁）；传说及以上加内圈描边；variant 见下面 U-G1 一节
 	  R.icon(parent, name, size?)              图标 ImageLabel（R.ICONS 里的资产；未上传时显示占位字）
 	  R.reddot(parent, n?)                     红点角标（n 为数字时显示数字，nil 时小圆点，false 时隐藏）
 	  R.progress(frame, nodes)                 节点进度条（U8 图鉴）；ctl:set(f, states)，states[i] = "done" / "ready" / "lock"
@@ -299,6 +305,44 @@ do
 	for i, c in ipairs(cs) do kp[i] = ColorSequenceKeypoint.new((i - 1) / (#cs - 1), H(c)) end
 	R.RAINBOW = ColorSequence.new(kp)
 end
+------------------------------------------------------------------ M2 · 品级阶梯（U-G1，12-11；色值 = A-G3 v2，12-10 用户验收）
+--[[
+	R.TIER[1..8]      { 亮, 暗 }：1 基础 / 2 高级 / 3 精英 / 4 史诗 / 5 传说（沿用）+ 6 神话 / 7 星耀（预留）/ 8 宇宙（预留）
+	R.TIER.limited    限定（星鲲号等活动火箭，不排级）：青绿。机器人 / 蛋的 R.RARITY["限定"] 仍是金色，不动
+	R.TIER_GRAD[k]    卡底三段渐变（6–8、limited）；没有的用 { 亮, 暗 } 两段
+	R.TIER_INNER[k]   内圈描边：5 彩虹、6 红白（慢速流光）、7 白金 + 星芒、8 星云 + 星点、limited 极光
+	R.TIER_NAME[k]    英文名（卡上标签用）；R.TIER_TEXT[k] 名字文字色 / 未拥有时的描边色（星耀太浅、宇宙太暗，另给）
+	R.VARIANT         闪光 / 超级闪光：卡外的光和角标（shiny 金、super 彩虹）
+	R.card(frame, k, state?, variant?)  k = 1–8 / "limited" / R.RARITY 的中文键；variant = nil / "shiny" / "super"（只在 state = "own" 时显示）
+	R.variant(frame, variant?)          单独换变体光 + 角标（nil = 去掉）
+	R.tierKey(k)                        "传说" / "神话" / "星耀" / "宇宙" → 5–8（内圈、装饰用），其他原样返回
+]]
+local function cs3(a, b, c) return ColorSequence.new({ ColorSequenceKeypoint.new(0, H(a)), ColorSequenceKeypoint.new(0.5, H(b)), ColorSequenceKeypoint.new(1, H(c)) }) end
+local function csN(list)
+	local kp = {}
+	for i, c in ipairs(list) do kp[i] = ColorSequenceKeypoint.new((i - 1) / (#list - 1), H(c)) end
+	return ColorSequence.new(kp)
+end
+R.TIER[6] = { H("FF4D6A"), H("3A0410") }
+R.TIER[7] = { H("FFFFFF"), H("2A2F6E") }
+R.TIER[8] = { H("2A1E66"), H("020108") }
+R.TIER.limited = { H("5CFFC0"), H("042E28") }
+R.TIER_GRAD = { [6] = cs3("FF4D6A", "C8102E", "3A0410"), [7] = cs3("FFFFFF", "C9D4FF", "2A2F6E"), [8] = cs3("2A1E66", "0C0828", "020108"),
+	limited = cs3("5CFFC0", "12A884", "042E28") }
+R.TIER_INNER = { [5] = R.RAINBOW, [6] = csN({ "FFFFFF", "FF3B5C", "FFC2CC", "FF3B5C", "FFFFFF" }), [7] = csN({ "FFFFFF", "C9D4FF", "FFFFFF", "9FB4FF", "FFFFFF" }),
+	[8] = csN({ "3BD8FF", "7C3BFF", "FF5EC8", "7C3BFF", "3BD8FF" }), limited = csN({ "5CFFC0", "9F8CFF", "FF8AD8", "9F8CFF", "5CFFC0" }) }
+R.TIER_NAME = { "BASIC", "ADVANCED", "ELITE", "EPIC", "LEGEND", "MYTHIC", "CELESTIAL", "COSMIC", limited = "LIMITED" }
+R.TIER_TEXT = { [7] = H("E6ECFF"), [8] = H("B9A4FF") }
+R.RARITY["神话"] = R.TIER[6]
+R.RARITY["星耀"] = R.TIER[7]
+R.RARITY["宇宙"] = R.TIER[8]
+local RARITY_TIER = { ["传说"] = 5, ["神话"] = 6, ["星耀"] = 7, ["宇宙"] = 8 } -- 只给内圈 / 装饰用；卡底颜色仍按 R.RARITY（普通 ≠ 基础色）
+function R.tierKey(k) return RARITY_TIER[k] or k end
+-- { 光色, 角标渐变, 角标文字, 角标字 }
+R.VARIANT = {
+	shiny = { H("FFD84A"), ColorSequence.new(H("FFF27A"), H("FFB21F")), H("3A2008"), "SHINY" },
+	super = { H("FF9AD6"), R.RAINBOW, H("2A0F3A"), "SUPER" },
+}
 -- 图标资产（art/ui/icons/icon_<名字>.png，12-01 上传；生成脚本 art/concept/src/export_icons.py）
 R.ICONS = {
 	coin = "rbxassetid://72797585371714",
@@ -538,38 +582,138 @@ function R.tile(btn, color, icon, label, dot)
 	return btn
 end
 
-function R.card(frame, rarity, state)
+local STAR = Style.glow -- 12-11：glow.png 在卡上显示成灰色小方块，改用白色柔光
+local function deco(parent, props)
+	local o = new("ImageLabel", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = parent.ZIndex + 1 }, parent)
+	for k, v in pairs(props) do o[k] = v end
+	return o
+end
+-- 品级装饰（6 神话 / 7 星耀 / 8 宇宙 / limited）：放在卡里一层裁切 Frame 里，未拥有时隐藏
+local function tierFX(frame, k)
+	local fx = frame:FindFirstChild("TierFX")
+	if fx and fx:GetAttribute("Tier") == tostring(k) then return fx end
+	if fx then fx:Destroy() end
+	if not (k == 6 or k == 7 or k == 8 or k == "limited") then return nil end
+	fx = new("Frame", { Name = "TierFX", BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ClipsDescendants = true,
+		ZIndex = frame.ZIndex }, frame)
+	fx:SetAttribute("Tier", tostring(k))
+	if k == 6 then -- 神话：内圈外侧一圈红色柔光
+		local g = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = fx.ZIndex }, fx)
+		corner(g, UDim.new(0, 11))
+		new("UIStroke", { Color = H("FF8A9E"), Thickness = 6, Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, g)
+	elseif k == 7 then -- 星耀：三颗白色星芒
+		for _, s in ipairs({ { 0.08, 0.06, 0.34 }, { 0.92, 0.94, 0.28 }, { 0.78, 0.2, 0.18 } }) do
+			deco(fx, { Image = STAR, Position = UDim2.fromScale(s[1], s[2]), Size = UDim2.fromScale(s[3], s[3]), SizeConstraint = Enum.SizeConstraint.RelativeXX, ImageTransparency = 0.05 })
+		end
+	elseif k == 8 then -- 宇宙：三团星云 + 星点
+		for _, s in ipairs({ { 0.3, 0.3, 0.9, "7C3BFF", 0.45 }, { 0.75, 0.65, 0.8, "FF5EC8", 0.6 }, { 0.6, 0.2, 0.55, "3BD8FF", 0.6 } }) do
+			deco(fx, { Image = Style.glow, Position = UDim2.fromScale(s[1], s[2]), Size = UDim2.fromScale(s[3], s[3]), SizeConstraint = Enum.SizeConstraint.RelativeXX,
+				ImageColor3 = H(s[4]), ImageTransparency = s[5] })
+		end
+		local rng = Random.new(8)
+		for _ = 1, 14 do
+			local d = new("Frame", { BackgroundColor3 = WHITE, BackgroundTransparency = rng:NextNumber(0.1, 0.6), BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(rng:NextNumber(0.06, 0.94), rng:NextNumber(0.05, 0.95)), Size = UDim2.fromOffset(2, 2), ZIndex = fx.ZIndex + 1 }, fx)
+			corner(d)
+		end
+	else -- 限定：一条斜向极光飘带
+		deco(fx, { Image = Style.glow, Position = UDim2.fromScale(0.5, 0.34), Size = UDim2.fromScale(1.6, 0.34), Rotation = -10, ImageTransparency = 0.78 })
+	end
+	return fx
+end
+
+function R.card(frame, rarity, state, variant)
 	state = state or "own"
-	local c = (type(rarity) == "number" and R.TIER[rarity]) or R.RARITY[rarity] or R.RARITY["普通"]
-	local legend = rarity == "传说" or rarity == 5
+	local k = R.tierKey(rarity)
+	local c = ((type(rarity) == "number" or rarity == "limited") and R.TIER[rarity]) or R.RARITY[rarity] or R.RARITY["普通"]
+	local inner = R.TIER_INNER[k]
 	frame.BorderSizePixel = 0
 	if not frame:FindFirstChildOfClass("UICorner") then corner(frame, UDim.new(0, 14)) end
 	local s = frame:FindFirstChild("RStroke") or rstroke(frame, 3.5, nil, true)
 	s.Name = "RStroke"
 	local g = frame:FindFirstChild("RarityGrad") or new("UIGradient", { Name = "RarityGrad", Rotation = 90 }, frame)
-	local rb = frame:FindFirstChild("Rainbow")
+	local rb = frame:FindFirstChild("Rainbow") -- 内圈描边（名字沿用：最早只有传说的彩虹圈）
+	local fx = tierFX(frame, k)
 	if state == "own" then
 		frame.BackgroundColor3 = WHITE
 		frame.BackgroundTransparency = 0
 		g.Enabled = true
-		g.Color = ColorSequence.new(c[1], c[2])
+		g.Color = R.TIER_GRAD[k] or ColorSequence.new(c[1], c[2])
 		s.Color = R.OUT
 		s.Transparency = 0
-		if legend and not rb then
+		if inner and not rb then
 			rb = new("Frame", { Name = "Rainbow", BackgroundTransparency = 1, Position = UDim2.fromOffset(3, 3), Size = UDim2.new(1, -6, 1, -6), ZIndex = frame.ZIndex + 1 }, frame)
 			corner(rb, UDim.new(0, 11))
 			local rs = new("UIStroke", { Thickness = 3, Color = WHITE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, rb)
-			new("UIGradient", { Color = R.RAINBOW }, rs)
+			new("UIGradient", {}, rs)
 		end
-		if rb then rb.Visible = legend end
+		if rb then
+			rb.Visible = inner ~= nil
+			if inner then
+				local rg = rb.UIStroke.UIGradient
+				rg.Color = inner
+				spin[rg] = k == 6 and 45 or nil
+			end
+		end
+		if fx then fx.Visible = true end
 	else
 		frame.BackgroundColor3 = H("141836")
 		frame.BackgroundTransparency = 0
 		g.Enabled = false
-		s.Color = c[1]
+		s.Color = R.TIER_TEXT[k] or c[1]
 		s.Transparency = state == "lock" and 0.6 or 0.4
 		if rb then rb.Visible = false end
+		if fx then fx.Visible = false end
 	end
+	R.variant(frame, state == "own" and variant or nil)
+	return frame
+end
+
+-- 闪光 / 超级闪光：卡外两圈光（实线 + 柔光）+ 顶部居中角标 + 两颗星芒；super 的光圈慢慢转
+function R.variant(frame, variant)
+	local v = variant and R.VARIANT[variant]
+	local vg, tag = frame:FindFirstChild("VariantGlow"), frame:FindFirstChild("VariantTag")
+	if not v then
+		if vg then vg.Visible = false end
+		if tag then tag.Visible = false end
+		return frame
+	end
+	local z = frame.ZIndex
+	if not vg then
+		vg = new("Frame", { Name = "VariantGlow", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, 10, 1, 10), ZIndex = z }, frame)
+		corner(vg, UDim.new(0, 18))
+		new("UIGradient", { Name = "G" }, new("UIStroke", { Name = "Line", Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = WHITE }, vg))
+		local soft = new("Frame", { Name = "Soft", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, 12, 1, 12), ZIndex = z }, vg)
+		corner(soft, UDim.new(0, 22))
+		new("UIGradient", { Name = "G" }, new("UIStroke", { Name = "Line", Thickness = 6, Transparency = 0.7, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = WHITE }, soft))
+		for i, p in ipairs({ { 0.06, 0.3, 0.2 }, { 0.95, 0.72, 0.16 } }) do
+			deco(vg, { Name = "Spark" .. i, Image = STAR, Position = UDim2.fromScale(p[1], p[2]), Size = UDim2.fromScale(p[3], p[3]), SizeConstraint = Enum.SizeConstraint.RelativeXX,
+				ZIndex = z + 6 })
+		end
+	end
+	if not tag then
+		tag = new("Frame", { Name = "VariantTag", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.new(0.62, 0, 0, 22),
+			BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = z + 7 }, frame)
+		new("UISizeConstraint", { MaxSize = Vector2.new(110, 30) }, tag)
+		corner(tag)
+		rstroke(tag, 2.5, nil, true)
+		new("UIGradient", { Name = "G" }, tag)
+		local t = new("TextLabel", { Name = "T", Size = UDim2.new(1, -8, 1, -4), Position = UDim2.fromOffset(4, 2), TextScaled = true, ZIndex = z + 8 }, tag)
+		R.text(t, nil, nil, 0)
+		t.RStroke.Enabled = false
+	end
+	vg.Visible, tag.Visible = true, true
+	for _, line in ipairs({ vg.Line, vg.Soft.Line }) do
+		line.Color = variant == "super" and WHITE or v[1]
+		line.G.Color = variant == "super" and R.RAINBOW or ColorSequence.new(WHITE)
+		spin[line.G] = variant == "super" and 60 or nil
+	end
+	for i = 1, 2 do vg["Spark" .. i].ImageColor3 = i == 1 and WHITE or v[1] end
+	tag.G.Color = v[2]
+	tag.T.Text = v[4]
+	tag.T.TextColor3 = v[3]
 	return frame
 end
 
@@ -625,8 +769,22 @@ function R.counter(frame)
 		Size = UDim2.fromScale(0.78, 0.78), BackgroundColor3 = H("2FD36B"), BorderSizePixel = 0, ZIndex = z + 2 }, frame)
 	new("UIAspectRatioConstraint", {}, plus)
 	corner(plus)
-	rstroke(plus, 3.5, nil, true)
+	local plusStroke = rstroke(plus, 3.5, nil, true)
 	R.text(new("TextLabel", { Text = "+", Size = UDim2.fromScale(1, 1), TextScaled = true, ZIndex = z + 3 }, plus), nil, nil, 2.5)
+	-- 12-13 矮屏（栏高 < 52，手机横屏 190×44）：「+」0.78 倍只有 34，低于可点底线 38 → 固定 40、描边 3；
+	-- 数字区右缘在栏宽 −52，「+」左缘在栏宽 −46，留 6 px，不挤数字。PC（54 高）仍是 0.78 倍。
+	local function fitPlus()
+		local h = frame.AbsoluteSize.Y
+		if h > 0 and h < 52 then
+			plus.Size = UDim2.fromOffset(40, 40)
+			if plusStroke then plusStroke.Thickness = 3 end
+		else
+			plus.Size = UDim2.fromScale(0.78, 0.78)
+			if plusStroke then plusStroke.Thickness = 3.5 end
+		end
+	end
+	fitPlus()
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPlus)
 	local ctl = { frame = frame, value = v, plus = plus }
 	function ctl:set(n) self.value.Text = Style.fmt(n) end
 	return ctl

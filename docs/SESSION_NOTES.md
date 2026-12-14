@@ -1168,3 +1168,28 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
     - 12-10 [逻辑] 太阳翼火箭台上折翼、支架夹紧：用户验收通过（总控转达）。Studio 未保存，git 未提交，等用户说。
     - 12-10 [逻辑] 开蛋页 U5（按原画 A-F1-2 重做，含机器人放大、椭圆蛋台）：用户验收通过（总控转达）。Studio 未保存，git 未提交，等用户说。
     - 12-10 [逻辑] 用户决定：`studio/client/FeverFX.lua`、`studio/shared/KunShow.lua` 之后归逻辑会话负责（原属美术）；美术清单 8.1 文件归属表待美术会话同步。两文件当前本地未提交的改动（FeverFX「3 PERFECTS」提示、KunShow 航线平滑）由逻辑会话接手。
+- **12-10 [美术] 星鲲号第二轮**：接手另一账号中断的工作——上传 tx_kun_galaxy2、tx_kun_ribband_v（用户确认），PartsSets3 填 ID 并同步 Studio（23139 字节一致），重建 `_KunReview`。Studio 未保存，git 未提交。
+- **12-10 [美术] 星鲲号第三轮**：腹舱胖木桶、去掉两侧鲸骨支架、星系用回第一轮并放大，已同步 Studio 并重建 `_KunReview`；腹舱背景贴图（照原画）已出预览，待用户确认上传。Studio 未保存，git 未提交。
+- **12-10 [美术] 腹舱背景贴图 tx_kun_belly_bg_v 已上传**（131242473097183，用户确认）并换上，`_KunReview` 已重建，待用户验收。Studio 未保存，git 未提交。
+- **12-10 [美术] 星鲲号限定光环粒子**：鼻锥、腹舱、尾翼各加 1 个 `LimitedAura` 发射器，已同步 Studio 并重建 `_KunReview`，待用户验收。Studio 未保存，git 未提交。
+- **12-10 [美术] 星鲲号限定光环升级**：星光改闪烁、加星芒闪、腹舱外加两颗拖极光彩带的环绕彗星；已同步 Studio 并重建 `_KunReview`，待 Play 验收。Studio 未保存，git 未提交。
+- **12-10 [美术] 星鲲号限定光环升级：用户验收通过**（闪烁星光 + 星芒闪 + 两颗环绕彗星，PartsSets3 27513 / 206450664）。Studio 未保存，git 未提交。
+- **12-10 [美术] M-G4 星鲲号整套：用户验收通过**（鲸头、胖木桶腹舱、极光纱尾喷口、座头鲸长鳍、限定光环）。Studio 未保存，git 未提交。
+- **12-10 [美术] AssemblyBay 带 skin / shiny 已同步 Studio**（总控排的时段），测过并恢复原状；Studio 未保存，git 未提交。
+- **12-11 [美术] B.applyShiny 已同步 Studio**（总控排的 1 小时时段），Edit 自检通过并清理；Studio 未保存，git 未提交。
+- **12-11 [美术] U-G1 + SetUI 同步 Studio**：UIStyle 改、SetUI 新建，字节校验一致；三屏 demo 无报错；旧卡 33 种外观比对不变；预览 `StarterGui._UIPreview_SetUI`。Studio 未保存。
+- **12-11 [美术] 部件台套装件摆位白模**：`_SkinPadReview`（A 卫星小台 / C 同台并排），待确认；U-G1 / SetUI 制作人验收通过，预览已删。Studio 未保存。
+- **12-11 [美术] RollReveal B 阶段本地写好**（extras / partShiny / onExtra、套装件晚 0.15 s、gradeFX[6]、superShinyFX、SoundBank superShiny），未进 Studio；`_SkinPadReview` 台朝向本地已修，待重跑。
+- **12-11 [美术] 熔合炉白模脚本本地备好**（`world/26_fuse_white.lua` → Home_0 `_FuseWhite`，位置提案 L(−30, 0, 36)＝回收站再往 +Z 一格，和三家店同底板 / 朝向 / 1.6 倍），等 Studio 时段跑、交总控预检。
+- **12-11 [美术] Studio 时段**：RollReveal + SoundBank superShiny 同步并实测通过（套装件晚 0.15 s、神话光柱、全屏闪各一次、闪光材质）；_SkinPadReview 朝向修正已重跑；熔合炉白模 `Home_0._FuseWhite`（L(−26, 0, 33)）交总控预检。Studio 未保存。
+- **12-11 [美术] 熔合炉改放组装台北侧（制作人定）**：脚本本地改好（6 个家园），等 Studio 时段跑并核对净空。
+- **12-12 [美术] Studio**：OddsBoard 新概率 + 重跑 06；熔合炉白模挪到组装舱北侧，6 个家园都建好、净空核对通过（待制作人验收）。未保存。
+- **12-12 [美术] Studio**：熔合炉成品 6 家园重建 + FuseFX + FuseStation.client；近景查过曝后光柱改 Ø0.6 细芯、玻璃近白 0.6、舱灯挪进舱座。未保存。
+- **12-13 [美术] Studio**：IndexRocket 同步（支持套装 / 闪光整箭，给逻辑 D3 / D4），实测通过，未保存。
+- **12-13 [美术] Studio**：SetUI pill 字被胶囊盖住的修复（层级跟随），已同步，未保存；A06 Play 截图由逻辑代验。
+- **12-13 [美术] Studio**：RollReveal 一台一件（去掉 0.15 s 和偏位，套装件台中央同拍落定）+ 邻居版（不全屏闪、不震屏，神话光柱 / 超级闪光小气泡两个开关默认开），已同步，未保存。Studio 3D 视图渲染全白，需重启 Studio 后补截图。
+- **12-13 [美术] Studio**：RollReveal 兼容 partSet（逻辑新接口）后让出 Studio 给逻辑同步。未保存。
+- **12-13 [美术] Studio**：PartPad 支持 st.skin（`PartPad.SKIN = true`），临时告示牌自动去掉；Play 测了自家 / 邻居 × 未买 / 已买，都通过。未保存。
+- **12-13 [美术] Studio**：SetUI.chip 矮屏固定像素版（`CHIP_FIXED = true`，读逻辑的 `ChipFixed`），A06 / iPhone 7 / iPhone 17 Pro / PC 实测通过，点胶囊能开弹窗；补拍 RollReveal 三张截图（自家、超级闪光、邻居）。47007 / 903351380，未保存。
+- **12-13 [美术] Studio**：金币栏「+」矮屏放大到 40×40（UIStyle R.counter，PC 不变），三台手机 + PC 实测，A06 点「+」能开 SHOP；胶囊复测正常。UIStyle 40252 / 350447534，未保存。
+- **12-13 [美术] Studio**：A 引力弹弓白模验收台 `_SlingshotReview`（SlingshotDemo + SlingshotReview 客户端），Play 测了 PERFECT 1× / 2× / 小行星段、GOOD、MISS，WARP 时长按 v0.2 公式，镜头复原、无报错。SlingshotDemo 21780 / 272965186，未保存。

@@ -619,19 +619,41 @@ function B.fins(tier, cf, parent)
 	return m
 end
 
--- 整箭：eq = { nose, tank, engine, fins }（档次 1–3）；cf = 发动机底面中心
+-- 整箭：eq = { nose, tank, engine, fins }（档次 1–5）；cf = 发动机底面中心
+-- eq.shiny（可选，12-10 M-G3）= { nose = 0 | 1 | 2, … }：该部位加闪光 / 超级闪光（B.applyShiny），缺省 0。
+-- eq.skin（可选，12-10 M-G1）= { nose = "mars", tank = …, engine = …, fins = … }：该部位换成星球套装外观件（PartsSets），
+--   高度仍按 eq 里的档位，组装 / 回收演出不受影响；4 件同套时 RocketKit 换专属尾焰。
+function B.skinPart(slot, tier, skin, cf, parent, homeColor)
+	return require(script.Parent.PartsSets).build(B, slot, skin, tier, cf, parent, homeColor)
+end
 function B.rocket(eq, homeColor, cf, parent)
 	local m = B.model("Rocket", parent)
+	local skin = type(eq.skin) == "table" and eq.skin or {}
+	local shiny = type(eq.shiny) == "table" and eq.shiny or {}
+	local function build(slot, at)
+		if skin[slot] then return B.skinPart(slot, eq[slot], skin[slot], at, m, homeColor) end
+		if slot == "tank" then return B.tank(eq.tank, at, homeColor, m, eq.deco) end
+		return B[slot](eq[slot], at, m)
+	end
+	local function part(slot, at) -- 12-10：eq.shiny[slot] = 1 / 2 时加闪光（M-G3）
+		local pm = build(slot, at)
+		if pm and (shiny[slot] or 0) > 0 then B.applyShiny(pm, shiny[slot]) end
+		return pm
+	end
 	local y = 0
-	B.engine(eq.engine, cf, m)
+	part("engine", cf)
 	y += B.ENGINE_H[eq.engine]
-	B.tank(eq.tank, cf * CFrame.new(0, y, 0), homeColor, m, eq.deco)
-	B.fins(eq.fins, cf * CFrame.new(0, y, 0), m)
+	part("tank", cf * CFrame.new(0, y, 0))
+	part("fins", cf * CFrame.new(0, y, 0))
 	y += B.TANK_H[eq.tank]
-	B.nose(eq.nose, cf * CFrame.new(0, y, 0), m)
+	part("nose", cf * CFrame.new(0, y, 0))
 	y += B.NOSE_H[eq.nose]
 	m:SetAttribute("Height", y)
-	for k, v in pairs(eq) do m:SetAttribute(k, v) end
+	for k, v in pairs(eq) do
+		if type(v) ~= "table" then m:SetAttribute(k, v) end
+	end
+	for slot, v in pairs(skin) do m:SetAttribute("Skin_" .. slot, v) end
+	for slot, v in pairs(shiny) do m:SetAttribute("Shiny_" .. slot, v) end
 	m.WorldPivot = cf -- 轴心 = 发动机底面中心，运行时 PivotTo / ScaleTo 以它为准
 	return m
 end
@@ -669,6 +691,124 @@ do
 			return f(tier, ...)
 		end
 	end
+end
+
+
+------------------------------------------------------------------ 闪光后处理（12-10 M-G3）
+-- B.applyShiny(partModel, level)：建好的单个部件（原厂件或套装件）上加闪光外观，level 1 = 闪光，2 = 超级闪光，0 / nil 不变。
+--   闪光：非发光零件按原色亮度映射金色梯度（SmoothPlastic + 反光 0.15），Neon 件改金白，贴图乘金并半透；斜 24° 白色掠光环（SpinFX 转起来像亮线上下扫）+ 金白闪粒子。
+--   超级：较亮的零件换 RainbowFX（RainbowOffset = 高度比例 × 0.85，色带往上流；先按高度填好静态彩虹，ViewportFrame 卡片里也是彩虹），
+--   暗零件改珍珠银；两道彩虹 Neon 环反向转（每段固定一种颜色，靠转动流动）+ 点光 + 彩色闪粒子。
+--   只用 RocketFX 现有标签，客户端不加代码；同一模型重复调用只生效一次（属性 ShinyApplied）。
+--   B.rocket 按 eq.shiny 自动调；揭晓台、部件台、组装舱直接调。
+local SHINY_GOLD = { hex("8A5200"), hex("FFC531"), hex("FFE98A") } -- 12-11：顶端不再发白，金色更饱和
+local SHINY_SILVER = { hex("6E7690"), hex("C9D0E6"), hex("FFFFFF") }
+local SHINY_FX = { ShinyGlint = true, ShinyRings = true, ShinyFXHost = true }
+
+local function lumOf(c) return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B end
+local function ramp(stops, l)
+	if l < 0.5 then return stops[1]:Lerp(stops[2], l / 0.5) end
+	return stops[2]:Lerp(stops[3], (l - 0.5) / 0.5)
+end
+
+-- 一圈细 Neon 段组成的环；cf = 环心（环在 cf 的 XZ 平面），段数随半径
+local function shinyRing(name, cf, r, color, parent)
+	local m = B.model(name, parent)
+	local n = math.clamp(math.floor(r * 9), 14, 36)
+	B.segRing(cf, r, n, 2 * math.pi * r / n * 1.04, 0.09, 0.07, { Name = "Seg", Color = color, Material = Enum.Material.Neon, Transparency = 0.15, CastShadow = false }, m)
+	B.decoAll(m)
+	return m
+end
+
+local function shinyParticles(host, colors, rate, size)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = "ShinySparkle"
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = colors
+	pe.LightEmission = 1
+	pe.LightInfluence = 0
+	pe.Rate = rate
+	pe.Lifetime = NumberRange.new(0.5, 0.9)
+	pe.Speed = NumberRange.new(0)
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.Shape = Enum.ParticleEmitterShape.Box
+	pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, size), NumberSequenceKeypoint.new(1, 0) })
+	pe.Parent = host
+	return pe
+end
+
+function B.applyShiny(model, level)
+	if not model or not level or level <= 0 or model:GetAttribute("ShinyApplied") then return model end
+	local cf, size = model:GetBoundingBox()
+	local up = model:GetPivot().UpVector
+	local y0 = cf.Position:Dot(up) - size.Y / 2
+	local r = math.max(size.X, size.Z) / 2
+	for _, d in ipairs(model:GetDescendants()) do
+		local fx = false
+		local a = d.Parent
+		while a and a ~= model do
+			if SHINY_FX[a.Name] then fx = true break end
+			a = a.Parent
+		end
+		if fx then continue end
+		if d:IsA("BasePart") and d.Transparency < 0.9 and not CS:HasTag(d, "RainbowFX") then
+			if d.Material == Enum.Material.Neon or d.Material == Enum.Material.ForceField then
+				if level == 1 then d.Color = hex("FFF1B0") else d.Color = hex("FFFFFF") end
+			elseif level == 1 then
+				d.Color = ramp(SHINY_GOLD, 0.25 + 0.75 * lumOf(d.Color))
+				d.Material = Enum.Material.SmoothPlastic
+				d.Reflectance = 0.15
+			else
+				local l = lumOf(d.Color)
+				d.Material = Enum.Material.SmoothPlastic
+				d.Reflectance = 0.15
+				if l > 0.3 then
+					local off = math.clamp((d.Position:Dot(up) - y0) / math.max(size.Y, 0.1), 0, 1) * 0.85
+					d.Color = Color3.fromHSV(off % 1, 0.75, 1)
+					d:SetAttribute("RainbowOffset", off)
+					CS:AddTag(d, "RainbowFX")
+				else
+					d.Color = ramp(SHINY_SILVER, l + 0.25)
+				end
+			end
+		elseif d:IsA("Decal") then -- 含 Texture；12-11：贴图半透，让底下的金 / 彩虹透出来
+			d.Color3 = level == 1 and hex("FFD873") or hex("FFFFFF")
+			d.Transparency = math.max(d.Transparency, level == 1 and 0.6 or 0.6)
+		end
+	end
+	local mid = CFrame.new(cf.Position) * (model:GetPivot() - model:GetPivot().Position)
+	local host = B.box(Vector3.new(r * 1.6, size.Y * 0.9, r * 1.6), mid, { Name = "ShinyFXHost", Transparency = 1, CastShadow = false }, model)
+	B.deco(host)
+	if level == 1 then
+		local g = shinyRing("ShinyGlint", mid * CFrame.Angles(math.rad(24), 0, 0), r + 0.12, hex("FFFFFF"), model)
+		g.WorldPivot = mid
+		g:SetAttribute("SpinSpeed", 2.2)
+		CS:AddTag(g, "SpinFX")
+		shinyParticles(host, ColorSequence.new(hex("FFF6C8"), hex("FFC531")), 1.2, 0.7)
+	else
+		local rings = B.model("ShinyRings", model)
+		for k, spec in ipairs({ { 16, 0.16, 2.0 }, { -12, 0.3, -1.6 } }) do
+			local ring = shinyRing("Ring" .. k, mid * CFrame.new(0, size.Y * (spec[2] - 0.25), 0) * CFrame.Angles(math.rad(spec[1]), 0, 0), r + 0.1 + 0.08 * k, hex("FFFFFF"), rings)
+			for i, seg in ipairs(ring:GetChildren()) do
+				local off = (i / #ring:GetChildren() + k * 0.5) % 1
+				seg.Color = Color3.fromHSV(off, 0.7, 1) -- 静态彩虹：环在转，看着就是流动的，不用逐帧换色
+			end
+			ring.WorldPivot = mid
+			ring:SetAttribute("SpinSpeed", spec[3])
+			CS:AddTag(ring, "SpinFX")
+		end
+		local pl = Instance.new("PointLight")
+		pl.Color, pl.Range, pl.Brightness = hex("FFE6FF"), r * 3 + 2, 0.8
+		pl.Parent = host
+		shinyParticles(host, ColorSequence.new({ ColorSequenceKeypoint.new(0, hex("FF7AD9")), ColorSequenceKeypoint.new(0.5, hex("7CE8FF")), ColorSequenceKeypoint.new(1, hex("FFE66B")) }), 2.4, 0.8)
+		local fl = shinyParticles(host, ColorSequence.new(hex("FFFFFF")), 0.6, 1.4)
+		fl.Name = "ShinyFlare"
+		fl.Texture = "rbxasset://textures/glow.png"
+		fl.Lifetime = NumberRange.new(0.3, 0.45)
+	end
+	model:SetAttribute("ShinyApplied", level)
+	return model
 end
 
 return B

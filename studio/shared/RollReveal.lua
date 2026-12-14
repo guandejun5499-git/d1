@@ -23,6 +23,26 @@
 	RR.buy(pad, target, opts)：买下——悬浮部件缩成稀有度色光球（拖尾 + 星火），弧线飞进 target（玩家 HumanoidRootPart，
 	  会跟着移动），落到身上爆一下；台子转「已售出」。
 	opts.homeColor：燃料舱色带。
+B 阶段（12-11，星球套装 / 闪光；逻辑方案 logic_sets_B_plan 第 4 节）：
+  opts.partShiny[slot][k] = 0 | 1 | 2：部件本身的闪光。落定时 B.applyShiny 到台上的 Display；闪光 = 金色爆点，超级闪光 = 彩虹爆点 + 全屏闪
+  opts.extras[slot][k] = { set, grade, shiny }：这座台额外掉的套装件。部件落定后 RR.SKIN_DELAY（0.15 s，12-11 制作人定）弹出：
+    先调 opts.onExtra(pad, slot, k, extra)（逻辑在这里把套装件摆上台：PartPad.setState 的 st.skin；做好之前用 _TempSkinOffer），
+    台上找得到 SkinDisplay 模型就从小鼓到 1；爆点按品级（≤ 5 = 品级色小爆点，≥ 6 = RR.gradeFX[grade]），超级闪光再来一次全屏闪；
+    settleAt 顺延到最后一件套装件弹出 + 0.3 s
+  k = results[slot] 列表的下标（第 1 排 = 1）。两张表都可以不传，老调用照常
+  RR.gradeFX[6](pad, o)：神话红金爆裂 + 红金流动光柱（o.at = 爆点，o.base = 光柱底，缺省取台面；o.lite = 只爆不升光柱）。7 / 8 预留，调用前先判断在不在
+  RR.superShinyFX(opts)：全屏彩虹闪 +「SUPER SHINY!」+ 音效 superShiny（客户端；opts.parent 缺省 LocalPlayer.PlayerGui，拿不到就不做）。一次 Roll 最多一次，邻居（lite）不做
+  RR.shinyFX(mid, base, level)：闪光金色 / 超级闪光彩虹爆点
+  RR.SKIN_AT：套装件在台上的位置（台的本地坐标，台的 −Z 朝玩家）。摆位 A / C 待制作人选（验收台 _SkinPadReview），先按 C
+12-13 一台一件（套装方案 5.1 第 9 条，制作人定）：RR.ONE_PER_PAD = true，逻辑看到它就把套装台按
+  results[slot][k] = 光柱档位（套装品级，6 封顶 5）+ partSet[slot][k] = "mars"（闪光在 partShiny）传进来；
+  旧传法 extras[slot][k] = { set, grade, shiny, replace = true } 也认。品级用 logic.Economy.SETS[set].grade。
+  套装台和部件台一起转、按同一节奏落定（SKIN_DELAY 0.15 s、SKIN_AT 偏位作废），落定时不建部件模型：台转 idle → onExtra 摆套装件
+  （SkinDisplay 鼓一下，逻辑的临时告示牌 _TempSkinOffer 跟价格卡一样弹出）→ 档位爆点 + 品级爆点 + 闪光。
+  神话（品级 6，RR.gradeFX[6]）不走彩虹光柱，换成红金爆裂 + 红金光柱。settleAt 只看落定节奏（逻辑 Workshop.revealSettle 同一算法）。
+  opts.neighbour（邻居看到的揭晓，HarborView 同时传 lite）：不全屏闪、不震屏（揭晓音效本来就在 WorkshopView）；
+  台上光柱、闪光爆点、套装件照常。两个开关等制作人定，先按美术推荐打开：
+    RR.NEIGHBOUR_MYTHIC_PILLAR：邻居也看到神话红金光柱；RR.NEIGHBOUR_SHINY_TAG：邻居出超级闪光时台上方弹「SUPER SHINY!」小气泡（RR.shinyTag）
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -41,6 +61,11 @@ RR.COLORS = { B.hex("DDE5F2"), B.hex("3EA0FF"), B.hex("FFC53D"), B.hex("B46BFF")
 RR.HOLD = { 0.5, 0.5, 0.5, 0.8, 1.3 } -- 光柱全亮停留（秒）：传说停得最久
 RR.LEGEND_PAUSE = 0.45 -- 传说落定前多转（蓄力）：史诗 / 传说两个形状慢闪 + 彩虹全息 + 环灯彩虹快闪 + 轻震
 RR.EPIC_PAUSE = 0.3 -- 史诗落定前多转：形状变紫、环灯紫色快闪
+RR.ONE_PER_PAD = true -- 12-13 制作人定：一台一件，套装件顶替部件、和部件同时落定、在台中央。逻辑看到这一行才按 replace 传套装台
+RR.NEIGHBOUR_MYTHIC_PILLAR = true -- 邻居也看到神话红金光柱（待制作人定，美术推荐开）
+RR.NEIGHBOUR_SHINY_TAG = true -- 邻居出超级闪光：台上方弹「SUPER SHINY!」小气泡，不给全屏闪（待制作人定，美术推荐开）
+RR.GRADE_COLORS = { [6] = { B.hex("FF4D6A"), B.hex("FFC53D") } } -- 神话：红 + 金（UIStyle R.TIER[6] 同色）
+local GOLD = B.hex("FFD84A")
 local CYAN = B.C.cyan
 local GREEN = B.hex("3BD85C")
 local T_START, T_FIRST = 0.15, 1.2 -- 全息开始轮换 / 第一台落定
@@ -210,9 +235,22 @@ local function holoColor(e, t, p)
 	return B.TIER_COLOR[e.tier]
 end
 
+local Econ -- 套装品级：logic.Economy.SETS[set].grade（第一次用到再 require）
+local function gradeOf(set)
+	if Econ == nil then
+		local ok, m = pcall(require, script.Parent.logic.Economy)
+		Econ = ok and m or false
+	end
+	local def = Econ and Econ.SETS and Econ.SETS[set]
+	return def and tonumber(def.grade) or 3
+end
+
 function RR.prepare(area, results, opts)
 	opts = opts or {}
 	local lite = opts.lite
+	local function shake(...) -- 邻居看到的揭晓不震屏
+		if not opts.neighbour then FX.shake(...) end
+	end
 	local rng = Random.new(opts.seed or math.floor(os.clock() * 1000) % 100000)
 	local S = { area = area, results = results, opts = opts, pads = {}, events = {}, ei = 1, t = -1 }
 	-- 按钮
@@ -225,6 +263,7 @@ function RR.prepare(area, results, opts)
 	else
 		S.buttonTop = area:GetPivot().Position + V(0, 3, 0)
 	end
+	local function pick(t, slot, k) return type(t) == "table" and type(t[slot]) == "table" and t[slot][k] or nil end
 	-- 部件台：results[slot] = 档位（只有前排）或 { 第 1 排档位, 第 2 排, ... }（w.offers，后排一起转）；没升起的排（Shown = false）跳过
 	for i, slot in ipairs(PP.SLOTS) do
 		local r = results[slot]
@@ -238,11 +277,20 @@ function RR.prepare(area, results, opts)
 					ready = ready and pad:WaitForChild(n, 5) ~= nil
 				end
 				if ready then
+					-- 套装台两种传法都认：新 opts.partSet[slot][k] = "mars"（逻辑 Workshop.revealData，闪光在 partShiny 里）；旧 extras[slot][k]
+					local shiny = tonumber(pick(opts.partShiny, slot, row)) or 0
+					local extra = pick(opts.extras, slot, row)
+					local set = pick(opts.partSet, slot, row)
+					if type(set) == "string" and type(extra) ~= "table" then
+						extra = { set = set, grade = gradeOf(set), shiny = shiny, replace = true }
+						shiny = 0 -- 这台的闪光属于套装件（S:_extra 里放），部件那份不放
+					end
 					local PC = pad:GetPivot()
 					local top = pad:GetAttribute("Top") or 2.15
 					table.insert(S.pads, {
 						pad = pad, i = i, row = row, slot = pad:GetAttribute("Slot") or slot, tier = math.clamp(tier, 1, 5),
 						PC = PC, topY = top, top = (PC * CFrame.new(0, top, 0)).Position, floatY = top + 0.45,
+						slotKey = slot, shiny = shiny, extra = extra,
 					})
 				end
 			end
@@ -270,6 +318,15 @@ function RR.prepare(area, results, opts)
 		S.settleAt = math.max(S.settleAt, p.revealAt + SETTLE)
 		local tail = (p.tier >= 3) and (RISE + holdOf(p) + FADE) or 0.6
 		S.duration = math.max(S.duration, p.revealAt + tail)
+		if type(p.extra) == "table" then -- 12-13 一台一件：套装件和部件同时落定（不再晚 0.15 s），settleAt 不顺延
+			local grade = tonumber(p.extra.grade) or 0
+			p.extraAt = p.revealAt
+			p.replace = p.extra.replace == true
+			p.mythic = p.replace and RR.gradeFX[grade] ~= nil -- 神话套装台：不升彩虹光柱，爆点和光柱交给 gradeFX
+			S.duration = math.max(S.duration, p.extraAt + ((grade >= 6) and 2.6 or 0.9))
+		else
+			p.extra = nil
+		end
 	end
 	S.duration = math.max(S.duration, S.settleAt)
 
@@ -316,7 +373,7 @@ function RR.prepare(area, results, opts)
 	-- 光柱（精英及以上）：两条 Beam（外层柔光 + 内层亮芯），顶端附件随时间升高；基础 / 高级不升光柱
 	for _, p in ipairs(S.pads) do
 		local col = RR.COLORS[p.tier]
-		if p.tier >= 3 then
+		if p.tier >= 3 and not p.mythic then
 			local an = anchorPart("RevealPillar", CFrame.new(p.top))
 			local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 			a0.Parent, a1.Parent = an, an
@@ -360,7 +417,7 @@ function RR.prepare(area, results, opts)
 				p.pillar.sparks = pe
 			end
 		end
-		if p.tier >= 5 then
+		if p.tier >= 5 and not p.mythic then
 			-- 传说：光柱上方往下落的彩虹火花雨
 			local rain = anchorPart("LegendRain", CFrame.new(p.top + V(0, 26, 0)))
 			rain.Size = V(14, 0.2, 14)
@@ -430,7 +487,7 @@ function RR.prepare(area, results, opts)
 					p.swirl.pe.Rate = 70
 					p.swirl.pe.Speed = NumberRange.new(4, 8)
 					FX.flash(p.top + V(0, 1, 0), Color3.new(1, 1, 1), 16, 3, RR.LEGEND_PAUSE)
-					FX.shake(p.top, 0.25, RR.LEGEND_PAUSE)
+					shake(p.top, 0.25, RR.LEGEND_PAUSE)
 				else -- 史诗蓄力：星火变紫
 					p.swirl.pe.Color = ColorSequence.new(Color3.new(1, 1, 1), RR.COLORS[4])
 					p.swirl.pe.Rate = 45
@@ -441,8 +498,12 @@ function RR.prepare(area, results, opts)
 		ev(p.revealAt, function() -- 落定：全息收回，换成真部件 + 价格卡，按稀有度爆点
 			S:_release(p)
 			p.swirl.pe.Rate = 0
-			PP.setState(p.pad, { mode = "offer", tier = p.tier }, { homeColor = opts.homeColor })
-			local d = p.pad:FindFirstChild("Display")
+			if p.replace then -- 一台一件：这台只出套装件，不建部件模型（套装件由 onExtra 摆上台，见 S:_extra）
+				PP.setState(p.pad, { mode = "idle" }, { homeColor = opts.homeColor })
+			else
+				PP.setState(p.pad, { mode = "offer", tier = p.tier }, { homeColor = opts.homeColor })
+			end
+			local d = (not p.replace) and p.pad:FindFirstChild("Display") or nil
 			p.display = d and { model = d, s0 = d:GetScale() } or nil
 			local att = p.pad:FindFirstChild("Cap") and p.pad.Cap:FindFirstChild("CardAnchor")
 			local card = att and att:FindFirstChildOfClass("BillboardGui")
@@ -450,7 +511,9 @@ function RR.prepare(area, results, opts)
 			local col = RR.COLORS[p.tier]
 			local mid = (p.PC * CFrame.new(0, p.floatY + 1.6, 0)).Position
 			local W = Color3.new(1, 1, 1)
-			if p.tier >= 5 then
+			if p.mythic then
+				-- 神话套装件：爆点和红金光柱都在 S:_extra 的 gradeFX 里
+			elseif p.tier >= 5 then
 				for i, h in ipairs({ "FF4D6D", "FFE14D", "3EC5FF", "C46BFF" }) do
 					FX.sparks(mid, 28, 1.9, { W, B.hex(h) })
 					FX.ring(CFrame.new(p.top + V(0, 0.05 * i, 0)), 2.5, 12 + 4 * i, B.hex(h), 0.5 + 0.12 * i, { width = 0.55 })
@@ -459,7 +522,7 @@ function RR.prepare(area, results, opts)
 				FX.flash(mid, col, 48, 8, 1.0)
 				FX.flash(p.top + V(0, 20, 0), W, 40, 4, 0.8)
 				FX.puff(mid, 26, col, 11, 1.9, { light = 1, influence = 0, life = 1.1, t0 = 0.3 })
-				FX.shake(mid, 1.0, 0.5)
+				shake(mid, 1.0, 0.5)
 			elseif p.tier == 4 then
 				FX.sparks(mid, 90, 1.7, { W, col })
 				FX.chunks(mid, 14, 1.3, col)
@@ -467,7 +530,7 @@ function RR.prepare(area, results, opts)
 				FX.ring(CFrame.new(p.top), 2.5, 15, col, 0.65, { width = 0.65 })
 				FX.ring(CFrame.new(p.top + V(0, 0.1, 0)), 1.5, 9, W, 0.45, { width = 0.3 })
 				FX.puff(mid, 22, col, 10, 1.7, { light = 1, influence = 0, life = 1.0, t0 = 0.3 })
-				FX.shake(mid, 0.75, 0.35)
+				shake(mid, 0.75, 0.35)
 			elseif p.tier == 3 then
 				FX.sparks(mid, 70, 1.6, { W, col })
 				FX.chunks(mid, 12, 1.2, col)
@@ -475,7 +538,7 @@ function RR.prepare(area, results, opts)
 				FX.ring(CFrame.new(p.top), 2.5, 13, col, 0.6, { width = 0.6 })
 				FX.ring(CFrame.new(p.top + V(0, 0.1, 0)), 1.5, 8, W, 0.4, { width = 0.25 })
 				FX.puff(mid, 20, col, 9, 1.6, { light = 1, influence = 0, life = 0.9, t0 = 0.3 })
-				FX.shake(mid, 0.6, 0.3)
+				shake(mid, 0.6, 0.3)
 			elseif p.tier == 2 then
 				FX.sparks(mid, 20, 0.9, { W, col })
 				FX.flash(mid, col, 14, 3, 0.35)
@@ -485,6 +548,12 @@ function RR.prepare(area, results, opts)
 				FX.flash(mid, W, 10, 2, 0.25)
 				FX.ring(CFrame.new(p.top), 1.6, 4.5, col, 0.3, { width = 0.25 })
 			end
+			if p.shiny > 0 then -- 部件闪光：换闪光材质 + 金 / 彩虹爆点，超级闪光全屏闪
+				if p.display and B.applyShiny then B.applyShiny(p.display.model, p.shiny) end
+				RR.shinyFX(mid, p.top, p.shiny)
+				S:_superOf(p, p.shiny)
+			end
+			if p.extra then S:_extra(p) end -- 套装件和部件同一拍（在台转好状态之后，onExtra 摆的东西不会被冲掉）
 		end)
 	end
 	table.sort(S.events, function(a, b) return a[1] < b[1] end)
@@ -520,6 +589,65 @@ function RR._release(S, p)
 		p.holo.model.Parent = nil
 		p.holo = nil
 	end
+end
+
+-- 套装件落定（12-13 一台一件：和部件同一拍、在台中央）：逻辑摆上台 → SkinDisplay 从小鼓到 1、临时告示牌弹出 → 品级爆点 → 闪光爆点
+function RR._extra(S, p)
+	local x = p.extra
+	if S.opts.onExtra then
+		local ok, err = pcall(S.opts.onExtra, p.pad, p.slotKey, p.row, x)
+		if not ok then warn("RollReveal onExtra: " .. tostring(err)) end
+	end
+	local sd = p.pad:FindFirstChild("SkinDisplay", true)
+	if not sd then -- PartPad.SKIN：套装件就是台上的 Display（属性 Skin）
+		local d = p.pad:FindFirstChild("Display")
+		if d and d:GetAttribute("Skin") then sd = d end
+	end
+	p.skinShow = (sd and sd:IsA("Model")) and { model = sd, s0 = sd:GetScale() } or nil
+	local lv = tonumber(x.shiny) or 0
+	if p.skinShow and lv > 0 and B.applyShiny then B.applyShiny(sd, lv) end
+	local tmp = p.pad:FindFirstChild("_TempSkinOffer") -- 逻辑的临时告示牌（PartPad st.skin 做好前）：和价格卡一样弹出来
+	local sign = tmp and tmp:FindFirstChildWhichIsA("BillboardGui", true)
+	if not sign and p.skinShow then -- PartPad.SKIN：PartPad 自己的价格卡
+		local att = p.pad:FindFirstChild("Cap") and p.pad.Cap:FindFirstChild("CardAnchor")
+		sign = att and att:FindFirstChild("PriceCard")
+	end
+	p.signShow = sign and { gui = sign, size = sign.Size } or nil
+	local grade = tonumber(x.grade) or 3
+	local base = (p.PC * CFrame.new(0, p.topY, 0)).Position
+	local mid = (p.PC * CFrame.new(0, p.floatY + 1.6, 0)).Position
+	local fx = RR.gradeFX[grade]
+	if fx then
+		local nb = S.opts.neighbour
+		fx(p.pad, { at = mid, base = base, lite = S.opts.lite and not (nb and RR.NEIGHBOUR_MYTHIC_PILLAR), noShake = nb })
+	else
+		local col = RR.COLORS[math.clamp(grade, 1, 5)]
+		local W = Color3.new(1, 1, 1)
+		FX.sparks(mid, 24 + 8 * grade, 0.8 + 0.2 * grade, { W, col })
+		FX.flash(mid, col, 14 + 4 * grade, 3, 0.4)
+		FX.ring(CFrame.new(base + V(0, 0.05, 0)), 1.2, 3 + grade, col, 0.4, { width = 0.3 })
+		if grade >= 5 then FX.ring(CFrame.new(base + V(0, 0.1, 0)), 1.2, 5 + grade, Color3.new(1, 1, 1), 0.5, { width = 0.2 }) end
+	end
+	if lv > 0 then
+		RR.shinyFX(mid, base, lv)
+		S:_superOf(p, lv)
+	end
+end
+
+-- 超级闪光：自己 = 全屏闪（一次 Roll 最多一次）；邻居 = 台上方小气泡（RR.NEIGHBOUR_SHINY_TAG），不全屏
+function RR._superOf(S, p, lv)
+	if lv < 2 then return end
+	if S.opts.neighbour then
+		if RR.NEIGHBOUR_SHINY_TAG then RR.shinyTag(p.pad, lv) end
+	elseif not S.opts.lite then
+		S:_super()
+	end
+end
+
+function RR._super(S)
+	if S.superDone then return end
+	S.superDone = true
+	RR.superShinyFX(S.opts)
 end
 
 function RR.at(S, t)
@@ -601,6 +729,18 @@ function RR.at(S, t)
 			local k = (u < 1) and (0.3 + 0.8 * u - 0.1 * u * u) or 1
 			p.card.gui.Size = UDim2.fromScale(p.card.size.X.Scale * k, p.card.size.Y.Scale * k)
 		end
+		-- 套装件：从 0.2 鼓到 1（中途冲过 1 一点）
+		if p.skinShow and p.skinShow.model.Parent then
+			local u = seg(t, p.extraAt, p.extraAt + 0.3)
+			local k = (u < 1) and (0.2 + 0.8 * smooth(u / 0.6) + 0.15 * math.sin(math.pi * u)) or 1
+			p.skinShow.model:ScaleTo(p.skinShow.s0 * k)
+		end
+		if p.signShow and p.signShow.gui.Parent then -- 临时告示牌：和价格卡一样弹出
+			local u = smooth(seg(t, p.extraAt + 0.05, p.extraAt + 0.25))
+			local k = (u < 1) and (0.3 + 0.8 * u - 0.1 * u * u) or 1
+			local z = p.signShow.size
+			p.signShow.gui.Size = UDim2.new(z.X.Scale * k, z.X.Offset * k, z.Y.Scale * k, z.Y.Offset * k)
+		end
 	end
 end
 
@@ -622,6 +762,8 @@ function RR.cleanup(S)
 		if p.chargeAt and p.pad.Parent then p.pad:PivotTo(p.PC) end
 		if p.display and p.display.model.Parent then p.display.model:ScaleTo(p.display.s0) end
 		if p.card and p.card.gui.Parent then p.card.gui.Size = p.card.size end
+		if p.skinShow and p.skinShow.model.Parent then p.skinShow.model:ScaleTo(p.skinShow.s0) end
+		if p.signShow and p.signShow.gui.Parent then p.signShow.gui.Size = p.signShow.size end
 	end
 	if S.button then S.button.part.CFrame = S.button.cf end
 end
@@ -637,6 +779,242 @@ function RR.play(area, results, opts)
 	end
 	S:cleanup()
 	return S
+end
+
+------------------------------------------------------------------ 闪光 / 神话 / 超级闪光（B 阶段，F-G2，12-11）
+-- 闪光爆点：level 1 = 金色火花 + 金环 + 金光；level 2 = 四色彩虹火花 + 四道彩虹环 + 白光
+function RR.shinyFX(mid, base, level)
+	local W = Color3.new(1, 1, 1)
+	if level >= 2 then
+		for i, h in ipairs({ "FF4D6D", "FFE14D", "3EC5FF", "C46BFF" }) do
+			FX.sparks(mid, 18, 1.5, { W, B.hex(h) })
+			FX.ring(CFrame.new(base + V(0, 0.06 * i, 0)), 1.5, 6 + 2.5 * i, B.hex(h), 0.45 + 0.1 * i, { width = 0.35 })
+		end
+		FX.flash(mid, W, 30, 6, 0.7)
+	else
+		FX.sparks(mid, 40, 1.3, { W, GOLD })
+		FX.ring(CFrame.new(base + V(0, 0.08, 0)), 1.5, 8, GOLD, 0.5, { width = 0.4 })
+		FX.flash(mid, GOLD, 22, 4, 0.5)
+	end
+end
+
+-- 6 级以上：RR.gradeFX[grade](pad, o)。o.at = 爆点（缺省台面上方 1.6），o.base = 光柱底（缺省台面），o.lite = 只爆、不升光柱，o.noShake = 不震屏（邻居）
+RR.gradeFX = {}
+local function flowing(c1, c2, offset) -- 两色交替往上流的色带（神话红金）
+	local kp = {}
+	for i = 0, 6 do
+		local u = (i / 6 + offset) % 1
+		table.insert(kp, CSK(i / 6, c1:Lerp(c2, 0.5 + 0.5 * math.cos(u * math.pi * 4))))
+	end
+	return ColorSequence.new(kp)
+end
+-- 神话（6）：比传说更重的一拍——红金双色火花、红金交替三道冲击环、碎块、红色大闪 + 顶上金闪、红烟、重震；
+-- 然后红金流动光柱（高 96、宽约传说 1.3 倍）升起 0.3 s → 停 1.0 s → 淡 1.0 s，柱上红金火花盘旋上升
+RR.gradeFX[6] = function(pad, o)
+	o = o or {}
+	local PC = pad:GetPivot()
+	local base = o.base or (PC * CFrame.new(0, pad:GetAttribute("Top") or 2.15, 0)).Position
+	local mid = o.at or (base + V(0, 1.6, 0))
+	local RED, GLD = RR.GRADE_COLORS[6][1], RR.GRADE_COLORS[6][2]
+	local W = Color3.new(1, 1, 1)
+	FX.sparks(mid, 60, 2.0, { W, GLD })
+	FX.sparks(mid, 50, 1.8, { GLD, RED })
+	for i = 1, 3 do
+		FX.ring(CFrame.new(base + V(0, 0.05 * i, 0)), 2.2, 10 + 5 * i, (i % 2 == 1) and RED or GLD, 0.5 + 0.15 * i, { width = 0.6 })
+	end
+	FX.chunks(mid, 18, 1.5, RED)
+	FX.flash(mid, RED, 50, 8, 1.0)
+	FX.flash(base + V(0, 22, 0), GLD, 40, 4, 0.8)
+	FX.puff(mid, 24, RED, 11, 1.9, { light = 1, influence = 0, life = 1.1, t0 = 0.3 })
+	if not o.noShake then FX.shake(mid, 1.1, 0.55) end
+	if o.lite then return end
+	local an = anchorPart("MythicPillar", CFrame.new(base))
+	an.Size = V(3.4, 0.2, 3.4)
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Parent, a1.Parent = an, an
+	local function beam(w0, w1, emission)
+		local bm = Instance.new("Beam")
+		bm.Attachment0, bm.Attachment1 = a0, a1
+		bm.FaceCamera = true
+		bm.Width0, bm.Width1 = w0, w1
+		bm.LightEmission, bm.LightInfluence = emission, 0
+		bm.Segments = 12
+		bm.Parent = an
+		return bm
+	end
+	local outer, core = beam(9.5, 6.5, 0.7), beam(2.8, 1.8, 1)
+	core.Color = ColorSequence.new(W, GLD)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(GLD, RED)
+	pe.LightEmission, pe.LightInfluence = 1, 0
+	pe.Rate = 70
+	pe.Lifetime = NumberRange.new(1.0, 1.6)
+	pe.Speed = NumberRange.new(16, 28)
+	pe.SpreadAngle = Vector2.new(6, 6)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.RotSpeed = NumberRange.new(-260, 260)
+	pe.Size = NumberSequence.new({ NSK(0, 0.65), NSK(1, 0) })
+	pe.Shape = Enum.ParticleEmitterShape.Disc
+	pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	pe.Parent = an
+	local H, UP, HOLD, OUT = 96, 0.3, 1.0, 1.0
+	task.spawn(function()
+		local t0 = os.clock()
+		while an.Parent do
+			local t = os.clock() - t0
+			local rise = smooth(t / UP)
+			local fade = smooth((t - UP - HOLD) / OUT)
+			a1.Position = V(0, H * (0.15 + 0.85 * rise), 0)
+			outer.Color = flowing(RED, GLD, -t * 0.8)
+			for _, b in ipairs({ { outer, 0.4 }, { core, 0.1 } }) do
+				local tr = math.min(1, b[2] + (1 - b[2]) * fade + (1 - rise) * 0.2)
+				b[1].Transparency = NumberSequence.new({ NSK(0, tr), NSK(0.7, math.min(1, tr + (1 - tr) * 0.5)), NSK(1, 1) })
+			end
+			pe.Rate = (t < UP + HOLD) and 70 or 0
+			if t >= UP + HOLD + OUT then break end
+			task.wait()
+		end
+		outer.Enabled, core.Enabled = false, false
+		Debris:AddItem(an, 1.7) -- 等火花落完
+	end)
+end
+
+-- 邻居的超级闪光小气泡（12-13）：台上方 7 格弹「SUPER SHINY!」（世界里的 BillboardGui，按格数缩放），0.2 s 弹到 1.15 再回 1，
+-- 慢慢上浮，1.7 s 起淡出，2.2 s 删。字两层：底层白字深紫描边，上层彩虹渐变字（同一个 TextLabel 同时挂 UIGradient 和 UIStroke 字会消失）
+function RR.shinyTag(pad, level)
+	local cap = pad:FindFirstChild("Cap") or pad:FindFirstChildWhichIsA("BasePart", true)
+	if not cap then return nil end
+	local old = pad:FindFirstChild("ShinyTag")
+	if old then old:Destroy() end
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "ShinyTag"
+	bb.Adornee = cap
+	bb.Size = UDim2.fromScale(9, 2.2)
+	bb.StudsOffsetWorldSpace = V(0, 7, 0)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 185
+	bb.Archivable = false
+	local labels = {}
+	for z = 1, 2 do
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.AnchorPoint = Vector2.new(0.5, 0.5)
+		l.Position = UDim2.fromScale(0.5, 0.5)
+		l.Size = UDim2.fromScale(1, 1)
+		l.Text = (level >= 2) and "SUPER SHINY!" or "SHINY!"
+		l.TextScaled = true
+		l.Font = Enum.Font.FredokaOne
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.ZIndex = z
+		if z == 1 then
+			local st = Instance.new("UIStroke")
+			st.Thickness = 3
+			st.Color = B.hex("2A1458")
+			st.Parent = l
+		else
+			local gr = Instance.new("UIGradient")
+			gr.Color = rainbow(0)
+			gr.Parent = l
+		end
+		l.Parent = bb
+		labels[z] = l
+	end
+	bb.Parent = pad
+	task.spawn(function()
+		local t0 = os.clock()
+		while bb.Parent do
+			local t = os.clock() - t0
+			if t >= 2.2 then break end
+			local k = (t < 0.2) and (0.3 + 0.85 * smooth(t / 0.2)) or (1 + 0.15 * (1 - smooth(math.min(1, (t - 0.2) / 0.15))))
+			bb.Size = UDim2.fromScale(9 * k, 2.2 * k)
+			bb.StudsOffsetWorldSpace = V(0, 7 + 0.6 * t, 0)
+			local tr = smooth(math.clamp((t - 1.7) / 0.5, 0, 1))
+			for _, l in ipairs(labels) do l.TextTransparency = tr end
+			labels[1].UIStroke.Transparency = tr
+			labels[2].UIGradient.Offset = Vector2.new(((t * 0.6) % 1) - 0.5, 0)
+			task.wait()
+		end
+		bb:Destroy()
+	end)
+	return bb
+end
+
+-- 超级闪光全屏闪（客户端）：彩虹色全屏闪 0.6 s 淡掉；中间「SUPER SHINY!」0.25 s 弹到 1.15 再回 1，停到 1.6 s 淡出；后面一团变色柔光；音效 superShiny
+-- 文字两层（同一个 TextLabel 同时挂 UIGradient 和 UIStroke 字会消失）：底层白字深紫描边，上层彩虹渐变字
+function RR.superShinyFX(opts)
+	opts = opts or {}
+	local lp = game:GetService("Players").LocalPlayer
+	local parent = opts.parent or (lp and lp:FindFirstChildOfClass("PlayerGui"))
+	if not parent then return nil end
+	local ok, Bank = pcall(require, script.Parent.SoundBank)
+	if ok and Bank.has and Bank.has("superShiny") then Bank.play("superShiny") end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "SuperShinyFX"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 60
+	gui.Archivable = false
+	gui.Parent = parent
+	local flash = Instance.new("Frame")
+	flash.Size = UDim2.fromScale(1, 1)
+	flash.BackgroundColor3 = Color3.new(1, 1, 1)
+	flash.BorderSizePixel = 0
+	flash.Parent = gui
+	local fg = Instance.new("UIGradient")
+	fg.Rotation = 35
+	fg.Parent = flash
+	local glow = Instance.new("ImageLabel")
+	glow.BackgroundTransparency = 1
+	glow.Image = "rbxasset://textures/ui/InGameMenu/BackgroundGlow.png"
+	glow.AnchorPoint = Vector2.new(0.5, 0.5)
+	glow.Position = UDim2.fromScale(0.5, 0.42)
+	glow.Size = UDim2.fromScale(0.9, 0.5)
+	glow.Parent = gui
+	local function word(z)
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.AnchorPoint = Vector2.new(0.5, 0.5)
+		l.Position = UDim2.fromScale(0.5, 0.42)
+		l.Size = UDim2.fromScale(0.7, 0.16)
+		l.Text = "SUPER SHINY!"
+		l.TextScaled = true
+		l.Font = Enum.Font.FredokaOne
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.ZIndex = z
+		l.Parent = gui
+		return l
+	end
+	local back, front = word(2), word(3)
+	local st = Instance.new("UIStroke")
+	st.Color = B.hex("2A0F3A")
+	st.Thickness = 5
+	st.Parent = back
+	local tg = Instance.new("UIGradient")
+	tg.Parent = front
+	local sz = back.Size
+	task.spawn(function()
+		local t0 = os.clock()
+		while gui.Parent do
+			local t = os.clock() - t0
+			local cs = rainbow(-t * 0.8)
+			fg.Color, tg.Color = cs, cs
+			flash.BackgroundTransparency = 0.15 + 0.85 * smooth(t / 0.6)
+			local pop = (t < 0.35) and (0.3 + 0.85 * smooth(t / 0.25) - 0.15 * smooth((t - 0.25) / 0.1)) or 1
+			local out = smooth((t - 1.6) / 0.5)
+			for _, l in ipairs({ back, front }) do
+				l.Size = UDim2.fromScale(sz.X.Scale * pop, sz.Y.Scale * pop)
+				l.TextTransparency = out
+			end
+			st.Transparency = out
+			glow.ImageTransparency = 0.2 + 0.8 * math.max(out, smooth((t - 0.2) / 1.6))
+			glow.ImageColor3 = Color3.fromHSV((t * 0.8) % 1, 0.5, 1)
+			if t >= 2.1 then break end
+			task.wait()
+		end
+		gui:Destroy()
+	end)
+	return gui
 end
 
 ------------------------------------------------------------------ 买下：部件化作光点飞进玩家
