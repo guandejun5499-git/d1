@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="440" viewBox="0 0 680 220" role="img"><style>.ts{font-family:Arial,Helvetica,sans-serif;font-size:12px}.tb{font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:700}</style>
+<title>新星球解锁图标特效关键帧</title>
+<defs>
+<linearGradient id="ic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fd2ff"/><stop offset="1" stop-color="#6a2bff"/></linearGradient>
+<radialGradient id="pl" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ff7a2e"/></radialGradient>
+<radialGradient id="mr" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ff9a6a"/><stop offset="1" stop-color="#a8321c"/></radialGradient>
+<radialGradient id="gl" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffd24a" stop-opacity="0.6"/><stop offset="1" stop-color="#ffd24a" stop-opacity="0"/></radialGradient>
+<g id="icon"><rect x="-28" y="-24" width="56" height="56" rx="13" fill="#2a1466"/><rect x="-28" y="-28" width="56" height="56" rx="13" fill="url(#ic)" stroke="#16162a" stroke-width="2.5"/><circle r="19" fill="#0b1030" opacity="0.55"/><path d="M-14 13 Q-9 7 -5 3" stroke="#e8feff" stroke-width="1.6" fill="none" stroke-linecap="round"/><ellipse cx="6" cy="-5" rx="15" ry="4.4" fill="none" stroke="#ffd24a" stroke-width="2" transform="rotate(-24 6 -5)"/></g>
+</defs>
+<rect width="680" height="220" rx="14" fill="#1a1440"/>
+<g transform="translate(90 92)">
+<path d="M14 -10 L84 -48" stroke="#fff1bd" stroke-width="6" stroke-linecap="round" opacity="0.3"/><path d="M14 -10 L64 -37" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="-12" r="7" fill="url(#mr)"/>
+<use href="#icon"/><circle cx="6" cy="-5" r="8" fill="url(#pl)"/>
+</g>
+<text class="tb" x="90" y="160" text-anchor="middle" fill="#7ff3ff">0.3 s</text><text class="ts" x="90" y="178" text-anchor="middle" fill="#c7d0e8">meteor flies in</text>
+<g transform="translate(250 92)">
+<circle r="58" fill="none" stroke="#ffd24a" stroke-width="3" opacity="0.6"/><circle r="44" fill="none" stroke="#ffffff" stroke-width="1.6" opacity="0.7"/>
+<path d="M0 -62 L4 -18 L-4 -18Z M0 62 L4 18 L-4 18Z M-62 0 L-18 4 L-18 -4Z M62 0 L18 4 L18 -4Z M-44 -44 L-13 -16 L-16 -13Z M44 44 L13 16 L16 13Z M44 -44 L16 -13 L13 -16Z M-44 44 L-16 13 L-13 16Z" fill="#fff1bd" opacity="0.85"/>
+<g transform="scale(1.25)"><use href="#icon"/><circle cx="6" cy="-5" r="8" fill="url(#mr)"/><rect x="-28" y="-28" width="56" height="56" rx="13" fill="#ffffff" opacity="0.45"/></g>
+<path d="M-46 -36 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2z" fill="#ffffff"/><path d="M48 -40 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2z" fill="#ffd24a"/>
+</g>
+<text class="tb" x="250" y="160" text-anchor="middle" fill="#ffd84a">0.6 s</text><text class="ts" x="250" y="178" text-anchor="middle" fill="#c7d0e8">pop · flash · rings · burst</text>
+<g transform="translate(400 92)">
+<use href="#icon"/><circle cx="6" cy="-5" r="8" fill="url(#pl)"/>
+<g transform="translate(36 -12)"><rect width="132" height="24" rx="12" fill="#3a2508" stroke="#ffc53d" stroke-width="1.2"/><circle cx="14" cy="12" r="6" fill="url(#mr)"/><text class="tb" x="26" y="16" fill="#ffd84a">NEW PLANET · MARS</text></g>
+</g>
+<text class="tb" x="440" y="160" text-anchor="middle" fill="#ffd84a">1.15 s</text><text class="ts" x="440" y="178" text-anchor="middle" fill="#c7d0e8">tag slides out</text>
+<g transform="translate(610 92)">
+<g opacity="0.5"><path d="M0 -54 L5 -14 L0 -8 L-5 -14Z M0 54 L5 14 L0 8 L-5 14Z M-54 0 L-14 5 L-8 0 L-14 -5Z M54 0 L14 5 L8 0 L14 -5Z" fill="#ffd24a" transform="rotate(20)"/></g>
+<circle r="42" fill="url(#gl)"/>
+<rect x="-35" y="-35" width="70" height="70" rx="17" fill="none" stroke="#ffd24a" stroke-width="2.5"/>
+<use href="#icon"/><circle cx="6" cy="-5" r="8" fill="url(#pl)"/>
+<circle cx="26" cy="-26" r="8" fill="#ff3b5c" stroke="#16162a" stroke-width="2"/><text class="tb" x="26" y="-22" text-anchor="middle" fill="#ffffff">!</text>
+</g>
+<text class="tb" x="610" y="160" text-anchor="middle" fill="#c7d0e8">1.6 s+</text><text class="ts" x="610" y="178" text-anchor="middle" fill="#c7d0e8">idle: breathing frame</text><text class="ts" x="610" y="196" text-anchor="middle" fill="#8f9abb">until opened</text>
+<path d="M160 92 L176 92 M330 92 L346 92 M540 92 L556 92" stroke="#7ff3ff" stroke-width="1" opacity="0.5"/>
+</svg>

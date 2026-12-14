@@ -1,0 +1,227 @@
+{
+  "description": "上线配置登记草案。null 表示待后台核对和登记。建议价按玩家当前区域报价展示。",
+  "universeId": 10778810374,
+  "startPlaceId": 104365800097917,
+  "items": [
+    {
+      "configKey": "PASSES.money2",
+      "displayName": "金钱 ×2",
+      "type": "GamePass",
+      "proposedBaseRobux": 199,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "PASSES.robotSlot",
+      "displayName": "机器人装备位 +1",
+      "type": "GamePass",
+      "proposedBaseRobux": 99,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "PASSES.extraPad",
+      "displayName": "各部位展示台 +1",
+      "type": "GamePass",
+      "proposedBaseRobux": 199,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 2
+    },
+    {
+      "configKey": "PASSES.luck2",
+      "displayName": "幸运 ×2",
+      "type": "GamePass",
+      "proposedBaseRobux": 149,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 2
+    },
+    {
+      "configKey": "COIN_PACK_PRODUCTS[1]",
+      "displayName": "小袋金币",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 49,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 2
+    },
+    {
+      "configKey": "COIN_PACK_PRODUCTS[2]",
+      "displayName": "一箱金币",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 129,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": "梯度复核后"
+    },
+    {
+      "configKey": "COIN_PACK_PRODUCTS[3]",
+      "displayName": "金币宝库",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 299,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": "梯度复核后"
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.moon_1",
+      "displayName": "月球蛋 · 普通",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 9,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.moon_2",
+      "displayName": "月球蛋 · 稀有",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 19,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.moon_3",
+      "displayName": "月球蛋 · 史诗",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 49,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.moon_4",
+      "displayName": "月球蛋 · 传说",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 99,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.jupiter_1",
+      "displayName": "木星蛋 · 普通",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 9,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.jupiter_2",
+      "displayName": "木星蛋 · 稀有",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 19,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.jupiter_3",
+      "displayName": "木星蛋 · 史诗",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 49,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.jupiter_4",
+      "displayName": "木星蛋 · 传说",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 99,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.neptune_1",
+      "displayName": "海王星蛋 · 普通",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 9,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.neptune_2",
+      "displayName": "海王星蛋 · 稀有",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 19,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.neptune_3",
+      "displayName": "海王星蛋 · 史诗",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 49,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.neptune_4",
+      "displayName": "海王星蛋 · 传说",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 99,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.limited_1",
+      "displayName": "黄金工匠",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 149,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": 1
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.limited_2",
+      "displayName": "霓虹喵",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 149,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": "轮换展陈"
+    },
+    {
+      "configKey": "ROBOT_PRODUCTS.limited_3",
+      "displayName": "像素龙",
+      "type": "DeveloperProduct",
+      "proposedBaseRobux": 149,
+      "productionId": null,
+      "testId": null,
+      "enabled": false,
+      "phase": "轮换展陈"
+    }
+  ]
+}

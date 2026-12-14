@@ -1,0 +1,80 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Star map new planet icon VFX</title><style>body{background:#0b0b14;margin:24px;font-family:Arial,sans-serif}.sr-only{position:absolute;left:-9999px}</style></head><body style="max-width:720px"><h2 class="sr-only">星图入口图标在解锁新星球时的特效动画：流星飞入、图标弹跳闪白、金色冲击环、星芒爆开、NEW PLANET 标签滑出，之后进入金色呼吸待打开状态。</h2>
+<style>
+.sc{background:#1a1440;border-radius:14px;padding:12px 0 6px;position:relative}
+.run .ic{animation:pop .6s ease-out .55s both}
+.run .fl{animation:flash .5s ease-out .55s both}
+.run .ring1{animation:ring .7s ease-out .6s both}.run .ring2{animation:ring .8s ease-out .75s both}
+.run .ray{animation:rays .8s ease-out .6s both}
+.run .met{animation:met .6s ease-in both}
+.run .tag{animation:tag .45s cubic-bezier(.2,1.4,.4,1) 1.15s both}
+.run .idle{animation:breathe 1.2s ease-in-out 1.6s infinite}
+.run .spin{animation:spin 6s linear 1.6s infinite}
+.run .sp{animation:sp .9s ease-out .6s both}
+.run .pl{animation:plc .6s ease-out .6s both}
+@keyframes pop{0%{transform:scale(1)}30%{transform:scale(1.28)}55%{transform:scale(.92)}75%{transform:scale(1.06)}100%{transform:scale(1)}}
+@keyframes flash{0%{opacity:0}20%{opacity:.9}100%{opacity:0}}
+@keyframes ring{0%{transform:scale(.5);opacity:1}100%{transform:scale(2.4);opacity:0}}
+@keyframes rays{0%{transform:scale(.2) rotate(0);opacity:0}30%{opacity:1}100%{transform:scale(1.6) rotate(30deg);opacity:0}}
+@keyframes met{0%{transform:translate(260px,-90px);opacity:0}15%{opacity:1}100%{transform:translate(0,0);opacity:1}}
+@keyframes tag{0%{transform:translateX(-40px) scale(.6);opacity:0}100%{transform:translateX(0) scale(1);opacity:1}}
+@keyframes breathe{0%,100%{opacity:.35;transform:scale(1)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes sp{0%{transform:translate(0,0) scale(.3);opacity:0}25%{opacity:1}100%{opacity:0}}
+@keyframes plc{0%{fill:#ffffff}100%{fill:url(#pl5)}}
+.ic,.ring1,.ring2,.ray,.idle,.spin,.fl{transform-box:fill-box;transform-origin:center}
+.met{opacity:0}
+.tag,.ring1,.ring2,.ray,.fl,.sp{opacity:0}
+.idle{opacity:0}
+</style>
+<div class="sc" id="sc">
+<svg width="100%" viewBox="0 0 680 230" role="img"><title>新星球解锁图标特效</title><desc>入口卡片图标特效时间轴演示。</desc>
+<defs>
+<linearGradient id="ic5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fd2ff"/><stop offset="1" stop-color="#6a2bff"/></linearGradient>
+<radialGradient id="pl5" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ff7a2e"/></radialGradient>
+<radialGradient id="mr5" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ff9a6a"/><stop offset="1" stop-color="#a8321c"/></radialGradient>
+<radialGradient id="gl5" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffd24a" stop-opacity="0.7"/><stop offset="1" stop-color="#ffd24a" stop-opacity="0"/></radialGradient>
+</defs>
+<g fill="#ffffff" opacity="0.7"><circle cx="400" cy="30" r="1"/><circle cx="520" cy="60" r="0.8"/><circle cx="620" cy="30" r="1"/><circle cx="460" cy="200" r="0.7"/><circle cx="300" cy="40" r="0.8"/></g>
+<rect x="14" y="40" width="286" height="88" rx="16" fill="#16162a"/>
+<rect x="16" y="42" width="282" height="84" rx="14" fill="#0f122c" stroke="#7ff3ff" stroke-width="1"/>
+<g transform="translate(59 83)">
+<g class="spin"><g opacity="0.55"><path d="M0 -62 L6 -14 L0 -8 L-6 -14Z M0 62 L6 14 L0 8 L-6 14Z M-62 0 L-14 6 L-8 0 L-14 -6Z M62 0 L14 6 L8 0 L14 -6Z" fill="#ffd24a" class="idle"/></g></g>
+<circle r="48" fill="url(#gl5)" class="idle"/>
+<rect x="-43" y="-43" width="86" height="86" rx="20" fill="none" stroke="#ffd24a" stroke-width="3" class="idle"/>
+<circle class="ring1" r="36" fill="none" stroke="#ffd24a" stroke-width="4"/>
+<circle class="ring2" r="36" fill="none" stroke="#ffffff" stroke-width="2"/>
+<g class="ray"><path d="M0 -70 L4 -20 L-4 -20Z M0 70 L4 20 L-4 20Z M-70 0 L-20 4 L-20 -4Z M70 0 L20 4 L20 -4Z M-50 -50 L-14 -18 L-18 -14Z M50 50 L14 18 L18 14Z M50 -50 L18 -14 L14 -18Z M-50 50 L-18 14 L-14 18Z" fill="#fff1bd"/></g>
+<g class="sp" style="--x:-40px"><path d="M-46 -30 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2z" fill="#ffffff"/></g>
+<g class="sp"><path d="M44 -36 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2 l5 -2z" fill="#ffd24a"/></g>
+<g class="sp"><path d="M40 38 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 l4 -1.6z" fill="#7ff3ff"/></g>
+<g class="sp"><path d="M-42 34 l1.6 4 l4 1.6 l-4 1.6 l-1.6 4 l-1.6 -4 l-4 -1.6 l4 -1.6z" fill="#ffffff"/></g>
+<g class="ic">
+<rect x="-35" y="-30" width="70" height="70" rx="16" fill="#2a1466"/>
+<rect x="-35" y="-35" width="70" height="70" rx="16" fill="url(#ic5)" stroke="#16162a" stroke-width="3"/>
+<circle cx="0" cy="0" r="24" fill="#0b1030" opacity="0.55"/>
+<path d="M-18 16 Q-12 9 -6 4" stroke="#e8feff" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<ellipse cx="7" cy="-6" rx="19" ry="5.5" fill="none" stroke="#ffd24a" stroke-width="2.4" transform="rotate(-24 7 -6)"/>
+<circle cx="7" cy="-6" r="10" fill="url(#pl5)" class="pl"/>
+<path d="M-10.3 -1.5 A19 5.5 -24 0 0 24.3 -10.5" stroke="#ffd24a" stroke-width="2.4" fill="none"/>
+<rect class="fl" x="-35" y="-35" width="70" height="70" rx="16" fill="#ffffff"/>
+</g>
+<g class="met"><path d="M10 -8 L70 -40" stroke="#fff1bd" stroke-width="6" stroke-linecap="round" opacity="0.35"/><path d="M8 -6 L50 -29" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/><circle cx="6" cy="-5" r="7" fill="url(#mr5)"/><circle cx="6" cy="-5" r="10" fill="#ff9a6a" opacity="0.3"/></g>
+</g>
+<text x="106" y="77" style="font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:500;fill:#ffffff;stroke:#16162a;stroke-width:5px;paint-order:stroke">STAR MAP</text>
+<g class="tag"><rect x="106" y="90" width="172" height="26" rx="13" fill="#3a2508" stroke="#ffc53d" stroke-width="1.2"/><circle cx="122" cy="103" r="7" fill="url(#mr5)"/><text x="136" y="108" style="font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:500;fill:#ffd84a">NEW PLANET · MARS</text></g>
+<g transform="translate(330 30)" style="font-family:Arial,Helvetica,sans-serif;font-size:12px">
+<text x="0" y="10" style="fill:#7ff3ff">0.00 s  meteor (new planet) flies in</text>
+<text x="0" y="32" style="fill:#ffffff">0.55 s  icon pops + white flash</text>
+<text x="0" y="54" style="fill:#ffd84a">0.60 s  gold shock rings + star burst</text>
+<text x="0" y="76" style="fill:#ffb08a">0.60 s  icon planet tints to the new planet</text>
+<text x="0" y="98" style="fill:#ffd84a">1.15 s  NEW PLANET tag slides out</text>
+<text x="0" y="120" style="fill:#c7d0e8">1.60 s  idle: gold breathing frame + slow rays</text>
+<text x="0" y="142" style="fill:#8f9abb">until player opens the star map</text>
+</g>
+</svg>
+<div style="padding:0 16px 8px"><button id="rp" style="background:#2fc8d8;color:#062a33;border:0;border-radius:8px;padding:6px 14px;font-weight:500;cursor:pointer">重播</button></div>
+</div>
+<script>
+const sc=document.getElementById('sc');function play(){sc.classList.remove('run');void sc.offsetWidth;sc.classList.add('run');}
+document.getElementById('rp').onclick=play;play();
+</script></body></html>

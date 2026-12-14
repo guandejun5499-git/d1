@@ -22,6 +22,7 @@ import sys
 SLOTS = ["nose", "tank", "engine", "fins"]
 SLOT_CN = {"nose": "鼻锥", "tank": "燃料舱", "engine": "发动机", "fins": "尾翼"}
 TIER_CN = ["基础", "高级", "精英", "史诗", "传说"]
+FEVER_NEED = 3  # 12-08 用户定：连续 3 次 PERFECT 进狂热（原 2 次），掠过门也计入
 # 鼻锥 (质量, 阻力, 金币倍率)
 NOSE = [(1.0, 1.0, 1.0), (0.6, 0.7, 1.3), (1.8, 0.9, 2.2), (0.8, 0.5, 1.8), (1.4, 0.35, 3.2)]
 # 燃料舱 (质量, 燃料)
@@ -110,7 +111,7 @@ BRACKET = [("基础支架", 100, 0.16, 300, 0), ("液压支架", 250, 0.22, 1500
            ("星辉支架", 1100, 0.36, 20000, .15), ("极光支架", 3000, 0.42, 300000, .20), ("星环支架", 9000, 0.48, None, .25)]
 LUCK = [(1.0, 800), (1.25, 5000), (1.5, 20000), (2.0, 100000), (2.5, 1000000), (3.0, None)]  # (倍率, 升到下一级)
 ROLLS = [(1, 5000), (2, 500000), (3, None)]  # (每部位台数, 升到下一级)；第 4 台是 Robux
-BASE_WEIGHT = [50, 32, 13, 5, 1.2]  # 第 1–5 档基础权重（%）；幸运乘在第 3–5 档
+BASE_WEIGHT = [50, 32, 13, 4.5, 0.8]  # 第 1–5 档基础权重（%）；幸运乘在第 3–5 档；12-11 v3.5 史诗 5→4.5、传说 1.2→0.8
 PITY = 10  # 连续 10 次没出精英及以上 → 必出精英及以上
 
 # 蛋：(名称, 解锁星球序号, 单抽价格, [(稀有度, 概率, 金币加成, 幸运加成)])
@@ -266,14 +267,14 @@ class Player:
                     total += PLANETS[k][3] * p["coin"] * ign * GATE_MULT[g] * (2 if fever else 1)
                     base += PLANETS[k][3] * p["coin"]
                 chain = chain + 1 if g == "PERFECT" else 0
-                fever = chain >= 2
+                fever = chain >= FEVER_NEED
                 self.flyby_fever += fever
         if ENTRY_GATE and p["dest"] > 0:  # 入轨门：目的地每圈基础，和掠过门同样计连击 / 狂热
             g = rng.choices(list(P_GATE), weights=weights)[0]
             total += pl[3] * p["coin"] * ign * GATE_MULT[g] * (2 if fever else 1)
             base += pl[3] * p["coin"]
             chain = chain + 1 if g == "PERFECT" else 0
-            fever = chain >= 2
+            fever = chain >= FEVER_NEED
         for i in range(p["laps"]):
             shards = sum(rng.random() < P_SHARD for _ in range(2))
             g = rng.choices(list(P_GATE), weights=weights)[0]
@@ -283,7 +284,7 @@ class Player:
             total += lap + shards * pl[3] * .5 * p["coin"]
             base += pl[3] * p["coin"] * (1 + .5 * i)
             chain = chain + 1 if g == "PERFECT" else 0
-            fever = chain >= 2
+            fever = chain >= FEVER_NEED
         catch = pick(rng, P_CATCH)[1]
         br = BRACKET[self.bracket]
         if catch == 0 and CRASH_FLOOR_ONLY:

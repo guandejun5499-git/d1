@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" viewBox="0 0 680 250" role="img"><style>.t{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:400}.ts{font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:400}.th{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700}</style><title>星图入口卡片放大标题版</title><desc>左上角星图入口卡片，STAR MAP 标题加大加粗并带黑色描边，下方为迷你航线和 Δv 数值，卡片下方留空后接 INDEX 按钮。</desc>
+<defs>
+<linearGradient id="ic2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fd2ff"/><stop offset="1" stop-color="#6a2bff"/></linearGradient>
+<radialGradient id="pl2" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ff7a2e"/></radialGradient>
+<radialGradient id="mr2" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ff9a6a"/><stop offset="1" stop-color="#a8321c"/></radialGradient>
+</defs>
+<rect x="0" y="0" width="680" height="250" rx="14" fill="#1a1440"/>
+<ellipse cx="240" cy="90" rx="260" ry="80" fill="#5b2b9e" opacity="0.35"/>
+<g fill="#ffffff" opacity="0.8"><circle cx="380" cy="40" r="1"/><circle cx="520" cy="120" r="0.8"/><circle cx="620" cy="60" r="1"/><circle cx="450" cy="200" r="0.7"/></g>
+<rect x="14" y="14" width="34" height="30" rx="12" fill="#1c1c22" opacity="0.9"/><rect x="25" y="23" width="12" height="12" rx="2" fill="#ffffff" transform="rotate(12 31 29)"/>
+<rect x="54" y="14" width="98" height="30" rx="12" fill="#1c1c22" opacity="0.9"/><path d="M64 24 h14 M64 29 h14 M64 34 h14" stroke="#ffffff" stroke-width="1.6"/><rect x="90" y="22" width="16" height="12" rx="2" fill="none" stroke="#ffffff" stroke-width="1.4"/><circle cx="128" cy="29" r="5" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+<rect x="14" y="58" width="286" height="88" rx="16" fill="#16162a"/>
+<rect x="16" y="60" width="282" height="84" rx="14" fill="#0f122c" stroke="#7ff3ff" stroke-width="1"/>
+<g transform="translate(24 66)">
+<rect x="0" y="5" width="70" height="70" rx="16" fill="#2a1466"/>
+<rect x="0" y="0" width="70" height="70" rx="16" fill="url(#ic2)" stroke="#16162a" stroke-width="3"/>
+<circle cx="35" cy="35" r="24" fill="#0b1030" opacity="0.55"/>
+<circle cx="35" cy="35" r="19" fill="none" stroke="#7ff3ff" stroke-width="0.8" stroke-dasharray="2 3" opacity="0.6"/>
+<path d="M13 55 Q22 44 28 39" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" opacity="0.3"/>
+<path d="M17 51 Q23 44 28 39" stroke="#e8feff" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<circle cx="29" cy="38" r="2.8" fill="#ffffff"/>
+<ellipse cx="42" cy="29" rx="19" ry="5.5" fill="none" stroke="#ffd24a" stroke-width="2.4" transform="rotate(-24 42 29)"/>
+<circle cx="42" cy="29" r="10" fill="url(#pl2)"/>
+<path d="M24.7 33.5 A19 5.5 -24 0 0 59.3 24.5" stroke="#ffd24a" stroke-width="2.4" fill="none"/>
+<path d="M56 12 l1.6 3.8 l3.8 1.6 l-3.8 1.6 l-1.6 3.8 l-1.6 -3.8 l-3.8 -1.6 l3.8 -1.6z" fill="#ffffff"/>
+</g>
+<text x="106" y="95" style="font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:500;fill:#ffffff;stroke:#16162a;stroke-width:5px;paint-order:stroke;letter-spacing:0.5px">STAR MAP</text>
+<circle cx="113" cy="116" r="6" fill="#d9dde6"/>
+<rect x="125" y="112" width="104" height="8" rx="4" fill="#0b1030" stroke="#1d2350"/>
+<rect x="125" y="112" width="50" height="8" rx="4" fill="#2fc8d8"/>
+<circle cx="175" cy="116" r="3.5" fill="#ffffff"/>
+<circle cx="241" cy="116" r="8" fill="url(#mr2)" opacity="0.7"/><circle cx="241" cy="116" r="10.5" fill="none" stroke="#7ff3ff" stroke-width="0.7" stroke-dasharray="2 2"/>
+<text class="ts" x="258" y="120" style="fill:#7ff3ff">285</text>
+<text class="ts" x="107" y="137" style="fill:#c7d0e8">Δv 285 / 600 to Mars</text>
+<g transform="translate(14 176)"><rect x="0" y="0" width="64" height="64" rx="14" fill="#2f8cff" stroke="#16162a" stroke-width="3"/><rect x="18" y="12" width="28" height="30" rx="3" fill="#0e2a66"/><text x="32" y="58" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:500;fill:#ffffff;stroke:#16162a;stroke-width:3px;paint-order:stroke">INDEX</text></g>
+<path d="M330 92 L350 92" stroke="#ffd24a" stroke-width="0.8"/>
+<text class="ts" x="358" y="88" style="fill:#ffd84a">STAR MAP: 26 px, bold, black outline</text>
+<text class="ts" x="358" y="106" style="fill:#c7d0e8">same lettering style as INDEX / ROBOTS</text>
+<text class="ts" x="358" y="124" style="fill:#8f9abb">route line and Δv sit underneath</text>
+</svg>

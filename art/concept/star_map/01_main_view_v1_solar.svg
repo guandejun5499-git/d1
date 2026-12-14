@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" viewBox="0 0 680 440" role="img"><style>.t{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:400}.ts{font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:400}.th{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700}</style><title>星图主视图原画</title><desc>科幻宇宙背景下的太阳系星图：太阳在左，地球、月球、火星已点亮并由流星连线，木星和土星半透明待抵达，天王星和海王星为灰色剪影。</desc>
+<defs>
+<radialGradient id="sun" cx="0" cy="0.5" r="1"><stop offset="0" stop-color="#fff4c2"/><stop offset="0.35" stop-color="#ffb43d"/><stop offset="1" stop-color="#ff6a1f" stop-opacity="0"/></radialGradient>
+<radialGradient id="jup" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#f6dcb4"/><stop offset="1" stop-color="#a8683a"/></radialGradient>
+<radialGradient id="mars" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ff9a6a"/><stop offset="1" stop-color="#a8321c"/></radialGradient>
+<radialGradient id="earth" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#7fe0ff"/><stop offset="1" stop-color="#1b4fd1"/></radialGradient>
+<radialGradient id="sat" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#fbe9b0"/><stop offset="1" stop-color="#b98d42"/></radialGradient>
+</defs>
+<rect x="0" y="0" width="680" height="440" rx="12" fill="#060a1e"/>
+<ellipse cx="470" cy="120" rx="220" ry="70" fill="#5b2b9e" opacity="0.18" transform="rotate(-12 470 120)"/>
+<ellipse cx="520" cy="110" rx="130" ry="36" fill="#2fc8d8" opacity="0.10" transform="rotate(-12 520 110)"/>
+<ellipse cx="300" cy="380" rx="260" ry="50" fill="#3a1f8a" opacity="0.18"/>
+<g opacity="0.5" transform="translate(560 95) rotate(-20)"><ellipse cx="0" cy="0" rx="46" ry="14" fill="none" stroke="#9fb8ff" stroke-width="0.6" opacity="0.5"/><ellipse cx="0" cy="0" rx="30" ry="9" fill="none" stroke="#c7d6ff" stroke-width="0.6" opacity="0.6"/><ellipse cx="0" cy="0" rx="8" ry="4" fill="#e9eeff" opacity="0.8"/></g>
+<g fill="#ffffff"><circle cx="40" cy="40" r="0.9"/><circle cx="95" cy="80" r="0.6"/><circle cx="170" cy="30" r="1.1"/><circle cx="220" cy="95" r="0.6"/><circle cx="290" cy="55" r="0.9"/><circle cx="350" cy="25" r="0.6"/><circle cx="410" cy="70" r="1.2"/><circle cx="470" cy="40" r="0.6"/><circle cx="640" cy="40" r="1"/><circle cx="660" cy="150" r="0.6"/><circle cx="610" cy="190" r="0.8"/><circle cx="380" cy="150" r="0.6"/><circle cx="250" cy="160" r="0.8"/><circle cx="120" cy="150" r="0.6"/><circle cx="60" cy="380" r="0.9"/><circle cx="140" cy="410" r="0.6"/><circle cx="230" cy="350" r="0.7"/><circle cx="420" cy="400" r="1"/><circle cx="520" cy="360" r="0.6"/><circle cx="600" cy="410" r="0.9"/><circle cx="660" cy="330" r="0.6"/><circle cx="330" cy="420" r="0.6"/><circle cx="20" cy="200" r="0.7"/><circle cx="500" cy="200" r="0.5"/></g>
+<g fill="none" stroke="#7d8cff" stroke-width="0.6" opacity="0.28">
+<ellipse cx="0" cy="250" rx="150" ry="52"/><ellipse cx="0" cy="250" rx="245" ry="80"/><ellipse cx="0" cy="250" rx="345" ry="110"/><ellipse cx="0" cy="250" rx="455" ry="140"/><ellipse cx="0" cy="250" rx="545" ry="165"/><ellipse cx="0" cy="250" rx="620" ry="185"/>
+</g>
+<circle cx="0" cy="250" r="140" fill="url(#sun)"/>
+<circle cx="0" cy="250" r="62" fill="#ffd36a"/>
+<circle cx="0" cy="250" r="44" fill="#fff1bd"/>
+<g fill="none" stroke-linecap="round">
+<path d="M150 250 Q165 232 180 228" stroke="#7ff3ff" stroke-width="3" opacity="0.18"/>
+<path d="M150 250 Q165 232 180 228" stroke="#c9fbff" stroke-width="1.2" opacity="0.8"/>
+<path d="M182 230 Q215 236 245 270" stroke="#7ff3ff" stroke-width="5" opacity="0.15"/>
+<path d="M190 232 Q218 240 243 266" stroke="#7ff3ff" stroke-width="2.4" opacity="0.4"/>
+<path d="M205 237 Q226 246 242 264" stroke="#e8feff" stroke-width="1.2" opacity="0.95"/>
+<path d="M252 268 Q300 240 316 238" stroke="#7ff3ff" stroke-width="1" stroke-dasharray="3 5" opacity="0.55"/>
+<path d="M262 260 Q290 244 300 241" stroke="#7ff3ff" stroke-width="3.5" opacity="0.18"/>
+<path d="M272 254 Q292 244 300 241" stroke="#e8feff" stroke-width="1.3" opacity="0.9"/>
+</g>
+<circle cx="300" cy="241" r="2.6" fill="#ffffff"/>
+<circle cx="300" cy="241" r="6" fill="#7ff3ff" opacity="0.3"/>
+<circle cx="150" cy="250" r="15" fill="#4fd8ff" opacity="0.18"/>
+<circle cx="150" cy="250" r="9" fill="url(#earth)"/>
+<path d="M145 246 q3 -2 6 0 q-2 3 -5 2z" fill="#4fd27a" opacity="0.9"/>
+<circle cx="180" cy="228" r="8" fill="#cfe6ff" opacity="0.2"/>
+<circle cx="180" cy="228" r="4" fill="#d9dde6"/>
+<circle cx="245" cy="270" r="15" fill="#ff7a4a" opacity="0.2"/>
+<circle cx="245" cy="270" r="11" fill="none" stroke="#7ff3ff" stroke-width="0.8" opacity="0.8"/>
+<circle cx="245" cy="270" r="7" fill="url(#mars)"/>
+<g transform="translate(252 250)"><line x1="0" y1="0" x2="0" y2="14" stroke="#e8feff" stroke-width="1"/><path d="M0 0 L9 3 L0 6z" fill="#ffd24a"/></g>
+<g opacity="0.55"><circle cx="345" cy="235" r="30" fill="url(#jup)"/><path d="M318 226 Q345 222 372 226" stroke="#c98b55" stroke-width="3" fill="none"/><path d="M316 240 Q345 236 374 240" stroke="#c98b55" stroke-width="2.5" fill="none"/><ellipse cx="356" cy="246" rx="5" ry="3" fill="#b0522c"/></g>
+<circle cx="345" cy="235" r="34" fill="none" stroke="#7ff3ff" stroke-width="0.8" stroke-dasharray="2 4" opacity="0.7"/>
+<g opacity="0.45"><ellipse cx="455" cy="275" rx="44" ry="10" fill="none" stroke="#e9d39a" stroke-width="3.5" transform="rotate(-14 455 275)"/><circle cx="455" cy="275" r="22" fill="url(#sat)"/><path d="M413 284 A44 10 -14 0 0 497 264" fill="none" stroke="#e9d39a" stroke-width="3.5" transform="rotate(0)"/></g>
+<g><circle cx="545" cy="240" r="15" fill="#2a3045"/><circle cx="545" cy="240" r="15" fill="none" stroke="#5a6480" stroke-width="0.8"/><line x1="545" y1="221" x2="545" y2="259" stroke="#5a6480" stroke-width="0.6" opacity="0.6"/></g>
+<g><circle cx="620" cy="275" r="14" fill="#2a3045"/><circle cx="620" cy="275" r="14" fill="none" stroke="#5a6480" stroke-width="0.8"/></g>
+<text class="t" x="545" y="245" text-anchor="middle" style="fill:#8f9abb">?</text>
+<text class="t" x="620" y="280" text-anchor="middle" style="fill:#8f9abb">?</text>
+<text class="ts" x="150" y="282" text-anchor="middle" style="fill:#bfe9ff">地球</text>
+<text class="ts" x="180" y="212" text-anchor="middle" style="fill:#e8feff">月球 ×3</text>
+<text class="ts" x="245" y="300" text-anchor="middle" style="fill:#ffb08a">火星 ×2</text>
+<text class="ts" x="345" y="290" text-anchor="middle" style="fill:#f2d2a8">木星 Δv 900</text>
+<text class="ts" x="455" y="316" text-anchor="middle" style="fill:#e9d39a">土星 Δv 1350</text>
+<text class="ts" x="545" y="276" text-anchor="middle" style="fill:#8f9abb">???</text>
+<text class="ts" x="620" y="310" text-anchor="middle" style="fill:#8f9abb">???</text>
+<text class="th" x="30" y="48" style="fill:#e8feff">STAR MAP</text>
+<text class="ts" x="30" y="68" style="fill:#7ff3ff">2 / 6 抵达 · 最远 火星</text>
+<g transform="translate(470 392)"><rect x="0" y="0" width="180" height="30" rx="6" fill="#0d1636" stroke="#2fc8d8" stroke-width="0.6"/><text class="ts" x="12" y="19" style="fill:#e8feff">下一站 木星 · 还差 Δv 257</text></g>
+</svg>

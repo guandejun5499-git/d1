@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" viewBox="0 0 680 470" role="img"><style>.t{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:400}.ts{font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:400}.th{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700}</style><title>星图 HUD 入口卡片</title><desc>左侧为 HUD 左上角布局：Roblox 菜单下方是星图卡片（图标 + 当前航线进度），留空后是 INDEX、ROBOTS 等按钮；右侧为星图图标放大图和普通、红点、新星发现三种状态。</desc>
+<defs>
+<linearGradient id="ic" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fd2ff"/><stop offset="1" stop-color="#6a2bff"/></linearGradient>
+<radialGradient id="pl" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ff7a2e"/></radialGradient>
+<radialGradient id="mr" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ff9a6a"/><stop offset="1" stop-color="#a8321c"/></radialGradient>
+</defs>
+<rect x="0" y="0" width="680" height="470" rx="14" fill="#1a1440"/>
+<ellipse cx="200" cy="120" rx="220" ry="90" fill="#5b2b9e" opacity="0.35"/>
+<ellipse cx="520" cy="330" rx="200" ry="120" fill="#3a1f8a" opacity="0.3"/>
+<g fill="#ffffff" opacity="0.8"><circle cx="300" cy="40" r="1"/><circle cx="260" cy="160" r="0.8"/><circle cx="330" cy="260" r="1"/><circle cx="380" cy="60" r="0.7"/><circle cx="640" cy="40" r="1"/><circle cx="600" cy="140" r="0.7"/><circle cx="420" cy="440" r="0.9"/></g>
+<rect x="14" y="14" width="34" height="30" rx="12" fill="#1c1c22" opacity="0.9"/><rect x="25" y="23" width="12" height="12" rx="2" fill="#ffffff" transform="rotate(12 31 29)"/>
+<rect x="54" y="14" width="98" height="30" rx="12" fill="#1c1c22" opacity="0.9"/><path d="M64 24 h14 M64 29 h14 M64 34 h14" stroke="#ffffff" stroke-width="1.6"/><rect x="90" y="22" width="16" height="12" rx="2" fill="none" stroke="#ffffff" stroke-width="1.4"/><circle cx="128" cy="29" r="5" fill="none" stroke="#ffffff" stroke-width="1.4"/>
+<g class="entry">
+<rect x="14" y="58" width="238" height="76" rx="14" fill="#16162a"/>
+<rect x="16" y="60" width="234" height="72" rx="12" fill="#0f122c" stroke="#7ff3ff" stroke-width="1" opacity="0.95"/>
+<g transform="translate(22 64)">
+<rect x="0" y="4" width="64" height="64" rx="14" fill="#2a1466"/>
+<rect x="0" y="0" width="64" height="64" rx="14" fill="url(#ic)" stroke="#16162a" stroke-width="3"/>
+<circle cx="32" cy="32" r="22" fill="#0b1030" opacity="0.55"/>
+<path d="M12 50 Q20 40 26 36" stroke="#ffffff" stroke-width="3" fill="none" stroke-linecap="round" opacity="0.35"/>
+<path d="M16 46 Q22 40 26 36" stroke="#e8feff" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<circle cx="27" cy="35" r="2.6" fill="#ffffff"/>
+<ellipse cx="38" cy="27" rx="17" ry="5" fill="none" stroke="#ffd24a" stroke-width="2.2" transform="rotate(-24 38 27)"/>
+<circle cx="38" cy="27" r="9" fill="url(#pl)"/>
+<path d="M22.5 31 A17 5 -24 0 0 53.5 23" stroke="#ffd24a" stroke-width="2.2" fill="none" transform="rotate(0)"/>
+<path d="M50 12 l1.5 3.5 l3.5 1.5 l-3.5 1.5 l-1.5 3.5 l-1.5 -3.5 l-3.5 -1.5 l3.5 -1.5z" fill="#ffffff"/>
+<circle cx="14" cy="16" r="1.4" fill="#ffffff"/>
+</g>
+<circle cx="80" cy="66" r="10" fill="#ff3b5c" stroke="#16162a" stroke-width="2"/><text class="ts" x="80" y="70" text-anchor="middle" style="fill:#ffffff">!</text>
+<text class="th" x="98" y="82" style="fill:#ffffff">STAR MAP</text>
+<circle cx="104" cy="104" r="6" fill="#d9dde6"/>
+<rect x="116" y="100" width="94" height="8" rx="4" fill="#0b1030" stroke="#1d2350"/>
+<rect x="116" y="100" width="45" height="8" rx="4" fill="#2fc8d8"/>
+<circle cx="161" cy="104" r="3.5" fill="#ffffff"/>
+<circle cx="222" cy="104" r="8" fill="url(#mr)" opacity="0.7"/><circle cx="222" cy="104" r="10.5" fill="none" stroke="#7ff3ff" stroke-width="0.7" stroke-dasharray="2 2"/>
+<text class="ts" x="98" y="124" style="fill:#7ff3ff">Δv 285 / 600</text>
+</g>
+<path d="M14 150 L14 172" stroke="#7ff3ff" stroke-width="0.6" stroke-dasharray="2 3" opacity="0.7"/>
+<text class="ts" x="22" y="165" style="fill:#8f9abb">gap ≈ 1 button</text>
+<g transform="translate(14 184)"><rect x="0" y="0" width="64" height="64" rx="14" fill="#2f8cff" stroke="#16162a" stroke-width="3"/><rect x="18" y="12" width="28" height="30" rx="3" fill="#0e2a66"/><text class="th" x="32" y="58" text-anchor="middle" style="fill:#ffffff">INDEX</text></g>
+<g transform="translate(14 256)"><rect x="0" y="0" width="64" height="64" rx="14" fill="#ff8a1f" stroke="#16162a" stroke-width="3"/><rect x="18" y="12" width="28" height="24" rx="8" fill="#ffffff"/><text class="th" x="32" y="58" text-anchor="middle" style="fill:#ffffff">ROBOTS</text></g>
+<g transform="translate(14 328)"><rect x="0" y="0" width="64" height="64" rx="14" fill="#ffc53d" stroke="#16162a" stroke-width="3"/><rect x="18" y="14" width="28" height="22" rx="4" fill="#8a4a0c"/><text class="th" x="32" y="58" text-anchor="middle" style="fill:#ffffff">PARTS</text></g>
+<g transform="translate(14 400)"><rect x="0" y="0" width="64" height="56" rx="14" fill="#ff5e9a" stroke="#16162a" stroke-width="3"/><text class="th" x="32" y="50" text-anchor="middle" style="fill:#ffffff">SHOP</text></g>
+<path d="M14 58 L14 456" stroke="#ffd24a" stroke-width="0.6" stroke-dasharray="4 4" opacity="0.6"/>
+<rect x="330" y="30" width="330" height="250" rx="12" fill="#0f122c" stroke="#1d2350"/>
+<g transform="translate(360 52)">
+<rect x="0" y="12" width="140" height="140" rx="30" fill="#2a1466"/>
+<rect x="0" y="0" width="140" height="140" rx="30" fill="url(#ic)" stroke="#16162a" stroke-width="5"/>
+<circle cx="70" cy="70" r="48" fill="#0b1030" opacity="0.55"/>
+<circle cx="70" cy="70" r="38" fill="none" stroke="#7ff3ff" stroke-width="1" stroke-dasharray="3 5" opacity="0.6"/>
+<path d="M24 112 Q42 88 56 78" stroke="#ffffff" stroke-width="7" fill="none" stroke-linecap="round" opacity="0.25"/>
+<path d="M32 102 Q46 88 56 78" stroke="#e8feff" stroke-width="3" fill="none" stroke-linecap="round"/>
+<circle cx="58" cy="76" r="5.5" fill="#ffffff"/>
+<ellipse cx="84" cy="58" rx="38" ry="11" fill="none" stroke="#ffd24a" stroke-width="4.5" transform="rotate(-24 84 58)"/>
+<circle cx="84" cy="58" r="20" fill="url(#pl)"/>
+<path d="M66 50 Q84 46 102 50" stroke="#e0782a" stroke-width="2.4" fill="none" opacity="0.7"/>
+<path d="M49.5 67 A38 11 -24 0 0 118.5 49" stroke="#ffd24a" stroke-width="4.5" fill="none"/>
+<path d="M112 22 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3z" fill="#ffffff"/>
+<circle cx="28" cy="32" r="2.6" fill="#ffffff"/><circle cx="118" cy="104" r="2" fill="#ffffff"/>
+</g>
+<text class="ts" x="430" y="226" text-anchor="middle" style="fill:#c7d0e8">ringed planet + orbit + meteor</text>
+<text class="ts" x="430" y="246" text-anchor="middle" style="fill:#8f9abb">matches the meteor route lines</text>
+<g transform="translate(528 64)">
+<g transform="translate(0 0)"><rect width="52" height="52" rx="12" fill="url(#ic)" stroke="#16162a" stroke-width="2.5"/><circle cx="26" cy="26" r="17" fill="#0b1030" opacity="0.55"/><circle cx="30" cy="22" r="7" fill="url(#pl)"/><ellipse cx="30" cy="22" rx="13" ry="4" fill="none" stroke="#ffd24a" stroke-width="1.8" transform="rotate(-24 30 22)"/><path d="M12 40 Q18 32 22 29" stroke="#e8feff" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
+<text class="ts" x="62" y="31" style="fill:#c7d0e8">normal</text>
+<g transform="translate(0 70)"><rect width="52" height="52" rx="12" fill="url(#ic)" stroke="#16162a" stroke-width="2.5"/><circle cx="26" cy="26" r="17" fill="#0b1030" opacity="0.55"/><circle cx="30" cy="22" r="7" fill="url(#pl)"/><ellipse cx="30" cy="22" rx="13" ry="4" fill="none" stroke="#ffd24a" stroke-width="1.8" transform="rotate(-24 30 22)"/><path d="M12 40 Q18 32 22 29" stroke="#e8feff" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="50" cy="3" r="9" fill="#ff3b5c" stroke="#16162a" stroke-width="2"/><text class="ts" x="50" y="7" text-anchor="middle" style="fill:#ffffff">!</text></g>
+<text class="ts" x="62" y="101" style="fill:#c7d0e8">new record</text>
+<g transform="translate(0 140)"><rect x="-5" y="-5" width="62" height="62" rx="16" fill="none" stroke="#ffd24a" stroke-width="2" opacity="0.7"/><rect width="52" height="52" rx="12" fill="url(#ic)" stroke="#16162a" stroke-width="2.5"/><circle cx="26" cy="26" r="17" fill="#0b1030" opacity="0.55"/><circle cx="30" cy="22" r="7" fill="url(#pl)"/><ellipse cx="30" cy="22" rx="13" ry="4" fill="none" stroke="#ffd24a" stroke-width="1.8" transform="rotate(-24 30 22)"/><path d="M12 40 Q18 32 22 29" stroke="#e8feff" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
+<text class="ts" x="62" y="164" style="fill:#c7d0e8">new planet</text><text class="ts" x="62" y="180" style="fill:#8f9abb">gold pulse</text>
+</g>
+<rect x="330" y="296" width="330" height="160" rx="12" fill="#0f122c" stroke="#1d2350"/>
+<text class="th" x="346" y="322" style="fill:#ffffff">Card states</text>
+<g transform="translate(346 334)"><rect width="300" height="34" rx="10" fill="#121a46"/><circle cx="16" cy="17" r="5" fill="#d9dde6"/><rect x="26" y="13" width="70" height="8" rx="4" fill="#0b1030"/><rect x="26" y="13" width="34" height="8" rx="4" fill="#2fc8d8"/><circle cx="108" cy="17" r="6" fill="url(#mr)" opacity="0.7"/><text class="ts" x="124" y="21" style="fill:#7ff3ff">Δv 285 / 600 · in progress</text></g>
+<g transform="translate(346 374)"><rect width="300" height="34" rx="10" fill="#173d2a" stroke="#7cf29a" stroke-width="0.8"/><circle cx="16" cy="17" r="5" fill="#d9dde6"/><rect x="26" y="13" width="70" height="8" rx="4" fill="#7cf29a"/><circle cx="108" cy="17" r="6" fill="url(#mr)"/><text class="ts" x="124" y="21" style="fill:#7cf29a">READY · Mars in reach</text></g>
+<g transform="translate(346 414)"><rect width="300" height="34" rx="10" fill="#3a2508" stroke="#ffc53d" stroke-width="0.8"/><circle cx="16" cy="17" r="6" fill="url(#mr)"/><text class="ts" x="30" y="21" style="fill:#ffd84a">NEW PLANET · Mars reached</text></g>
+</svg>

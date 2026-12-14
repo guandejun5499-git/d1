@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1200" viewBox="0 0 680 600" role="img"><style>.t{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:400}.ts{font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:400}.th{font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700}</style><title>星图面板 UI 原画</title><desc>星图面板：顶部标题栏，中部科幻星空主图从太空发射台出发，流星连到月球和火星，木星土星半透明，天王星海王星灰色剪影；下方左侧上次飞行对比卡，右侧下一站进度卡，底部最近飞行记录。</desc>
+<defs>
+<radialGradient id="jp" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#f6dcb4"/><stop offset="1" stop-color="#a8683a"/></radialGradient>
+<radialGradient id="ms" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ff9a6a"/><stop offset="1" stop-color="#a8321c"/></radialGradient>
+<radialGradient id="st" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#fbe9b0"/><stop offset="1" stop-color="#b98d42"/></radialGradient>
+<linearGradient id="btn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe14d"/><stop offset="1" stop-color="#ff8a1f"/></linearGradient>
+
+<radialGradient id="m3" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#ff9a6a"/><stop offset="1" stop-color="#a8321c"/></radialGradient>
+<radialGradient id="j3" cx="0.35" cy="0.35" r="0.8"><stop offset="0" stop-color="#f6dcb4"/><stop offset="1" stop-color="#a8683a"/></radialGradient>
+<linearGradient id="b3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe14d"/><stop offset="1" stop-color="#ff8a1f"/></linearGradient>
+</defs>
+<rect x="2" y="2" width="676" height="596" rx="16" fill="#0b1030" stroke="#16162a" stroke-width="4"/>
+<rect x="6" y="6" width="668" height="588" rx="13" fill="none" stroke="#2fc8d8" stroke-width="0.8" opacity="0.5"/>
+<rect x="6" y="6" width="668" height="44" rx="12" fill="#121a46"/>
+<g transform="translate(30 28)"><circle r="9" fill="none" stroke="#7ff3ff" stroke-width="1.6"/><ellipse rx="15" ry="5" fill="none" stroke="#ffd24a" stroke-width="1.2" transform="rotate(-20)"/><circle cx="11" cy="-6" r="2.4" fill="#ffd24a"/></g>
+<text class="th" x="52" y="33" style="fill:#ffffff;font-size:18px">STAR MAP</text>
+<text class="ts" x="150" y="33" style="fill:#7ff3ff">2 / 6 reached · farthest Mars</text>
+<circle cx="650" cy="28" r="14" fill="#ff3b5c" stroke="#16162a" stroke-width="2"/>
+<path d="M644 22 L656 34 M656 22 L644 34" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+<rect x="14" y="58" width="652" height="250" rx="10" fill="#050818" stroke="#1d2350" stroke-width="1"/>
+<ellipse cx="420" cy="110" rx="230" ry="60" fill="#5b2b9e" opacity="0.2" transform="rotate(-8 420 110)"/>
+<ellipse cx="500" cy="100" rx="120" ry="30" fill="#2fc8d8" opacity="0.1"/>
+<ellipse cx="260" cy="280" rx="240" ry="34" fill="#3a1f8a" opacity="0.22"/>
+<g opacity="0.55" transform="translate(600 88) rotate(-20)"><ellipse rx="40" ry="12" fill="none" stroke="#9fb8ff" stroke-width="0.6"/><ellipse rx="24" ry="7" fill="none" stroke="#c7d6ff" stroke-width="0.6"/><ellipse rx="6" ry="3" fill="#e9eeff"/></g>
+<g fill="#ffffff"><circle cx="40" cy="80" r="0.9"/><circle cx="110" cy="100" r="0.6"/><circle cx="200" cy="76" r="1.1"/><circle cx="250" cy="110" r="0.6"/><circle cx="300" cy="84" r="0.9"/><circle cx="430" cy="72" r="0.6"/><circle cx="520" cy="130" r="1.1"/><circle cx="650" cy="140" r="0.7"/><circle cx="640" cy="280" r="0.9"/><circle cx="560" cy="290" r="0.6"/><circle cx="420" cy="295" r="0.8"/><circle cx="130" cy="290" r="0.7"/><circle cx="30" cy="250" r="0.6"/><circle cx="330" cy="250" r="0.6"/><circle cx="200" cy="250" r="0.9"/><circle cx="600" cy="200" r="0.6"/></g>
+<g fill="none" stroke-linecap="round">
+<path d="M92 190 Q120 158 156 152" stroke="#7ff3ff" stroke-width="5" opacity="0.15"/>
+<path d="M104 176 Q126 158 154 153" stroke="#e8feff" stroke-width="1.3" opacity="0.9"/>
+<path d="M172 154 Q210 164 234 196" stroke="#7ff3ff" stroke-width="5" opacity="0.15"/>
+<path d="M190 160 Q214 172 232 193" stroke="#e8feff" stroke-width="1.3" opacity="0.95"/>
+<path d="M256 196 Q300 166 326 166" stroke="#7ff3ff" stroke-width="1" stroke-dasharray="3 5" opacity="0.6"/>
+<path d="M266 188 Q290 172 304 169" stroke="#7ff3ff" stroke-width="4" opacity="0.18"/>
+<path d="M276 181 Q294 172 304 169" stroke="#e8feff" stroke-width="1.3" opacity="0.95"/>
+<path d="M398 170 Q440 200 452 206" stroke="#5a6480" stroke-width="0.8" stroke-dasharray="2 6" opacity="0.6"/>
+<path d="M506 204 Q540 160 552 154" stroke="#5a6480" stroke-width="0.8" stroke-dasharray="2 6" opacity="0.5"/>
+<path d="M588 158 Q612 190 620 206" stroke="#5a6480" stroke-width="0.8" stroke-dasharray="2 6" opacity="0.5"/>
+</g>
+<circle cx="304" cy="169" r="2.6" fill="#ffffff"/><circle cx="304" cy="169" r="6" fill="#7ff3ff" opacity="0.3"/>
+<g transform="translate(70 205)">
+<ellipse cx="0" cy="14" rx="40" ry="9" fill="#2fc8d8" opacity="0.15"/>
+<path d="M-34 6 L-22 -2 L22 -2 L34 6 L22 14 L-22 14 Z" fill="#1d2350" stroke="#7ff3ff" stroke-width="1"/>
+<path d="M-22 14 L-12 24 L12 24 L22 14" fill="#121a46" stroke="#5a6aa8" stroke-width="0.8"/>
+<circle cx="0" cy="24" r="3" fill="#ff8a1f"/>
+<rect x="14" y="-34" width="4" height="32" fill="#c7d0e8"/><rect x="10" y="-30" width="8" height="2" fill="#ff8a1f"/><rect x="10" y="-20" width="8" height="2" fill="#ff8a1f"/>
+<path d="M0 -36 L5 -26 L5 -4 L-5 -4 L-5 -26 Z" fill="#f2f5ff"/><path d="M-5 -10 L-9 -3 L-5 -4Z M5 -10 L9 -3 L5 -4Z" fill="#2f8cff"/><circle cx="0" cy="-20" r="1.8" fill="#2f8cff"/>
+<ellipse cx="0" cy="-2" rx="16" ry="3" fill="none" stroke="#7ff3ff" stroke-width="0.8" opacity="0.8"/>
+</g>
+<circle cx="164" cy="152" r="14" fill="#cfe6ff" opacity="0.16"/>
+<circle cx="164" cy="152" r="8" fill="#d9dde6"/><circle cx="161" cy="150" r="1.6" fill="#aab1c0"/><circle cx="167" cy="155" r="1.2" fill="#aab1c0"/>
+<circle cx="245" cy="205" r="19" fill="#ff7a4a" opacity="0.2"/>
+<circle cx="245" cy="205" r="15" fill="none" stroke="#7ff3ff" stroke-width="0.8"/>
+<circle cx="245" cy="205" r="11" fill="url(#ms)"/>
+<g transform="translate(254 176)"><line x1="0" y1="0" x2="0" y2="16" stroke="#e8feff" stroke-width="1"/><path d="M0 0 L10 3 L0 6z" fill="#ffd24a"/></g>
+<g opacity="0.55"><circle cx="362" cy="166" r="34" fill="url(#jp)"/><path d="M332 156 Q362 151 392 156" stroke="#c98b55" stroke-width="3" fill="none"/><path d="M330 172 Q362 167 394 172" stroke="#c98b55" stroke-width="2.6" fill="none"/><ellipse cx="374" cy="180" rx="6" ry="3" fill="#b0522c"/></g>
+<circle cx="362" cy="166" r="39" fill="none" stroke="#7ff3ff" stroke-width="0.8" stroke-dasharray="2 4" opacity="0.75"/>
+<g opacity="0.45"><ellipse cx="480" cy="208" rx="48" ry="11" fill="none" stroke="#e9d39a" stroke-width="3.5" transform="rotate(-14 480 208)"/><circle cx="480" cy="208" r="24" fill="url(#st)"/></g>
+<circle cx="570" cy="150" r="17" fill="#2a3045" stroke="#5a6480" stroke-width="0.8"/>
+<circle cx="634" cy="214" r="16" fill="#2a3045" stroke="#5a6480" stroke-width="0.8"/>
+<text class="t" x="570" y="155" text-anchor="middle" style="fill:#8f9abb">?</text>
+<text class="t" x="634" y="219" text-anchor="middle" style="fill:#8f9abb">?</text>
+<text class="ts" x="70" y="252" text-anchor="middle" style="fill:#bfe9ff">Launch pad</text>
+<text class="ts" x="164" y="132" text-anchor="middle" style="fill:#e8feff">Moon ×3</text>
+<text class="ts" x="245" y="240" text-anchor="middle" style="fill:#ffb08a">Mars ×2</text>
+<text class="ts" x="362" y="222" text-anchor="middle" style="fill:#f2d2a8">Jupiter Δv 900</text>
+<text class="ts" x="480" y="252" text-anchor="middle" style="fill:#e9d39a">Saturn Δv 1350</text>
+<text class="ts" x="570" y="184" text-anchor="middle" style="fill:#8f9abb">???</text>
+<text class="ts" x="634" y="248" text-anchor="middle" style="fill:#8f9abb">???</text>
+<g transform="translate(482 268)"><rect width="176" height="30" rx="15" fill="#0d1636" stroke="#7ff3ff" stroke-width="0.8"/><circle cx="16" cy="15" r="4" fill="#e8feff"/><circle cx="16" cy="15" r="8" fill="#7ff3ff" opacity="0.25"/><text class="ts" x="30" y="19" style="fill:#e8feff">Flown · discovered · locked</text></g>
+<g transform="translate(2 300)">
+
+<rect x="12" y="12" width="322" height="160" rx="10" fill="#121a46" stroke="#1d2350"/>
+<text x="24" y="38" style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;fill:#ffffff;stroke:#16162a;stroke-width:3px;paint-order:stroke;letter-spacing:0.5px">LAST</text>
+<g class="hv" data-t="Flight #12 · Mars" data-d="Reached Mars, flew 2 laps"><circle cx="62" cy="98" r="26" fill="#ff7a4a" opacity="0.18"/><circle cx="62" cy="98" r="20" fill="url(#m3)"/><rect x="68" y="108" width="28" height="18" rx="9" fill="#0b1030" stroke="#7ff3ff" stroke-width="1"/><text class="ts" x="82" y="121" text-anchor="middle" style="fill:#e8feff">×2</text></g>
+<g class="hv" data-t="New record" data-d="Most laps at Mars (before: 1)" transform="translate(84 62)"><circle r="12" fill="#3a2508" stroke="#ffc53d" stroke-width="1.2"/><path d="M-5 -5 h10 v3 a5 5 0 0 1 -10 0z M-2 3 h4 v3 h-4z" fill="#ffc53d"/></g>
+<g class="hv" data-t="Rocket Δv 643" data-d="Last flight 525 · up 118" transform="translate(130 56)"><rect width="190" height="30" rx="8" fill="#0b1030"/><path d="M14 8 L19 18 L14 22 L9 18 Z" fill="#7ff3ff"/><path d="M11 22 L14 27 L17 22" fill="#ff8a1f"/><text class="t" x="34" y="20" style="fill:#ffffff">643</text><rect x="118" y="6" width="62" height="18" rx="9" fill="#173d2a"/><text class="ts" x="149" y="19" text-anchor="middle" style="fill:#7cf29a">▲ 118</text></g>
+<g class="hv" data-t="Coins 1,860" data-d="Last flight 1,220 · up 640" transform="translate(130 92)"><rect width="190" height="30" rx="8" fill="#0b1030"/><circle cx="14" cy="15" r="7" fill="#ffd84a"/><circle cx="14" cy="15" r="4" fill="none" stroke="#c98a12" stroke-width="1.2"/><text class="t" x="34" y="20" style="fill:#ffd84a">1,860</text><rect x="118" y="6" width="62" height="18" rx="9" fill="#173d2a"/><text class="ts" x="149" y="19" text-anchor="middle" style="fill:#7cf29a">▲ 640</text></g>
+<g class="hv" data-t="Perfect ignitions 3 / 4" data-d="Same as last flight" transform="translate(130 128)"><rect width="190" height="30" rx="8" fill="#0b1030"/><path d="M14 7 L16.4 12.2 L22 12.6 L17.8 16.2 L19.2 21.6 L14 18.6 L8.8 21.6 L10.2 16.2 L6 12.6 L11.6 12.2 Z" fill="#a45cff"/><text class="t" x="34" y="20" style="fill:#ffffff">3/4</text><rect x="118" y="6" width="62" height="18" rx="9" fill="#1d2350"/><text class="ts" x="149" y="19" text-anchor="middle" style="fill:#8f9abb">=</text></g>
+<rect x="346" y="12" width="322" height="160" rx="10" fill="#121a46" stroke="#1d2350"/>
+<text x="358" y="38" style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;fill:#ffffff;stroke:#16162a;stroke-width:3px;paint-order:stroke;letter-spacing:0.5px">NEXT</text>
+<g class="hv" data-t="Farthest: Mars" data-d="Your rocket reaches Mars now"><circle cx="378" cy="78" r="12" fill="url(#m3)"/></g>
+<g class="hv" data-t="Next stop: Jupiter" data-d="Discovered · needs Δv 900"><circle cx="642" cy="78" r="16" fill="url(#j3)" opacity="0.6"/><circle cx="642" cy="78" r="20" fill="none" stroke="#7ff3ff" stroke-width="0.8" stroke-dasharray="2 3"/></g>
+<g class="hv" data-t="Δv 643 / 900" data-d="71% of the way to Jupiter"><rect x="396" y="70" width="226" height="16" fill="transparent"/><rect x="396" y="72" width="226" height="12" rx="6" fill="#0b1030" stroke="#1d2350"/><rect x="396" y="72" width="160" height="12" rx="6" fill="#2fc8d8"/><path d="M520 78 L556 78" stroke="#e8feff" stroke-width="2" stroke-linecap="round" opacity="0.6"/><circle cx="556" cy="78" r="5" fill="#ffffff"/><circle cx="556" cy="78" r="10" fill="#7ff3ff" opacity="0.25"/></g>
+<g class="hv" data-t="257 Δv to go" data-d="Upgrade parts to reach Jupiter"><rect x="568" y="46" width="58" height="20" rx="10" fill="#0d3a44" stroke="#7ff3ff" stroke-width="0.8"/><text class="ts" x="597" y="60" text-anchor="middle" style="fill:#7ff3ff">−257</text></g>
+<g class="hv" data-t="Try a bigger fuel tank" data-d="Biggest Δv gain for your rocket" transform="translate(374 98)"><rect width="44" height="28" rx="8" fill="#0b1030" stroke="#ffc53d" stroke-width="1"/><rect x="15" y="5" width="14" height="18" rx="4" fill="#e8f0ff"/><rect x="15" y="10" width="14" height="3" fill="#2f8cff"/><rect x="15" y="16" width="14" height="3" fill="#2f8cff"/><circle cx="38" cy="5" r="7" fill="#7cf29a" stroke="#0b1030" stroke-width="1.5"/><path d="M38 8 L38 2 M35.5 4.5 L38 2 L40.5 4.5" stroke="#0b1030" stroke-width="1.4" fill="none" stroke-linecap="round"/></g>
+<rect x="430" y="104" width="226" height="34" rx="17" fill="#8a4a0c"/><rect x="430" y="100" width="226" height="34" rx="17" fill="url(#b3)" stroke="#16162a" stroke-width="1.5"/>
+<path d="M458 108 L463 117 L463 126 L453 126 L453 117 Z" fill="#ffffff"/><path d="M453 122 L449 128 L453 126Z M463 122 L467 128 L463 126Z" fill="#ffffff"/>
+<text class="th" x="550" y="122" text-anchor="middle" style="fill:#ffffff">BUILD ROCKET</text>
+<rect x="12" y="184" width="656" height="94" rx="10" fill="#121a46" stroke="#1d2350"/>
+<g class="hv" data-t="Recent flights" data-d="Last 10 flights, newest first"><circle cx="34" cy="204" r="6" fill="none" stroke="#ffffff" stroke-width="1.2"/><path d="M34 200.5 L34 204 L37 205.5" stroke="#ffffff" stroke-width="1.2" fill="none" stroke-linecap="round"/><text x="47" y="210" style="font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:700;fill:#ffffff;stroke:#16162a;stroke-width:3px;paint-order:stroke;letter-spacing:0.5px">RECENT</text></g>
+<path d="M122 204 L590 204" stroke="#7ff3ff" stroke-width="0.6" opacity="0.35"/>
+<path d="M584 200 L592 204 L584 208" fill="none" stroke="#7ff3ff" stroke-width="1" opacity="0.5"/>
+<text class="ts" x="122" y="200" style="fill:#7ff3ff">newest</text><text class="ts" x="560" y="200" text-anchor="end" style="fill:#8f9abb">older</text>
+<g class="hv" data-t="#12 · Mars · 2 laps" data-d="1,860 coins · newest flight" transform="translate(112 216)"><rect width="88" height="52" rx="10" fill="#1d2350" stroke="#7ff3ff" stroke-width="1.2"/><rect x="56" y="-7" width="36" height="16" rx="8" fill="#2fc8d8"/><text class="ts" x="74" y="5" text-anchor="middle" style="fill:#062a33">NEW</text><circle cx="22" cy="26" r="12" fill="url(#m3)"/><rect x="24" y="30" width="22" height="14" rx="7" fill="#0b1030" stroke="#7ff3ff" stroke-width="0.8"/><text class="ts" x="35" y="41" text-anchor="middle" style="fill:#e8feff">×2</text><circle cx="58" cy="26" r="5" fill="#ffd84a"/><text class="ts" x="66" y="30" style="fill:#ffd84a">1.9K</text></g>
+<g class="hv" data-t="#11 · Moon · 3 laps" data-d="1,220 coins" transform="translate(208 216)"><rect width="88" height="52" rx="10" fill="#1d2350"/><circle cx="22" cy="26" r="10" fill="#d9dde6"/><rect x="24" y="30" width="22" height="14" rx="7" fill="#0b1030"/><text class="ts" x="35" y="41" text-anchor="middle" style="fill:#c7d0e8">×3</text><circle cx="58" cy="26" r="5" fill="#ffd84a"/><text class="ts" x="66" y="30" style="fill:#e8d08a">1.2K</text></g>
+<g class="hv" data-t="#10 · Crash" data-d="Robots repaired it · 300 base coins" transform="translate(304 216)"><rect width="88" height="52" rx="10" fill="#3a1220" stroke="#ff3b5c" stroke-width="0.8"/><path d="M22 12 L25 21 L34 18 L28 26 L35 33 L25 31 L22 40 L19 31 L9 33 L16 26 L10 18 L19 21 Z" fill="#ff5e3a"/><circle cx="22" cy="26" r="4" fill="#ffd84a"/><circle cx="58" cy="26" r="5" fill="#ffd84a"/><text class="ts" x="66" y="30" style="fill:#e8d08a">300</text></g>
+<g class="hv" data-t="#9 · Moon · 2 laps" data-d="860 coins" transform="translate(400 216)"><rect width="88" height="52" rx="10" fill="#1d2350" opacity="0.8"/><circle cx="22" cy="26" r="10" fill="#d9dde6" opacity="0.8"/><rect x="24" y="30" width="22" height="14" rx="7" fill="#0b1030"/><text class="ts" x="35" y="41" text-anchor="middle" style="fill:#a9b2cc">×2</text><circle cx="58" cy="26" r="5" fill="#ffd84a" opacity="0.8"/><text class="ts" x="66" y="30" style="fill:#a9b2cc">860</text></g>
+<g class="hv" data-t="#8 · Moon · 1 lap" data-d="420 coins" transform="translate(496 216)"><rect width="88" height="52" rx="10" fill="#1d2350" opacity="0.6"/><circle cx="22" cy="26" r="10" fill="#d9dde6" opacity="0.6"/><rect x="24" y="30" width="22" height="14" rx="7" fill="#0b1030"/><text class="ts" x="35" y="41" text-anchor="middle" style="fill:#8f9abb">×1</text><circle cx="58" cy="26" r="5" fill="#ffd84a" opacity="0.6"/><text class="ts" x="66" y="30" style="fill:#8f9abb">420</text></g>
+<g class="hv" data-t="More flights" data-d="Scroll to older flights" transform="translate(604 226)"><circle cx="20" cy="16" r="16" fill="#1d2350" stroke="#7ff3ff" stroke-width="0.8"/><path d="M16 9 L24 16 L16 23" fill="none" stroke="#7ff3ff" stroke-width="2" stroke-linecap="round"/></g>
+
+</g></svg>
