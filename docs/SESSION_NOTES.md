@@ -1034,3 +1034,17 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
   - 白模调试口：客户端把 `_SlingshotReview` 的属性 `Demo` 设成 `"PERFECT:x2"` / `"GOOD"` / `"MISS:belt"`，能直接看某一档反馈；说明写在 rocket-sets-model `docs/HANDOFF_STUDIO.md` 最后一节。
   - 12-13 两项 Studio 小改已实测通过，但交接文档没写验收结论，请总控向制作人确认：SetUI.chip 矮屏固定像素版（240×44，`CHIP_FIXED`）、金币栏「+」矮屏 40×40（UIStyle `R.counter`，PC 不变）。都改在 rocket-sets-model，未提交。
   - 截图在 `art/concept/rocket_sets/studio_shots_1213/`：RollReveal 三张（自家、超级闪光、邻居），胶囊四张，「+」三张。
+- **12-14 [美术]** 版式 `art/concept/rocket_sets/U-G5_套装件标识_追套胶囊联动_版式.png`（5.2 第 4、7 条，脚本 u_g5_setmark.py），待制作人确认；弹弓收尾和 5.2 第 1/3/5/6 条代码在 rocket-sets-model 本地，待进 Studio。
+- **12-14 [美术]** 弹弓收尾 + 5.2 第 1/3/5/6 条已同步 Studio、Play 验过（未保存）；第 4、7 条等 U-G5 确认。
+- **12-14 [美术]** 制作人审 U-G5：A 通过（不换套装色）、B 去掉、C 通过、D 不做；第 4、7 条按此在 rocket-sets-model 本地写完，待进 Studio。
+- **12-14 [美术] Studio**：PartPad / SetUI / RollReveal 同步（5.2 第 4、7 条 + noMythicBeam），PC 视图 Play 验过价格卡 MARS SET + NEW（买下后消失）、胶囊三态 + 跳一下、低画质不出神话光柱；SetUI 另修相邻槽位白圈 / 价格角标重叠。未保存、未提交。详见 HANDOFF_STUDIO 最后一节。
+- **12-14 [美术] 两张版式（制作人实测反馈，总控派，没进 Studio）**：`art/concept/rocket_sets/U-G5b_追套胶囊提示加强_版式.png`（A 胶囊弹大 + 光晕 + 飞光 / B 顶部大横幅，PC + A06）、`U-G3b_图鉴火箭页重排_版式.png`（A 一排 9 大卡 + 变体切换 / B 两排分组 + 卡内变体宝石，PC + A06）。待制作人确认；美术建议两张都选 A。
+- **12-14 [美术]** 制作人选 U-G5b B 版；SetUI 本地写完（横幅、光点飞入、加大角标），颜色不用套装色，待进 Studio。
+- **12-14 [美术]** U-G5b B 版已同步 Studio，PC 视图 Play 验过（SetUI 67109 / 578429060），未保存。
+- **12-14 [美术]** 胶囊去掉金额、虚线圈（SetUI 64222 / 567539371），已进 Studio 验过，未保存。
+- **12-14 [美术]** U-G5c 点胶囊直接买版式（art/concept/rocket_sets/U-G5c_点胶囊直接买_确认气泡_版式.png，脚本 src/u_g5c_chip_buy.py）；SetUI 本地已写，待制作人确认版式后进 Studio。
+- **12-14 [美术]** 制作人通过 U-G5c 版式，待进 Studio。
+- **12-15 [美术]** 点胶囊直接买进 Studio：SetUI 74753 / 12022981（chipbuy + fix1 飞向 PARTS 落点），PC 视图 Play 全流程通过（出气泡 / 超时 / 点别处 / 钱不够 / 买成 / 第二下同槽位 / 连点只扣一次 / 悬停 / 按下）。未保存。
+- **12-15 [美术]** U-G5d 胶囊槽位放大版式（art/concept/rocket_sets/U-G5d_胶囊槽位放大_两种改法_版式.png，脚本 src/u_g5d_chip_slots.py）：A 同宽收文字区 / B 加宽（PC 520、A06 320，推荐）；待制作人选，选定前不改 SetUI。
+- **12-15 [美术]** U-G5d B 本地改 SetUI：PC 胶囊 520、槽位 42 / 56；矮屏 320（逻辑 CHIP_SHORT）、槽位 28 / 42；绿勾缩小外移。75561 / 818387986，edits setui_g5d_edits.json，未进 Studio。
+- **12-15 [美术]** U-G5d B 进 Studio：SetUI 75561 / 818387986；PC 视图（槽位 / 气泡 / 横幅光点 / 买成飞 PARTS）和 A06 横屏模拟（胶囊 x 192–512，离跳跃键 98 px、摇杆 89 px，点按区 42 × 44 相邻不重叠，买成飞 PARTS）都通过；已回电脑视图，未保存。
