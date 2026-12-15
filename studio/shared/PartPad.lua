@@ -15,6 +15,15 @@
 	  st.shiny（可选 0 / 1 / 2）：台上那件（部件或套装件）加闪光外观（B.applyShiny，同一件只加一次）
 	  opts.homeColor（燃料舱家园色带）、opts.lite（邻居简化版：不挂卡片、光柱、点光源）
 	悬浮部件带 SpinFX 标签（客户端自转）。
+	12-14 D1_星球套装方案 5.2：
+	  第 1 条 买下后台子空置：逻辑买下后直接 setState{ mode = "idle" }（不再 sold）；idle 清掉部件 / 套装件、价格卡、光柱、点光源、属性 Skin，环灯回待机色。
+	  第 3 条 P.TIERED = true：不再挂精英以上的常驻光柱；环灯只有传说以上或闪光才发光（闪光金、超级闪光粉，其余品级色），
+	         基础–史诗原版环灯是不发光的品级色细线 —— 这一圈就是「常驻标记」（揭晓光柱在 RollReveal，2 s 内退掉）。
+	  第 5 条 P.BOX：台上显示大小只由部位决定（最长边：鼻锥 3.0、燃料舱 3.6、发动机 3.2、尾翼 3.0 格），和品级 / 套装 / 闪光 / 排无关。
+	  第 6 条 价格卡变体角标（U-G1 已确认）：st.shiny = 1 左上金色「SHINY」角标 + 金色外光；2 = 彩虹「SUPER」角标 + 彩虹外光；
+	         名字去掉逻辑加的「SHINY / SUPER SHINY」前缀；卡底色仍按品级。大卡、紧凑卡都有。
+	  第 4 条 套装件价格卡（U-G5 A，12-14 制作人审：不加套装色）：st.skin 有值时第一行换成「行星图标 + MARS SET」（品级字色），
+	         卡底 / 边框 / 外光仍按品级；st.new = true（还没拥有这件）右上红色 NEW 角标。大卡、紧凑卡都有。台上不加任何套装标记（B 去掉）。
 	12-05 幂等（逻辑会话要求）：状态键存在属性 StateKey 上（mode / tier / name / price / need / lite / homeColor）。
 	  键完全相同且台上东西都在 → 直接返回，不重建（部件不跳、自转不重来、价格卡不再弹）；
 	  只有价格 / 名字 / NEED 变了（mode、tier、lite、homeColor 相同，部件还在）→ 只换价格卡，部件和光柱不动；其余情况整台重建。
@@ -70,6 +79,8 @@ P.RING = {
 }
 P.FLOAT_Y = 2.6 -- 悬浮区底部（离地，旧台）
 P.FLOAT_H = 3.2 -- 悬浮区高度上限
+P.TIERED = true -- 12-14 5.2 第 3 条（见文件头）
+P.BOX = { nose = 3.0, tank = 3.6, engine = 3.2, fins = 3.0 } -- 12-14 5.2 第 5 条：每个部位的显示框（最长边，格）
 -- 阶梯部件区四排（A-C5 定稿）：台面高、价格卡底边、是否紧凑卡、台座样式
 P.ROWS = {
 	{ top = 1.4, card = 6.0, compact = false, style = "plain", scale = 1 },
@@ -168,6 +179,7 @@ local function needTag(att, need, cardH, compact, k)
 end
 
 -- 紧凑卡（第 2–4 排）：只有名字 + 价格，4.8 × 2.2
+local setRow -- 12-14 5.2 第 4 条：套装件「MARS SET」行，定义在下面（newTag 旁），紧凑卡先声明
 local function compactCard(bb, st, k)
 	k = k or 1
 	bb.Size = UDim2.fromScale(4.8 * k, 2.2 * k)
@@ -195,14 +207,16 @@ local function compactCard(bb, st, k)
 	ptr.ZIndex = 1
 	ptr.Parent = bb
 	Instance.new("UIAspectRatioConstraint", ptr).AspectRatio = 1
-	label(f, st.name, 0.06, 0.46, Color3.new(1, 1, 1), Enum.Font.FredokaOne, 2)
+	local set = st.skin ~= nil -- 12-14 5.2 第 4 条：套装件第一行「MARS SET」，名字缩一号放第二行
+	if set then setRow(f, st, r.rc, 0.05, 0.26) end
+	label(f, st.name, set and 0.32 or 0.06, set and 0.28 or 0.46, Color3.new(1, 1, 1), Enum.Font.FredokaOne, 2)
 	if st.tier == 1 then
-		label(f, "FREE", 0.56, 0.36, hex("E6ECF5"), Enum.Font.FredokaOne, 2)
+		label(f, "FREE", set and 0.62 or 0.56, set and 0.32 or 0.36, hex("E6ECF5"), Enum.Font.FredokaOne, 2)
 	else -- 实心金币 + 价格（和大卡同一种金币）
 		local row = Instance.new("Frame")
 		row.BackgroundTransparency = 1
-		row.Position = UDim2.fromScale(0.04, 0.56)
-		row.Size = UDim2.fromScale(0.92, 0.36)
+		row.Position = UDim2.fromScale(0.04, set and 0.62 or 0.56)
+		row.Size = UDim2.fromScale(0.92, set and 0.32 or 0.36)
 		row.ZIndex = 3
 		row.Parent = f
 		local list = Instance.new("UIListLayout")
@@ -234,6 +248,149 @@ local function compactCard(bb, st, k)
 		ps.Color = hex("101326")
 		ps.Thickness = 2
 	end
+end
+
+-- 12-14 5.2 第 6 条：价格卡变体角标 + 外光（U-G1 R.card 第 4 参数同一套样式；f = 卡面 Frame）
+local RB_KP = { "FF5E7A", "FFB33D", "FFE14D", "3BD85C", "3EA0FF", "A46BFF" }
+local function rainbowSeq()
+	local kp = {}
+	for i, h in ipairs(RB_KP) do kp[i] = ColorSequenceKeypoint.new((i - 1) / (#RB_KP - 1), hex(h)) end
+	return ColorSequence.new(kp)
+end
+local function variantDeco(bb, f, shiny)
+	shiny = tonumber(shiny) or 0
+	if shiny <= 0 then return end
+	local super = shiny >= 2
+	-- 外光：卡面后面一圈粗描边（超级闪光彩虹渐变描边）
+	local g = Instance.new("Frame")
+	g.Name = "VariantGlow"
+	g.AnchorPoint = Vector2.new(0.5, 0.5)
+	g.Position = UDim2.fromScale(0.5, f.Size.Y.Scale / 2)
+	g.Size = UDim2.fromScale(1, f.Size.Y.Scale)
+	g.BackgroundTransparency = 1
+	g.ZIndex = 1
+	g.Parent = bb
+	Instance.new("UICorner", g).CornerRadius = UDim.new(0.22, 0)
+	local gs = Instance.new("UIStroke", g)
+	gs.Thickness = 9
+	gs.Transparency = 0.25
+	gs.Color = super and Color3.new(1, 1, 1) or hex("FFD34A")
+	if super then
+		local gg = Instance.new("UIGradient")
+		gg.Color = rainbowSeq()
+		gg.Parent = gs
+	end
+	-- 左上角胶囊角标：底色渐变在 Frame 上，字另起一层（同一 TextLabel 上 UIGradient + UIStroke 会让字消失）
+	local b = Instance.new("Frame")
+	b.Name = "VariantTag"
+	b.AnchorPoint = Vector2.new(0, 0.5)
+	b.Position = UDim2.fromScale(-0.03, 0.02)
+	b.Size = UDim2.fromScale(super and 0.34 or 0.31, 0.24 / math.max(f.Size.Y.Scale, 0.5))
+	b.BackgroundColor3 = Color3.new(1, 1, 1)
+	b.ZIndex = 6
+	b.Parent = bb
+	Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+	local bs = Instance.new("UIStroke", b)
+	bs.Color = hex("16162A")
+	bs.Thickness = 2.5
+	bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local bg = Instance.new("UIGradient")
+	if super then
+		bg.Color = rainbowSeq()
+	else
+		bg.Color = ColorSequence.new(hex("FFF4B8"), hex("E8A317"))
+		bg.Rotation = 90
+	end
+	bg.Parent = b
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(0.86, 0.8)
+	t.Position = UDim2.fromScale(0.07, 0.1)
+	t.Text = super and "SUPER" or "SHINY"
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.ZIndex = 7
+	t.Parent = b
+	local ts = Instance.new("UIStroke", t)
+	ts.Color = hex("16162A")
+	ts.Thickness = 2
+end
+-- 逻辑在名字前加的变体前缀（WorkshopView）：卡上改用角标，名字去掉前缀
+local function plainName(name)
+	if type(name) ~= "string" then return name end
+	return (name:gsub("^SUPER SHINY ", ""):gsub("^SHINY ", ""))
+end
+
+-- 12-14 5.2 第 4 条：套装件价格卡第一行「行星图标 + MARS SET」（品级字色，不引入套装色）；NEW 角标
+local PLANET_ICON = "rbxassetid://85451230266026" -- 同 UIStyle R.ICONS.planet
+setRow = function(f, st, color, y, h) -- 前面 local setRow 已声明（紧凑卡在上面就要用）
+	local row = Instance.new("Frame")
+	row.Name = "SetRow"
+	row.BackgroundTransparency = 1
+	row.Position = UDim2.fromScale(0.04, y)
+	row.Size = UDim2.fromScale(0.92, h)
+	row.ZIndex = 3
+	row.Parent = f
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	list.Padding = UDim.new(0.02, 0)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = row
+	local icon = Instance.new("ImageLabel")
+	icon.BackgroundTransparency = 1
+	icon.Image = PLANET_ICON
+	icon.ScaleType = Enum.ScaleType.Fit
+	icon.Size = UDim2.fromScale(0.16, 1)
+	icon.LayoutOrder = 1
+	icon.ZIndex = 4
+	icon.Parent = row
+	Instance.new("UIAspectRatioConstraint", icon).AspectRatio = 1
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(0.78, 1)
+	t.AutomaticSize = Enum.AutomaticSize.None
+	t.Text = string.upper(tostring(st.skin)) .. " SET"
+	t.Font = Enum.Font.FredokaOne
+	t.TextColor3 = color
+	t.TextScaled = true
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.LayoutOrder = 2
+	t.ZIndex = 4
+	t.Parent = row
+	local ts = Instance.new("UIStroke", t)
+	ts.Color = hex("101326")
+	ts.Thickness = 1.5
+end
+local function newTag(bb, f)
+	local b = Instance.new("Frame")
+	b.Name = "NewTag"
+	b.AnchorPoint = Vector2.new(1, 0.5)
+	b.Position = UDim2.fromScale(1.03, 0.02)
+	b.Size = UDim2.fromScale(0.24, 0.22 / math.max(f.Size.Y.Scale, 0.5))
+	b.BackgroundColor3 = hex("FF3B4E")
+	b.ZIndex = 6
+	b.Parent = bb
+	Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+	local bs = Instance.new("UIStroke", b)
+	bs.Color = hex("16162A")
+	bs.Thickness = 2.5
+	bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(0.8, 0.78)
+	t.Position = UDim2.fromScale(0.1, 0.11)
+	t.Text = "NEW"
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.ZIndex = 7
+	t.Parent = b
+	local ts = Instance.new("UIStroke", t)
+	ts.Color = hex("16162A")
+	ts.Thickness = 2
 end
 
 local giftCard
@@ -349,8 +506,17 @@ function P.card(att, st, compact, k)
 		darkCard(bb, "? ? ?", C.cyan, hex("BFF6FF"), compact, k)
 		return bb
 	end
+	if (tonumber(st.shiny) or 0) > 0 then
+		st = table.clone(st)
+		st.name = plainName(st.name)
+	end
 	if compact then
 		compactCard(bb, st, k)
+		local f = bb:FindFirstChildOfClass("Frame")
+		if f then
+			variantDeco(bb, f, st.shiny)
+			if st.new and st.skin then newTag(bb, f) end
+		end
 		return bb
 	end
 	bb.Size = UDim2.fromScale(6.4, 3.3)
@@ -394,7 +560,11 @@ function P.card(att, st, compact, k)
 	ptr.Parent = bb
 	Instance.new("UIAspectRatioConstraint", ptr).AspectRatio = 1
 
-	label(f, r.label, 0.05, 0.24, r.rc, Enum.Font.FredokaOne, 1.5)
+	if st.skin then -- 12-14 5.2 第 4 条：套装件第一行「行星图标 + MARS SET」代替品级字
+		setRow(f, st, r.rc, 0.05, 0.24)
+	else
+		label(f, r.label, 0.05, 0.24, r.rc, Enum.Font.FredokaOne, 1.5)
+	end
 	label(f, st.name, 0.29, 0.36, Color3.new(1, 1, 1), Enum.Font.FredokaOne, 2)
 	if st.tier == 1 then
 		label(f, "FREE · UNLIMITED", 0.68, 0.22, hex("E6ECF5"), Enum.Font.GothamBold)
@@ -434,6 +604,8 @@ function P.card(att, st, compact, k)
 		ps.Color = hex("101326")
 		ps.Thickness = 2
 	end
+	variantDeco(bb, f, st.shiny)
+	if st.new and st.skin then newTag(bb, f) end
 	return bb
 end
 
@@ -464,9 +636,13 @@ function P.display(slot, tier, PC, homeColor, parent, floatY, skin)
 		B.cylAt(4, 0, 4, FACE * CFrame.new(0, -1.5, 0), { Name = "Core", Color = C.graphite2 }, d)
 		B.fins(tier, FACE, d)
 	end
-	local scale = ({ nose = 0.75, tank = 0.8, engine = 0.8, fins = 0.6 })[slot]
 	local _, size0 = d:GetBoundingBox()
-	scale = math.min(scale, P.FLOAT_H / size0.Y)
+	local scale
+	if P.BOX then -- 12-14 5.2 第 5 条：按部位的显示框等比缩放（最长边 = P.BOX[slot]）
+		scale = d:GetScale() * P.BOX[slot] / math.max(size0.X, size0.Y, size0.Z)
+	else
+		scale = math.min(({ nose = 0.75, tank = 0.8, engine = 0.8, fins = 0.6 })[slot], P.FLOAT_H / size0.Y)
+	end
 	d:ScaleTo(scale)
 	local bcf, bsize = d:GetBoundingBox()
 	local target = PC * CFrame.new(0, floatY + bsize.Y / 2, 0)
@@ -777,7 +953,9 @@ local function keyOf(st, opts)
 	local kind = (st.mode == "offer" or st.mode == "gift") and "part" or st.mode
 	if kind == "part" and st.skin then kind = "skin:" .. st.skin .. ":" .. tostring(st.shiny or 0) end -- 套装件的闪光在建模时加，算进 body
 	local body = table.concat({ kind, tostring(st.tier), opts.lite and "lite" or "", typeof(hc) == "Color3" and hc:ToHex() or tostring(hc) }, "|")
-	return body .. "|" .. st.mode .. "|" .. tostring(st.name) .. "|" .. tostring(st.price) .. "|" .. tostring(st.need), body
+	-- 12-14：闪光（角标）和 NEW 也算卡片内容，变了就换卡
+	return body .. "|" .. st.mode .. "|" .. tostring(st.name) .. "|" .. tostring(st.price) .. "|" .. tostring(st.need)
+		.. "|" .. tostring(st.shiny or 0) .. "|" .. tostring(st.new == true), body
 end
 
 local function stateName(st)
@@ -829,10 +1007,20 @@ function P.setState(pad, st, opts)
 		local d = pad:FindFirstChild("Display")
 		if d and shiny > 0 and B.applyShiny then B.applyShiny(d, shiny) end
 	end
+	-- 环灯（台上有部件时）。12-14 5.2 第 3 条（P.TIERED）：只有传说以上 / 闪光的环灯发光（常驻标记），基础–史诗原版是不发光的品级色细线。
+	-- 闪光不算进 body，同一件只换卡时也要重刷（RollReveal 落定时先按不带闪光的 offer 建台，逻辑随后才传 st.shiny）
+	local function paintRing()
+		local mark = st.tier >= 5 or shiny > 0
+		ring.Color = (P.TIERED and shiny >= 2) and hex("FF7CE0") or (P.TIERED and shiny == 1) and GOLD or B.TIER_COLOR[st.tier]
+		local glow = if P.TIERED then mark else not plain -- 朴素台：稀有度色细线，不发光
+		ring.Material = glow and NEON or Enum.Material.SmoothPlastic
+		ring.Transparency = glow and 0.25 or 0
+	end
 	if prevKey and intact then
-		if prevKey == key then shineOn() return end
+		if prevKey == key then shineOn() if part and P.TIERED then paintRing() end return end
 		if part and prevKey:sub(1, #body + 1) == body .. "|" then -- 同一件部件：只换卡（lite 不挂卡，只改属性）
 			shineOn()
+			if P.TIERED then paintRing() end
 			if not opts.lite then hangCard(pad, cap, PC, st, compact) end
 			pad:SetAttribute("State", stateName(st))
 			pad:SetAttribute("StateKey", key)
@@ -843,9 +1031,7 @@ function P.setState(pad, st, opts)
 
 	-- 环灯
 	if part then
-		ring.Color = B.TIER_COLOR[st.tier]
-		ring.Material = plain and Enum.Material.SmoothPlastic or NEON -- 朴素台：稀有度色细线，不发光
-		ring.Transparency = plain and 0 or 0.25
+		paintRing()
 	else
 		local r = P.RING[mode] or P.RING.idle
 		ring.Color, ring.Material, ring.Transparency = r.Color, r.Material, r.Transparency
@@ -869,7 +1055,7 @@ function P.setState(pad, st, opts)
 	-- 价格卡 / 光柱（简化版不挂）
 	if not opts.lite and mode ~= "idle" then
 		hangCard(pad, cap, PC, st, compact)
-		if part and st.tier >= 3 then elitePillar(cap, ring, PC, top, not skin and prevState ~= ("Tier" .. st.tier) and prevState ~= "Gift", st.tier) end
+		if part and st.tier >= 3 and not P.TIERED then elitePillar(cap, ring, PC, top, not skin and prevState ~= ("Tier" .. st.tier) and prevState ~= "Gift", st.tier) end
 	end
 	pad:SetAttribute("State", stateName(st))
 	pad:SetAttribute("StateKey", key)

@@ -40,9 +40,17 @@ B 阶段（12-11，星球套装 / 闪光；逻辑方案 logic_sets_B_plan 第 4 
   套装台和部件台一起转、按同一节奏落定（SKIN_DELAY 0.15 s、SKIN_AT 偏位作废），落定时不建部件模型：台转 idle → onExtra 摆套装件
   （SkinDisplay 鼓一下，逻辑的临时告示牌 _TempSkinOffer 跟价格卡一样弹出）→ 档位爆点 + 品级爆点 + 闪光。
   神话（品级 6，RR.gradeFX[6]）不走彩虹光柱，换成红金爆裂 + 红金光柱。settleAt 只看落定节奏（逻辑 Workshop.revealSettle 同一算法）。
+  opts.noMythicBeam（12-14 5.2 第 2 条，HarborView 低画质时传）：神话只爆点、不升红金光柱。
   opts.neighbour（邻居看到的揭晓，HarborView 同时传 lite）：不全屏闪、不震屏（揭晓音效本来就在 WorkshopView）；
   台上光柱、闪光爆点、套装件照常。两个开关等制作人定，先按美术推荐打开：
     RR.NEIGHBOUR_MYTHIC_PILLAR：邻居也看到神话红金光柱；RR.NEIGHBOUR_SHINY_TAG：邻居出超级闪光时台上方弹「SUPER SHINY!」小气泡（RR.shinyTag）
+12-14 揭晓特效分级（D1_星球套装方案 5.2 第 3 条，RR.TIERED = true；关掉回到上面的老表现）：
+  RR.fxLevel(p)：0 = 基础–史诗原版（不放特效，只一圈落地光）/ 1 = 闪光（金色小爆点）/ 2 = 传说（矮金光柱 36 + 中爆点）/
+    3 = 神话（gradeFX 红金光柱 + 中爆点）/ 4 = 超级闪光（彩虹爆点 + 全屏闪，只给自己）。同一台只放最强一层，闪光材质照加。
+  只有这次 Roll 里最强的那台升光柱（S.pillarPad），其余只爆点；光柱透明 ≥ 0.6、发光减半、不加点光源；爆点粒子减半、2 s 内收完。
+  史诗蓄力（换档、停在史诗）去掉：RR.EPIC_PAUSE = 0（逻辑 Workshop.revealSettle 的史诗 +0.3 要同步改成 0）；传说蓄力保留。
+  落定后的常驻标记交给 PartPad（P.TIERED：不再挂精英以上的常驻光柱，传说以上 / 闪光只留台面一圈细光环 MarkRing）。
+  套装件（一台一件）按同一张表：火星精英套装件不放品级特效，套装标识见 5.2 第 4 条（版式 U-G5，待确认）。
 ]]
 
 local B = require(script.Parent.BuildLib)
@@ -60,7 +68,10 @@ RR.PILLAR_W = { 1, 1, 1.25, 1.45, 1.7 }
 RR.COLORS = { B.hex("DDE5F2"), B.hex("3EA0FF"), B.hex("FFC53D"), B.hex("B46BFF"), B.hex("FFB347") } -- 光柱 / 爆闪：基础偏白，比台上的银灰更亮
 RR.HOLD = { 0.5, 0.5, 0.5, 0.8, 1.3 } -- 光柱全亮停留（秒）：传说停得最久
 RR.LEGEND_PAUSE = 0.45 -- 传说落定前多转（蓄力）：史诗 / 传说两个形状慢闪 + 彩虹全息 + 环灯彩虹快闪 + 轻震
-RR.EPIC_PAUSE = 0.3 -- 史诗落定前多转：形状变紫、环灯紫色快闪
+RR.EPIC_PAUSE = 0 -- 12-14 5.2 第 3 条：史诗蓄力去掉（原 0.3：形状变紫、环灯紫色快闪）；逻辑 revealSettle 同步改 0
+RR.TIERED = true -- 12-14 5.2 第 3 条：揭晓特效分级（见文件头）
+RR.BUY_IDLE = true -- 12-14 5.2 第 1 条：RR.buy 买下后台子回 idle（不显示 SOLD）
+RR.TIER_PILLAR_H = 36 -- 分级后传说的矮金光柱高度
 RR.ONE_PER_PAD = true -- 12-13 制作人定：一台一件，套装件顶替部件、和部件同时落定、在台中央。逻辑看到这一行才按 replace 传套装台
 RR.NEIGHBOUR_MYTHIC_PILLAR = true -- 邻居也看到神话红金光柱（待制作人定，美术推荐开）
 RR.NEIGHBOUR_SHINY_TAG = true -- 邻居出超级闪光：台上方弹「SUPER SHINY!」小气泡，不给全屏闪（待制作人定，美术推荐开）
@@ -76,6 +87,18 @@ local GAP, GAP_LOW = 0.2, 0.06 -- 落定间隔：精英以上 / 基础、高级
 local SETTLE = 0.3 -- 最后一台落定后多久算「都出来了」（settleAt，逻辑开放购买）
 local HOLO_T = 0.55 -- 全息形状基础透明度（Neon）
 local RISE, FADE = 0.3, 1.2
+if RR.TIERED then FADE = 0.8 RR.HOLD = { 0.5, 0.5, 0.5, 0.5, 0.6 } end -- 分级后：光柱 0.3 + 0.6 + 0.8 = 1.7 s 收完
+-- 12-14 分级：这台该放哪一层（同一台只放最强的）
+function RR.fxLevel(p)
+	local sh = math.max(tonumber(p.shiny) or 0, (type(p.extra) == "table" and tonumber(p.extra.shiny)) or 0)
+	local grade = (type(p.extra) == "table" and tonumber(p.extra.grade)) or 0
+	if sh >= 2 then return 4 end
+	if grade >= 7 then return 4 end
+	if p.mythic or grade == 6 then return 3 end
+	if p.tier >= 5 then return 2 end
+	if sh == 1 then return 1 end
+	return 0
+end
 local CSK = ColorSequenceKeypoint.new
 
 -- 彩虹色带（光柱沿长度方向），offset 0–1 让色相流动
@@ -309,14 +332,14 @@ function RR.prepare(area, results, opts)
 		if p.tier >= 5 then
 			p.chargeAt = tNext
 			tNext += RR.LEGEND_PAUSE
-		elseif p.tier == 4 then
+		elseif p.tier == 4 and RR.EPIC_PAUSE > 0 then
 			p.chargeAt = tNext
 			tNext += RR.EPIC_PAUSE
 		end
 		p.revealAt = tNext
 		tNext += (p.tier <= 2) and GAP_LOW or GAP
 		S.settleAt = math.max(S.settleAt, p.revealAt + SETTLE)
-		local tail = (p.tier >= 3) and (RISE + holdOf(p) + FADE) or 0.6
+		local tail = (p.tier >= (RR.TIERED and 5 or 3)) and (RISE + holdOf(p) + FADE) or 0.6
 		S.duration = math.max(S.duration, p.revealAt + tail)
 		if type(p.extra) == "table" then -- 12-13 一台一件：套装件和部件同时落定（不再晚 0.15 s），settleAt 不顺延
 			local grade = tonumber(p.extra.grade) or 0
@@ -361,7 +384,7 @@ function RR.prepare(area, results, opts)
 				for j, tr in ipairs({ 4, 5, 4, 5 }) do
 					table.insert(ticks, { t = p.chargeAt + (j - 1) * 0.11, slot = p.slot, tier = tr, exact = true })
 				end
-			elseif p.tier == 4 then -- 史诗：精英 → 停在史诗（离落定 0.15 s）
+			elseif p.tier == 4 and p.chargeAt then -- 史诗：精英 → 停在史诗（离落定 0.15 s）。12-14 修：EPIC_PAUSE = 0 时没有 chargeAt，跳过慢闪（上面最后一拍已停在史诗），原来 nil + 数字让整次揭晓报错
 				for j, tr in ipairs({ 3, 4 }) do
 					table.insert(ticks, { t = p.chargeAt + (j - 1) * 0.15, slot = p.slot, tier = tr, exact = true })
 				end
@@ -370,10 +393,20 @@ function RR.prepare(area, results, opts)
 		end
 	end
 
-	-- 光柱（精英及以上）：两条 Beam（外层柔光 + 内层亮芯），顶端附件随时间升高；基础 / 高级不升光柱
+	-- 12-14 分级：这次 Roll 只有最强的一台升光柱（同级取档位高的、再取后落定的）
+	if RR.TIERED then
+		local best, bestLv = nil, 0
+		for _, p in ipairs(order) do
+			local lv = RR.fxLevel(p)
+			if lv >= 2 and lv >= bestLv then best, bestLv = p, lv end
+		end
+		S.pillarPad = best
+	end
+	-- 光柱（精英及以上；分级后只有 S.pillarPad 且传说）：两条 Beam（外层柔光 + 内层亮芯），顶端附件随时间升高；基础 / 高级不升光柱
 	for _, p in ipairs(S.pads) do
 		local col = RR.COLORS[p.tier]
-		if p.tier >= 3 and not p.mythic then
+		local wantPillar = if RR.TIERED then (S.pillarPad == p and p.tier >= 5) else (p.tier >= 3)
+		if wantPillar and not p.mythic then
 			local an = anchorPart("RevealPillar", CFrame.new(p.top))
 			local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 			a0.Parent, a1.Parent = an, an
@@ -382,9 +415,9 @@ function RR.prepare(area, results, opts)
 				bm.Attachment0, bm.Attachment1 = a0, a1
 				bm.FaceCamera = true
 				bm.Width0, bm.Width1 = w0, w1
-				bm.Color = (p.tier >= 5) and rainbow(0) or ColorSequence.new(col)
+				bm.Color = (p.tier >= 5 and not RR.TIERED) and rainbow(0) or ColorSequence.new(col)
 				bm.LightEmission, bm.LightInfluence = emission, 0
-				bm.Segments = (p.tier >= 5) and 12 or 1 -- 彩虹色带要分段才渐变得开
+				bm.Segments = (p.tier >= 5 and not RR.TIERED) and 12 or 1 -- 彩虹色带要分段才渐变得开
 				bm.Enabled = false
 				bm:SetAttribute("T0", tr0)
 				bm.Parent = an
@@ -393,10 +426,10 @@ function RR.prepare(area, results, opts)
 			local wide = RR.PILLAR_W[p.tier] or 1
 			p.pillar = {
 				anchor = an, top = a1,
-				outer = beam(5.2 * wide, 3.6 * wide, 0.45, 0.6),
-				core = beam(1.6 * wide, 1.0 * wide, 0.15, 1),
+				outer = beam(5.2 * wide, 3.6 * wide, RR.TIERED and 0.75 or 0.45, RR.TIERED and 0.3 or 0.6),
+				core = beam(1.6 * wide, 1.0 * wide, RR.TIERED and 0.6 or 0.15, RR.TIERED and 0.5 or 1),
 			}
-			if p.tier >= 4 then
+			if p.tier >= 4 and not RR.TIERED then
 				-- 史诗 / 传说：沿光柱盘旋上升的同色火花（传说是彩虹）
 				local pe = Instance.new("ParticleEmitter")
 				pe.Name = "PillarSparks"
@@ -417,7 +450,7 @@ function RR.prepare(area, results, opts)
 				p.pillar.sparks = pe
 			end
 		end
-		if p.tier >= 5 and not p.mythic then
+		if p.tier >= 5 and not p.mythic and not RR.TIERED then
 			-- 传说：光柱上方往下落的彩虹火花雨
 			local rain = anchorPart("LegendRain", CFrame.new(p.top + V(0, 26, 0)))
 			rain.Size = V(14, 0.2, 14)
@@ -501,7 +534,7 @@ function RR.prepare(area, results, opts)
 			if p.replace then -- 一台一件：这台只出套装件，不建部件模型（套装件由 onExtra 摆上台，见 S:_extra）
 				PP.setState(p.pad, { mode = "idle" }, { homeColor = opts.homeColor })
 			else
-				PP.setState(p.pad, { mode = "offer", tier = p.tier }, { homeColor = opts.homeColor })
+				PP.setState(p.pad, { mode = "offer", tier = p.tier, shiny = p.shiny }, { homeColor = opts.homeColor }) -- 12-14：带闪光，环灯落定就是闪光色
 			end
 			local d = (not p.replace) and p.pad:FindFirstChild("Display") or nil
 			p.display = d and { model = d, s0 = d:GetScale() } or nil
@@ -511,7 +544,24 @@ function RR.prepare(area, results, opts)
 			local col = RR.COLORS[p.tier]
 			local mid = (p.PC * CFrame.new(0, p.floatY + 1.6, 0)).Position
 			local W = Color3.new(1, 1, 1)
-			if p.mythic then
+			if RR.TIERED then
+				-- 12-14 分级：同一台只放最强一层；神话的爆点和光柱在 S:_extra 的 gradeFX 里
+				local lv = RR.fxLevel(p)
+				if p.mythic or lv == 3 then
+					-- gradeFX（S:_extra）
+				elseif lv == 4 then
+					RR.shinyFX(mid, p.top, 2)
+					S:_superOf(p, 2)
+				elseif lv == 2 then
+					FX.sparks(mid, 36, 1.5, { W, col })
+					FX.ring(CFrame.new(p.top + V(0, 0.05, 0)), 2.2, 11, col, 0.5, { width = 0.45 })
+					FX.flash(mid, col, 22, 3, 0.6)
+				elseif lv == 1 then
+					RR.shinyFX(mid, p.top, 1)
+				else -- 基础–史诗原版：只一圈淡淡的落地光
+					FX.ring(CFrame.new(p.top + V(0, 0.05, 0)), 1.4, 4.2, col, 0.35, { width = 0.18 })
+				end
+			elseif p.mythic then
 				-- 神话套装件：爆点和红金光柱都在 S:_extra 的 gradeFX 里
 			elseif p.tier >= 5 then
 				for i, h in ipairs({ "FF4D6D", "FFE14D", "3EC5FF", "C46BFF" }) do
@@ -548,10 +598,12 @@ function RR.prepare(area, results, opts)
 				FX.flash(mid, W, 10, 2, 0.25)
 				FX.ring(CFrame.new(p.top), 1.6, 4.5, col, 0.3, { width = 0.25 })
 			end
-			if p.shiny > 0 then -- 部件闪光：换闪光材质 + 金 / 彩虹爆点，超级闪光全屏闪
+			if p.shiny > 0 then -- 部件闪光：换闪光材质 + 金 / 彩虹爆点，超级闪光全屏闪（分级后爆点在上面那层里放）
 				if p.display and B.applyShiny then B.applyShiny(p.display.model, p.shiny) end
-				RR.shinyFX(mid, p.top, p.shiny)
-				S:_superOf(p, p.shiny)
+				if not RR.TIERED then
+					RR.shinyFX(mid, p.top, p.shiny)
+					S:_superOf(p, p.shiny)
+				end
 			end
 			if p.extra then S:_extra(p) end -- 套装件和部件同一拍（在台转好状态之后，onExtra 摆的东西不会被冲掉）
 		end)
@@ -617,9 +669,18 @@ function RR._extra(S, p)
 	local base = (p.PC * CFrame.new(0, p.topY, 0)).Position
 	local mid = (p.PC * CFrame.new(0, p.floatY + 1.6, 0)).Position
 	local fx = RR.gradeFX[grade]
+	if RR.TIERED and p.replace then
+		-- 12-14 分级：一台一件的套装件和部件同一张表（落定那拍已按 fxLevel 放过传说 / 超级闪光 / 闪光那层），这里只补神话
+		if fx and RR.fxLevel(p) == 3 then -- 神话超级闪光按超级闪光那层（落定那拍已放），不再叠红金
+			local nb = S.opts.neighbour
+			local lite = (S.opts.lite and not (nb and RR.NEIGHBOUR_MYTHIC_PILLAR)) or S.pillarPad ~= p or S.opts.noMythicBeam == true -- 12-14 5.2 第 2 条低画质兜底
+			fx(p.pad, { at = mid, base = base, lite = lite, noShake = nb })
+		end
+		return
+	end
 	if fx then
 		local nb = S.opts.neighbour
-		fx(p.pad, { at = mid, base = base, lite = S.opts.lite and not (nb and RR.NEIGHBOUR_MYTHIC_PILLAR), noShake = nb })
+		fx(p.pad, { at = mid, base = base, lite = (S.opts.lite and not (nb and RR.NEIGHBOUR_MYTHIC_PILLAR)) or S.opts.noMythicBeam == true, noShake = nb })
 	else
 		local col = RR.COLORS[math.clamp(grade, 1, 5)]
 		local W = Color3.new(1, 1, 1)
@@ -700,11 +761,11 @@ function RR.at(S, t)
 			local rise = smooth(seg(t, r0, r0 + RISE))
 			local fade = smooth(seg(t, r0 + RISE + hold, r0 + RISE + hold + FADE))
 			local on = t >= r0 and fade < 1
-			pl.top.Position = V(0, (RR.PILLAR_H[p.tier] or 48) * (0.15 + 0.85 * rise), 0)
+			pl.top.Position = V(0, (RR.TIERED and RR.TIER_PILLAR_H or RR.PILLAR_H[p.tier] or 48) * (0.15 + 0.85 * rise), 0)
 			if pl.sparks then
 				pl.sparks.Rate = (t >= r0 and t < r0 + RISE + hold) and ((p.tier >= 5) and 60 or 40) or 0
 			end
-			if p.tier >= 5 then -- 彩虹色带往上流动
+			if p.tier >= 5 and not RR.TIERED then -- 彩虹色带往上流动
 				local cs = rainbow(-t * 0.6)
 				pl.outer.Color, pl.core.Color = cs, cs
 			end
@@ -787,14 +848,14 @@ function RR.shinyFX(mid, base, level)
 	local W = Color3.new(1, 1, 1)
 	if level >= 2 then
 		for i, h in ipairs({ "FF4D6D", "FFE14D", "3EC5FF", "C46BFF" }) do
-			FX.sparks(mid, 18, 1.5, { W, B.hex(h) })
+			FX.sparks(mid, RR.TIERED and 9 or 18, 1.5, { W, B.hex(h) })
 			FX.ring(CFrame.new(base + V(0, 0.06 * i, 0)), 1.5, 6 + 2.5 * i, B.hex(h), 0.45 + 0.1 * i, { width = 0.35 })
 		end
-		FX.flash(mid, W, 30, 6, 0.7)
+		FX.flash(mid, W, 30, RR.TIERED and 3 or 6, 0.7)
 	else
-		FX.sparks(mid, 40, 1.3, { W, GOLD })
+		FX.sparks(mid, RR.TIERED and 20 or 40, 1.3, { W, GOLD })
 		FX.ring(CFrame.new(base + V(0, 0.08, 0)), 1.5, 8, GOLD, 0.5, { width = 0.4 })
-		FX.flash(mid, GOLD, 22, 4, 0.5)
+		FX.flash(mid, GOLD, 22, RR.TIERED and 2 or 4, 0.5)
 	end
 end
 
@@ -1035,7 +1096,7 @@ function RR.buy(pad, target, opts)
 	end
 	FX.flash(start, col, 14, 3, 0.3)
 	FX.sparks(start, 20, 0.8, { Color3.new(1, 1, 1), col })
-	PP.setState(pad, { mode = "sold" }, { homeColor = opts.homeColor })
+	PP.setState(pad, { mode = RR.BUY_IDLE and "idle" or "sold" }, { homeColor = opts.homeColor }) -- 12-14 5.2 第 1 条：买下后台子空置
 	local o = orb(start, col, 1.0, { trail = 0.45, sparkles = 30, range = 10, bright = 2 })
 	-- 弧线飞向玩家（终点每帧跟着玩家）
 	local dur = opts.dur or 0.7

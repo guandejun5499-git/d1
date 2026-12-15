@@ -7,7 +7,7 @@
 	  Persistent（StreamingEnabled 下不被流出）。再跑一次会先删旧的。
 	SD.run(stand)（客户端，StarterPlayerScripts.SlingshotReview 调用）
 	  玩家站上台面时：底部出时机条（矮屏 340 × 40，PC 440 × 52），白指针按 3.7 s 一轮从左往右走，门在 3.0 s（条上 81%）。
-	  鼠标左键 / 触屏 / Space 按住：走过的弧线亮青、火箭内收 14%、3 根引力光、月球光晕；在绿区松手判定：
+	  鼠标左键 / 触屏 / Space 按住（站上台时 Space 被吞掉，不会跳）：走过的弧线亮青、火箭内收 14%、3 根引力光、月球光晕；在绿区松手判定：
 	    |差| ≤ 0.15 s PERFECT（门变金、爆点、WARP）；≤ 0.4 s GOOD（青色环、−10%）；其余或不按 MISS（弧线变灰）。
 	  WARP 时长按 v0.2 公式：clamp(缩短后段长 × 0.65, 0.45, 1.2)，甩出 0.15 s 固定，其余 43% 冲刺 3×、57% 减速。
 	    1× 月→火：段长 2.34 s → 1.20 s；2× 月→火：0.66 s → 0.45 s；小行星段：不缩短，只放迷你 WARP 0.3 s（无镜头、无星线）。
@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local PPS = game:GetService("ProximityPromptService")
+local CAS = game:GetService("ContextActionService")
 
 local V, CF = Vector3.new, CFrame.new
 local hex = Color3.fromHex
@@ -432,21 +433,43 @@ function SD.run(stand)
 		local lp_ = deck.CFrame:PointToObjectSpace(root.Position)
 		return math.abs(lp_.X) < SD.DECK.X / 2 and math.abs(lp_.Z) < SD.DECK.Z / 2 and lp_.Y < 15
 	end
-	local function pointer(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch or i.KeyCode == Enum.KeyCode.Space end
-	UIS.InputBegan:Connect(function(i, processed)
-		if processed or not hud.gui.Enabled or busy or result or not pointer(i) then return end
+	local function press()
+		if not hud.gui.Enabled or busy or result then return end
 		if t < SD.GATE + SD.GOOD then held = true end
-	end)
-	UIS.InputEnded:Connect(function(i)
-		if not held or result or not pointer(i) then return end
+	end
+	local function release()
+		if not held or result then return end
 		held = false
 		finish(judge(t - SD.GATE))
+	end
+	-- 鼠标 / 触屏走 UIS；Space 走 ContextActionService（站上台时高优先级绑定并吞掉，HOLD 时角色不跳，12-14 制作人验收优化项）
+	local function pointer(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+	UIS.InputBegan:Connect(function(i, processed)
+		if not processed and pointer(i) then press() end
 	end)
+	UIS.InputEnded:Connect(function(i)
+		if pointer(i) then release() end
+	end)
+	local spaceBound = false
+	local function bindSpace(on)
+		if on == spaceBound then return end
+		spaceBound = on
+		if on then
+			CAS:BindActionAtPriority("SlingshotHold", function(_, state)
+				if state == Enum.UserInputState.Begin then press() elseif state == Enum.UserInputState.End then release() end
+				return Enum.ContextActionResult.Sink
+			end, false, Enum.ContextActionPriority.High.Value + 10, Enum.KeyCode.Space)
+		else
+			CAS:UnbindAction("SlingshotHold")
+			held = false
+		end
+	end
 
 	reset()
 	RunService.RenderStepped:Connect(function(dt)
 		local on = onDeck() or warping
 		hud.gui.Enabled = on
+		bindSpace(on)
 		if not on then
 			if t > 0 and not busy then reset() end
 			return

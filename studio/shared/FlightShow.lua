@@ -27,6 +27,12 @@
 	  段类型 show.segment.type：ascent / flyby / transfer / orbit / return / land（带 .body；flyby 段另有 G / dir / radial，
 	    最后一圈 orbit 段 final = true）；show.velocity 当前速度向量、show.warp 跃迁 0–1、show.boostKick 助推 0–1、show.arriveKick 进入一颗星的减速冲击 1 → 0（A8）。
 	  show:boost(i)：掠过门 PERFECT 时逻辑调（纯表现，不改门时刻），见 FS.boost；show:boostEntry()：入轨门 PERFECT，只播特效。
+	  show:sling(info)：A 弹弓（12-14，分镜 A-T1 v0.2）掠过门判定后逻辑调，info = Rules.applySling 的返回值。
+	    PERFECT 且这段缩短了：WARP，时长 = clamp(info.newLen × 0.65, 0.45, 1.2) 真实秒（甩出 0.15 s → 冲刺 43% → 减速 57%）；
+	    PERFECT 但 info.belt（小行星段，不缩）或没缩：迷你 WARP 0.3 s（白闪 25% + 尾焰拉长，不动 FOV、不出星线）；
+	    GREAT：青色小环；OK / MISS：什么都不放。show.slingKick 0–1 给镜头（FlightCamera：FOV +22、往后拉）。
+	    包络按真实时间算（缩短那段的 show 时间是快放的）；全屏效果一定在 newLen 内收完，不跨进下一道门。航线仍匀速快放（逻辑 Rules.showTime）。
+	  show:feverHit(chain)：狂热中每次 PERFECT（FeverFX 调，12-08）：卡帧 → 慢动作 → 冲刺追平 + 残影，纯画面，见 FS.feverHit。
 	  F10（12-04）：plan.teaser = { body, start, finish } 时最后一圈后插 teaser 段（Level2Teaser 播，镜头写 show.teaserCam），
 	    返航从 teaser.finish 开始；逻辑只需排 plan，不用另外调。
 ]]
@@ -612,6 +618,160 @@ function FS.boostEntry(S)
 	boostFX(S, S.lastT or 0)
 end
 
+-- 12-08 狂热 PERFECT 加强（用户经总控确认）：卡帧 → 慢动作 → 冲刺追平，纯画面。
+-- runTo 收到的 t 不变，显示时间 = t − lag：先停住 hold 秒（lag 每秒涨 1，画面不动），再 HIT_SLOW 秒按 HIT_RATE 倍速慢放，
+-- 然后 HIT_DASH 秒冲刺把 lag 追回 0（这段就是「火箭前冲」：尾焰爆、破风锥、双环、残影）。lag 增长率不超过 1，显示时间不倒退；
+-- 约 0.7 s 内归零，判定、门时刻、飞行总时长都不变。连击越高停得越久（每多 1 连击 +0.015 s，上限 0.16 s）。
+FS.HIT_SLOW, FS.HIT_RATE, FS.HIT_DASH = 0.3, 0.3, 0.3
+FS.GHOSTS, FS.GHOST_GAP, FS.GHOST_LIFE, FS.GHOST_PARTS = 4, 0.07, 0.35, 60
+function FS.feverHit(S, chain, opts)
+	local hold = math.min(0.08 + 0.015 * math.max(0, (chain or 3) - 3), 0.16)
+	if opts and opts.reduced then hold = 0 end
+	S.hit = { t0 = os.clock(), hold = hold, slow = (opts and opts.reduced) and 0 or FS.HIT_SLOW, dashed = false, n = 0,
+		ghosts = if opts and opts.lite then 2 else FS.GHOSTS }
+	S.hit.L = hold + S.hit.slow * (1 - FS.HIT_RATE)
+end
+local function hitLag(h)
+	local tau = os.clock() - h.t0
+	if tau < h.hold then return tau end
+	tau -= h.hold
+	if tau < h.slow then return h.hold + tau * (1 - FS.HIT_RATE) end
+	tau -= h.slow
+	if not h.dashed then h.dashed, h.dashNow = true, true end
+	if tau < FS.HIT_DASH then return h.L * (1 - smooth(tau / FS.HIT_DASH)) end
+	h.done = true
+	return 0
+end
+-- 残影：火箭可见零件的霓虹单色副本（最多 GHOST_PARTS 个最大的件；每次飞行只拆一次模板）
+local function ghostTemplate(S)
+	local sc = S.rocket:GetScale()
+	if S.ghostTpl and S.ghostScale == sc then return S.ghostTpl end -- 火箭缩放变了就重拆
+	S.ghostScale = sc
+	local pivot = S.rocket:GetPivot()
+	local list = {}
+	for _, p in ipairs(S.rocket:GetDescendants()) do
+		if p:IsA("BasePart") and p.Transparency < 0.6 then table.insert(list, p) end
+	end
+	table.sort(list, function(a, b) return a.Size.Magnitude > b.Size.Magnitude end)
+	local tpl = {}
+	-- 每个零件单独保护：客户端运行时有的属性写不了、有的件克隆不了（12-08 Play 里残影一个都没出），跳过这件，记下第一个原因
+	for i = 1, math.min(#list, FS.GHOST_PARTS) do
+		local src = list[i]
+		local ok, err = pcall(function()
+			local arch = src.Archivable
+			src.Archivable = true -- Archivable = false 的件 Clone 会返回 nil
+			local c = src:Clone()
+			src.Archivable = arch
+			if not c then error("Clone nil: " .. src:GetFullName()) end
+			c.Archivable = true
+			for _, ch in ipairs(c:GetChildren()) do
+				if ch:IsA("SpecialMesh") then pcall(function() ch.TextureId = "" end) else ch:Destroy() end
+			end
+			if c:IsA("MeshPart") then pcall(function() c.TextureID = "" end) end
+			c.Anchored, c.CanCollide, c.CanQuery, c.CanTouch, c.CastShadow = true, false, false, false, false
+			c.Material = Enum.Material.Neon
+			c.Reflectance = 0
+			table.insert(tpl, { part = c, off = pivot:ToObjectSpace(src.CFrame) })
+		end)
+		if not ok and not S.ghostErr then
+			S.ghostErr = tostring(err)
+			warn("FlightShow ghost: " .. S.ghostErr)
+		end
+	end
+	S.ghostTpl = tpl
+	return tpl
+end
+local function spawnGhost(S, h)
+	h.n += 1
+	local folder = workspace:FindFirstChild("_FeverGhosts")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "_FeverGhosts"
+		folder.Archivable = false
+		folder.Parent = workspace
+	end
+	local pivot = S.rocket:GetPivot()
+	local col = Color3.fromHSV(((h.chainHue or 0) + h.n * 0.16) % 1, 0.55, 1)
+	local parts = {}
+	for _, g in ipairs(ghostTemplate(S)) do
+		local c = g.part:Clone()
+		if c then
+			c.CFrame = pivot * g.off
+			c.Color = col
+			c.Transparency = 0.45
+			c.Parent = folder
+			table.insert(parts, c)
+		end
+	end
+	task.spawn(function()
+		local t0 = os.clock()
+		while true do
+			local u = (os.clock() - t0) / FS.GHOST_LIFE
+			if u >= 1 then break end
+			for _, c in ipairs(parts) do c.Transparency = 0.45 + 0.55 * u end
+			task.wait()
+		end
+		for _, c in ipairs(parts) do c:Destroy() end
+	end)
+end
+
+-- A 弹弓 WARP（12-14）：时长和包络
+local SLING_FLASH, SLING_CRUISE, SLING_MINI = 0.15, 0.43, 0.3
+function FS.slingTime(info)
+	if type(info) ~= "table" or info.grade ~= "PERFECT" then return 0, false end
+	if info.belt or (info.delta or 0) <= 0 or not info.newLen then return SLING_MINI, true end
+	return math.clamp(info.newLen * 0.65, 0.45, 1.2), false
+end
+local function slingEnv(S)
+	local T = S.slingDur
+	if not T then return 0 end
+	local e = os.clock() - S.slingClock
+	if e >= T then
+		S.slingDur = nil
+		return 0
+	end
+	if S.slingMini then return math.sin(math.pi * e / T) end
+	if e < SLING_FLASH then return e / SLING_FLASH end
+	local cruise = (T - SLING_FLASH) * SLING_CRUISE
+	if e < SLING_FLASH + cruise then return 1 end
+	return 1 - smooth((e - SLING_FLASH - cruise) / (T - SLING_FLASH - cruise))
+end
+-- 全屏白闪：本地玩家 PlayerGui 里一块常驻 Frame（邻居的 FlightShow 不调 sling，不会建）
+local function slingFlash(alpha, dur)
+	local lp = game:GetService("Players").LocalPlayer
+	local pg = lp and lp:FindFirstChildOfClass("PlayerGui")
+	if not pg then return end
+	local g = pg:FindFirstChild("_SlingFlash")
+	if not g then
+		g = Instance.new("ScreenGui")
+		g.Name, g.IgnoreGuiInset, g.ResetOnSpawn, g.DisplayOrder = "_SlingFlash", true, false, 50
+		local f = Instance.new("Frame")
+		f.Name, f.Size, f.BackgroundColor3, f.BackgroundTransparency, f.BorderSizePixel = "F", UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 1, 0
+		f.Active = false
+		f.Parent = g
+		g.Parent = pg
+	end
+	local f = g.F
+	f.BackgroundTransparency = 1 - alpha
+	game:GetService("TweenService"):Create(f, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+end
+function FS.sling(S, info)
+	if type(info) ~= "table" then return end
+	local p = S.position or S.rocket:GetPivot().Position
+	local d = (S.velocity and S.velocity.Magnitude > 1e-3) and S.velocity.Unit or Vector3.yAxis
+	local side = d:Cross(math.abs(d.Y) < 0.95 and Vector3.yAxis or Vector3.xAxis).Unit
+	local sc = S.rocket:GetScale()
+	if info.grade == "PERFECT" then
+		local T, mini = FS.slingTime(info)
+		S.slingDur, S.slingMini, S.slingClock = T, mini, os.clock()
+		-- 甩出：白闪 + 金色冲击环（FS.boost 另有青色双环和音效，这里不重复）
+		slingFlash(mini and 0.25 or 0.4, mini and 0.1 or SLING_FLASH)
+		FX.ring(CFrame.fromMatrix(p, side, d), 2 * sc, (mini and 14 or 22) * sc, GOLD, mini and 0.3 or 0.45, { width = 0.8 * sc, height = 0.2 })
+	elseif info.grade == "GREAT" then
+		FX.ring(CFrame.fromMatrix(p, side, d), 2 * sc, 12 * sc, BOOST, 0.35, { width = 0.6 * sc, height = 0.2 })
+	end
+end
+
 local function segAt(S, t)
 	for i = #S.segs, 1, -1 do
 		if t >= S.segs[i].t0 then return S.segs[i], i end
@@ -718,10 +878,14 @@ function FS.at(S, t)
 		-- 助推衰减：速度线加密、尾焰爆亮、破风锥罩在机头外（尖在机头前一点）
 		local kick = S.boostT and clamp01(1 - (t - S.boostT) / BOOST_TIME) or 0
 		S.boostKick = kick
-		w = math.max(w, kick)
-		H.warp.Rate = 260 * w
+		-- A 弹弓 WARP：星线和星点拉满（迷你 WARP 不出星线），尾焰按包络拉长
+		local sk = slingEnv(S)
+		S.slingKick = S.slingMini and 0 or sk
+		w = math.max(w, kick, S.slingKick)
+		H.warp.Rate = 260 * w * (1 + 0.6 * S.slingKick)
 		local ws = (sg.type == "transfer" or sg.type == "return") and clamp01((v - WARP_STAR) / (WARP_FULL - WARP_STAR)) or 0
-		H.stars.Rate = 140 * math.max(ws, kick)
+		H.stars.Rate = 140 * math.max(ws, kick, S.slingKick)
+		kick = math.max(kick, sk * (S.slingMini and 0.8 or 1))
 		if kick > 0 or H.shock.Transparency < 1 then
 			local d = (dir.Magnitude > 1e-3) and dir.Unit or q.UpVector
 			local side = d:Cross(math.abs(d.Y) < 0.95 and Vector3.yAxis or Vector3.xAxis).Unit
@@ -735,7 +899,7 @@ function FS.at(S, t)
 		end
 		if S.flameState and sg.type ~= "land" and sg.type ~= "return" then
 			local want = 1 + 0.9 * kick
-			if math.abs(want - S.flameState[1]) > 0.12 or (kick == 0 and S.flameState[1] ~= 1 and S.boostT) then
+			if math.abs(want - S.flameState[1]) > 0.12 or (kick == 0 and S.flameState[1] ~= 1 and (S.boostT or S.slingClock)) then
 				S:flame(kick == 0 and 1 or want, S.flameState[2], S.flameState[3])
 			end
 		end
@@ -752,11 +916,30 @@ function FS.runTo(S, t)
 		S.started = true
 		S:flame(1, false, "flight")
 	end
+	local h = S.hit
+	if h then
+		-- 狂热 PERFECT 卡帧 / 慢动作 / 冲刺（FS.feverHit）：只改显示时间
+		t = math.max(0, t - hitLag(h))
+		if h.dashNow then
+			h.dashNow = false
+			boostFX(S, t)
+			Sound.play("whoosh", nil, 1)
+		end
+		if h.done then S.hit = nil end
+	end
 	while S.events[S.ei] and S.events[S.ei][1] <= t do
 		S.events[S.ei][2]()
 		S.ei += 1
 	end
 	S:at(t)
+	if h and h.dashed and h.n < h.ghosts and os.clock() >= (h.nextGhost or 0) then
+		h.nextGhost = os.clock() + FS.GHOST_GAP
+		local ok, err = pcall(spawnGhost, S, h) -- 残影出错不能拖垮飞行画面
+		if not ok and not S.ghostErr then
+			S.ghostErr = tostring(err)
+			warn("FlightShow ghost: " .. S.ghostErr)
+		end
+	end
 end
 
 function FS.play(S)
@@ -770,6 +953,7 @@ function FS.play(S)
 end
 
 function FS.cleanup(S)
+	S.hit, S.ghostTpl = nil, nil
 	if S.teaser then Teaser.cleanup(S.teaser) end
 	if S.fever and S.opts.worldFever ~= false then
 		for _, sg in ipairs(S.segs) do

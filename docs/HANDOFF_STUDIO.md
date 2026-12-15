@@ -1560,3 +1560,122 @@ flight:runTo(math.clamp(t - intro, 0, flight.duration))   -- 不再需要 showMa
 - **验收调试**：客户端把台子属性 `Demo` 设成 `"PERFECT:x2"` / `"GOOD"` / `"MISS:belt"`，直接看某档反馈（只影响本客户端）。
 - **Play 实测（PC）**：PERFECT 1× WARP ≈ 1.27 s、2× ≈ 0.49 s（含帧），FOV 峰值 92，镜头复原为 Custom；小行星段迷你 WARP 不动镜头；GOOD / MISS 正常；`_WarpFX` / `_SlingBurst` 无残留；无脚本报错。手机实机触屏和真按键时机**没测**。
 - 验收台按规矩留着，等制作人说删再删（连同 StarterPlayerScripts.SlingshotReview）。Studio 未保存。
+
+## [美术] 12-14 弹弓 WARP + 5.2 第 1/3/5/6 条（已同步 Studio，未保存）
+
+> 同步方法：按顺序把共享笔记目录里的 `*_edits.json`（multi_edit 的 old/new 列表，ensure_ascii）套到 Studio，对字节数 / 校验和。下面的数是本地改完后的（LF、去末尾换行）。
+
+| 脚本 | Studio 路径 | 本地 | edits |
+|---|---|---|---|
+| SlingshotDemo | ReplicatedStorage.OrbitShared.SlingshotDemo | 22611 / 537390285 | sd_space_edits.json |
+| FlightShow | ReplicatedStorage.OrbitShared.FlightShow | 46799 / 169622959 | fs_edits.json（底子是 Studio 里的版本 = m2-art 未提交的 12-08 狂热卡帧 / 残影版，已一并拉回本地） |
+| FlightCamera | StarterPlayerScripts.FlightCamera | 7721 / 203368703 | cam_edits.json |
+| RollReveal | ReplicatedStorage.OrbitShared.RollReveal | 51915 / 459747310 | rr_edits.json |
+| PartPad | ReplicatedStorage.OrbitShared.PartPad | 46588 / 561999245 | pp_edits.json |
+
+- **弹弓验收台空格不跳**：Space 改走 ContextActionService（站上台时 `BindActionAtPriority("SlingshotHold", …, High + 10, Space)` 返回 Sink，离台解绑），鼠标 / 触屏仍走 UIS。
+- **真实 WARP**：`FlightShow.sling(S, info)`（逻辑 FirstFlight 收到 gate 的第 9 个参数后调 `flight:sling(h)`）。
+  - PERFECT 且缩短：WARP 时长 `clamp(info.newLen × 0.65, 0.45, 1.2)`，包络按真实时间（os.clock）：甩出 0.15 s → 冲刺 43% → 减速 57%；白闪 40%（PlayerGui `_SlingFlash`）+ 金色冲击环；`show.slingKick` 0–1 拉满星线 / 星点（×1.6）、尾焰、破风锥。
+  - PERFECT 但 `info.belt` 或没缩：迷你 WARP 0.3 s（白闪 25%、小金环、尾焰鼓一下，不出星线、不动 FOV）。GREAT：青色小环。OK / MISS：无。
+  - FlightCamera 读 `show.slingKick`：FOV +22、往后拉 10 × O.S；WARP 期间及 FOV 回位前 FOV 缓动速度 14（平时 6），保证下一道门前镜头已收好。
+  - 航线仍是逻辑的匀速快放（Rules.showTime），没换成 3× → 1× 速度曲线（总时长必须 = newLen，留到实飞看手感再定）。
+- **5.2 第 3 条**（RR.TIERED / P.TIERED）：见 RollReveal、PartPad 文件头。史诗蓄力去掉 `RR.EPIC_PAUSE = 0` → **逻辑 Workshop.revealSettle 的 `tier==4 → +0.3` 要同步改 0**（不改只是购买晚开 0.3 s）。
+- **5.2 第 1 条**：PartPad idle 本来就清干净（clear：部件、卡、光柱、点光源；Skin 属性置空）；`RR.buy` 买下后改转 idle（`RR.BUY_IDLE`）。逻辑买下 / 刷新时也传 idle 而不是 sold。
+- **5.2 第 5 条**：`PartPad.BOX`（鼻锥 3.0 / 燃料舱 3.6 / 发动机 3.2 / 尾翼 3.0，最长边），P.display 按它等比缩放；RollReveal 的鼓一下回到 s0，不受影响。
+- **5.2 第 6 条**：价格卡（大卡、紧凑卡）`st.shiny` 1 / 2 → 左上 SHINY / SUPER 角标 + 金 / 彩虹外光；名字自动去掉 WorkshopView 加的「SHINY / SUPER SHINY」前缀（逻辑可以不改）。
+- **5.2 第 4、7 条**：版式 `rocket-sets-art/art/concept/rocket_sets/U-G5_套装件标识_追套胶囊联动_版式.png`，等制作人确认后再做。
+- **12-14 进 Studio 同步 + Play 验**（5 个脚本和本地逐字节一致；克隆 require 全过；控制台无报错）：
+  - 验收台：站上台按住空格 1.5 s 不跳（高度变化 0）；离台后空格照常跳（7.3 格），CAS 已解绑。
+  - WARP：SLING_ON 临时打开，FlightShow 里临时挂调试触发（已删）在真实飞行里调 FS.sling：完整 WARP 0.98 s（newLen 1.5 × 0.65）、迷你 0.3 s；slingKick 到 1；FOV +22 后 3 s 内回位，迷你不动 FOV；白闪建出。**真实掠过门 PERFECT → FirstFlight 调 flight:sling(h) 这一步没跑到**（工具按键时机打不准 PERFECT），留给制作人实飞。SLING_ON 已改回 false（和逻辑的 Economy 逐字节一致）。
+  - Roll：揭晓、超级闪光、闪光都无报错；价格卡 SHINY / SUPER 角标 + 外光、名字去前缀；台上显示大小 鼻锥 3.0 / 燃料舱 3.6 / 发动机 3.2 / 尾翼 3.0（闪光件多出闪光装饰件 0.1–0.3）；不再有常驻光柱。
+  - **修了一处**：RollReveal 落定时 setState offer 不带闪光，环灯按品级色；逻辑随后传 st.shiny 时 PartPad 走「同一件只换卡」不刷环灯 → 闪光台环灯不亮。改为 PartPad `paintRing()` 在只换卡 / 同 key 时也重刷，RollReveal 落定时带上 `shiny = p.shiny`。复测：闪光台金色霓虹、普通台品级色细线。
+  - 买下：现在落到 SOLD（逻辑 offers 还传 sold，等逻辑下一段）；PartPad idle 实测清干净（部件、卡、灯 / Beam / Billboard 全无，环灯回待机色）。
+  - 传说 / 神话的矮光柱这两轮没抽到，没看到实物。
+
+### [美术] 12-14 5.2 第 4、7 条（制作人审 U-G5 后的范围；本地已写，未进 Studio）
+- 范围：A 价格卡（不加套装色）、C 胶囊三态 + 跳一下 + 价格 /「$」。B 台上标记、D 台前指引都不做，不加套装色。
+- **PartPad**（50152 / 298557412，edits `pp_47_edits.json` 8 条，接在上一节 pp_edits 之后；12-14 本地自查修了紧凑卡调用 setRow 时它还没定义的问题——前面加 `local setRow` 声明）：
+  - `st.skin` 有值时价格卡第一行换成「行星图标 + MARS SET」（品级字色），卡底 / 边框 / 外光照旧按品级；紧凑卡名字缩到第二行。
+  - `st.new = true` → 右上红色 NEW 角标（**逻辑要传**：这件还没拥有时 setPiecePad 的 st 加 `new = true`）。
+  - 卡片 key 加上 shiny 和 new，角标变了会换卡。
+- **SetUI**（52751 / 189556592，edits `setui_47_edits.json`）：
+  - `chip:set(d)` 认 `d.slots[slot].state`：owned 亮 + 绿勾（绿点里加 ✓，所有 SetUI.slots 都有）/ pad 亮 + 白圈脉动 1.0 ↔ 1.15（0.8 s）+ PC 绿底金币价格角标、矮屏（ChipFixed）绿色「$」小圆点 / none 暗。没给 slots 时按 owned。
+  - `chip:bump(slots)`：整体上跳 10 px、0.25 s 回落 + 对应槽位弹一下；跳的时候逻辑改了 Position 就以逻辑为准。
+  - `SetUI.demo(gui, "roll")` 加第 5 个胶囊演示三态。
+- 进 Studio 后要验：require 语法、demo 截图看胶囊三态和角标、Play 里出套装件看价格卡（PC 视图，不开设备模拟）。
+- **12-14 [美术] 本地核对**（Studio 在逻辑手上，未进）：pp_47 / setui_47 / rr_nomythic 三份 edits 都能从 Studio 现有版本（PartPad 46588 / 561999245、SetUI 47007 / 903351380、RollReveal 51915 / 459747310）逐条唯一命中、套完和本地逐字节一致；块结构 / 括号自查通过，新代码用到的名字都在作用域里。修 1 处：PartPad 紧凑卡在 setRow 定义之前调用它（会报 nil），已加前置声明并更新 pp_47_edits.json。套完应得：PartPad 50152 / 298557412、SetUI 52751 / 189556592、RollReveal 52133 / 20745589。
+- **12-14 [美术] 进 Studio 同步 5.2 第 4、7 条 + noMythicBeam（总控排的时段）**：
+  - 三个脚本和本地逐字节一致：PartPad 50152 / 298557412、SetUI 53131 / 145983757、RollReveal 52133 / 20745589；克隆 require 全过；控制台无脚本报错。
+  - **SetUI 加修一处**（Edit 里 demo 截图发现）：相邻两个「台上有」槽位的白圈和价格角标叠在一起 → 白圈 1.45 → 1.2（槽距 38 px），相邻都挂价格时后一个抬高一层（Y −5 → −27），中间隔着空槽就复位。setui_47_edits.json 现在 13 条。
+  - Play（PC 视图，没开设备模拟器）用 testChase mars + testForceSkin + roll：
+    - 价格卡：套装件第一行「行星图标 + MARS SET」，没拥有的挂 NEW；买下鼻锥后那台回 idle、卡消失；再 Roll 出的鼻锥卡没有 NEW，其余三件有。大卡、紧凑卡都建得出来。
+    - 胶囊：已拥有 = 绿点 + 勾；台上有 = 白圈脉动 + 价格角标（相邻错层）；没有 = 暗。Roll 落定胶囊上跳 10 px（−74 → −84）后回到 −74。
+    - 胶囊在 Play 里 `Visible` 一直是 false：testChase / testForceSkin 不改 maxDest，新存档只到月球、开放套装数 0，胶囊就藏着（总控 12-14 说明：测胶囊先点 TEST 面板 REACH MARS = testDest 2）。逻辑已在 PC 视图真实流程里看到三态和跳一下。
+    - 低画质神话光柱：客户端对 Home_1 直接调 RR.play（lite + neighbour + 天王星神话套装件）：传 noMythicBeam 不出 MythicPillar，不传就出。HarborView 真实传参要多人才能触发，单人 Play 没测到。
+  - 收工：Play 已停，_ShowFX / 克隆 / 预览已清，相机复位。Studio 未保存，git 未提交。
+
+### [美术] 12-14 U-G5b B 版：追套横幅 + 加大槽位角标（已同步 Studio，PC 视图验过，未保存）
+- 只改 **SetUI**：**67109 / 578429060**（Studio 与本地一致）。edits `setui_g5b_edits.json`（全部，从 53131 / 145983757 起套）；进 Studio 后两处修正另存 `setui_g5b_fix1.json`（角标文字不能挂成 Instance 字段 `tag.T`，改存 deco.text）、`setui_g5b_fix2.json`（角标分层）。
+- 触发：逻辑现有的 `chip:bump(slots)`（揭晓落定、出了正在追的那套），**逻辑不用改接口**。`SetUI.BANNER = true` 时：
+  1. 横幅从上方落下（0.35 s Back）：PC 顶部居中 y 64，900 × 132（4 件时加宽），按屏高 / 1080 缩放（0.6–1）；矮屏（胶囊 ChipFixed）第二行居中 y 72，400 × 52（= Notice 提示条位置）。
+  2. 内容：行星图标 +「MARS SET PIECES!」（1 件时 PIECE!）+ 小字「2 pieces you don't have are on the pads」+ 每件一张小卡（品级卡底 + 白边 + 部位图标（闪光 / 超级闪光着色）+ 金币价格 + NEW）。矮屏：标题 + 「TANK + FINS ON THE PADS」+ 部位小圆片，价格看卡。
+  3. 停 `SetUI.BANNER_HOLD` = 3 s，点一下提前收 → 横幅缩小 0.25 s，每件一个白色光点（品级色光晕）0.4 s 飞到胶囊对应槽位 → 胶囊跳 10 px + 槽位弹一下。胶囊本身不放大。胶囊不在屏幕上（离开 Roll 区）就不飞，直接收。
+  4. 横幅期间这几个槽位的价格角标先不挂，光点到了才出（之后常驻）。再 Roll 一次会打断前一条横幅重来。
+- 槽位角标加大：PC 86 × 34（金币 18 + 价格 19 号，绿底白边 + 往下的小尖）；矮屏 38 × 18「1.5K」缩写（`SetUI.fmtK`），不再只挂「$」。
+  角标比槽距宽（PC 86 / 38，矮屏 38 / 21），按距离分层：同一层两个角标至少隔 ceil((宽 + 4) / 槽距) 个槽（PC 3、矮屏 2），不够就往上抬（PC 每层 37 px、矮屏 20 px）。PC 4 件全挂 = 0 / 1 / 2 / 0 三层。
+- 颜色：深底 + 白边 + 光晕用这套的品级色（火星 = 精英金），角标沿用现有绿；**没用套装色**。
+- `SetUI.demo(gui, "roll")` 加了 PC / 矮屏两条静态横幅对照。
+- 12-14 Studio 验证（PC 视图，1566 × 964）：require 通过；demo 页 PC / 矮屏静态横幅、三种槽位组合的角标分层截图无叠字。
+  Play：TEST 到火星（testDest 2）+ 追火星 + SET ON EVERY PAD → Roll：落定约 2.2 s 横幅落下（4 件时 1044 宽 × 0.84 缩放，居中）→ 停 3.0 s → 4 个光点 0.4 s 飞到 4 个槽位中心 → 胶囊跳 −74 → −84 → −74 → 角标出现。控制台无新报错。
+  点横幅提前收：Studio 的模拟鼠标在 Play 里送不进输入（InputBegan 不触发，VirtualInputManager 缺权限），**真点没验**；改为①横幅中心 / 左 / 右三点上方没有任何 Active 或按钮（SetPopupLayer z60 盖在上面但不吞点击）；②另起一份 SetUI 直接调 onTap：0.83 s 收、光点、跳、角标全对，3 s 定时器不重复触发。需要人手在 Play 里点一次确认。
+  注意：胶囊只在 flights > 0、已开放套装（maxDest 够）、站在 Roll 区时显示；胶囊没显示时横幅照出、但不飞光点，直接收起再跳。
+
+### [美术] 12-14 胶囊不显示金额（制作人，已同步 Studio，PC 视图验过，未保存）
+- **SetUI 64222 / 567539371**（Studio 与本地一致），edits `setui_noprice_edits.json`（7 条，从 67109 / 578429060 起套）。**上一节的加大角标、角标分层全部作废。**
+- 槽位价格角标（PC 86 × 34 / 矮屏 1.5K）和「$」小圆点全部删掉，`SetUI.fmtK` 也删了。
+- 「台上有、未拥有」= 槽位亮起 + **白虚线外圈**脉动（1.0 ↔ 1.15，0.8 s 一来回），按 U-G5 定稿补成虚线：12 段短线沿圆周摆（UIStroke 不支持虚线）。段长 ≈ 周长的 55%，粗 2.5（矮屏 1.5）。已拥有和没有照旧。
+- 横幅小卡里的价格照留。横幅期间这几个槽位先不出虚线圈，光点飞到后才出，同时胶囊跳一下、槽位弹一下。
+- 截图里露出半截的 NEW 是胶囊自身的「NEW」状态牌，不是残留：逻辑在 `open > setsSeen`（有新开放的套装没在弹窗里看过）时给 state = "new"，打开一次选套装弹窗就消失；之前被价格角标压住了。
+- 验证：
+  - demo 页：PC / 矮屏 × 三种槽位组合都没有角标，虚线圈清楚。
+  - Play（PC 视图）：Roll 出 3 件 → 横幅（价格在小卡上）→ 3 s → 3 个光点 → 跳 → 三个槽位出虚线圈。全程胶囊上没有角标节点，控制台没有新报错。
+
+### [美术] 12-14 点胶囊直接买：可点反馈 + 确认气泡 + 买成 / 买不成（12-15 已进 Studio 验收，见本节末）
+- 只改 **SetUI**：**74546 / 30745889**，edits `setui_chipbuy_edits.json`（6 条，从 64222 / 567539371 起套）。版式：`art/concept/rocket_sets/U-G5c_点胶囊直接买_确认气泡_版式.png`（rocket-sets-art），**等制作人确认后再进 Studio**。
+- 接逻辑接口（共享笔记 logic_chip_slot_buy_interface.md；确认流程归逻辑 WorkshopView:tapSlot）：
+  - 亮着的槽位（pad，且横幅光点已到）上盖透明按钮 `Hit`（PC 38 × 46，矮屏 21 × 32）→ `ctl.onSlot(slot)`；busy 时不响应。其他地方照旧走整颗胶囊的 onClick。
+  - PC 悬停：圈里变亮（0.82 → 0.5）；按下：图标缩到 0.85 再 Back 弹回（触屏同样）。
+  - `ctl:confirmShow(slot, price)`：弹出「BUY [金币] 1,500」气泡（绿 R.GREEN + 白边 3 + 往下的尖，PC 高 38、字 19，矮屏高 24、字 13），0.6 → 1 Back 0.2 s。
+    气泡挂在胶囊 b 下面，底边在胶囊上沿外 9 px（矮屏 6），所以不挡任何槽位；右沿最多超出胶囊 6 px，再往右就整体左收，尖仍对准槽位。胶囊层被逻辑缩放时按比例换算。
+  - 点气泡 → `ctl.onConfirm(slot)`。`ctl:confirmOk` 缩一下再收；`ctl:confirmCancel` 直接收。`ctl.bubble` = 气泡本体（在 chipLayer 里，逻辑判断「点别处」自然算在里面）。
+  - `ctl:busy(slot, on)`：图标半透明 0.55、圈不亮、不响应。
+  - `ctl:bought(slot)`：图标复制一份，0.6 s 二次贝塞尔弧线（先放大 1.5 倍再缩到 0.6）+ 白光，飞向 `ctl.bagTarget`（逻辑可给），默认找同一 ScreenGui 里的 TilePARTS / TileBAG；到了放一圈白光，槽位弹一下。找不到目标就往左上飞走。
+  - `ctl:failed(slot)`：图标变红 + 左右抖 0.25 s，再恢复。
+- demo 页第 5 颗胶囊挂着发动机的确认气泡（Edit 里看版式用）。
+- 进 Studio 要验：require；demo 气泡；PC 视图 Play：悬停、第一下出气泡、第二下买成（飞向 PARTS）、钱不够买不成（抖）、3 s 不点自动收、点别处收。注意 Studio 模拟鼠标进不了 Play，悬停和真实点击需要人手点。
+- **12-15 进 Studio**：SetUI 套 chipbuy（74546）后再套 fix1 → **74753 / 12022981**（edits `setui_chipbuy_fix1.json`）。
+  - fix1：逻辑在请求期间会把 HUD 磁贴（TilePARTS）藏一下，bought 调用时还没显示回来，原来按 Visible 判断就走了兜底方向（往左上飞）。改为不看 Visible、落点每帧实时取磁贴位置，落地光圈只在磁贴可见时放。
+  - require、demo 页正常。PC 视图 Play（逻辑 buySlot 已接通，`user_mouse_input` 用 instance_path 点击在 Play 里能进游戏）：
+    第一下出「BUY 1,500」；3 s 超时自动收（3.00 s）；点别处（金币栏）收；钱不够：busy 半透明 → 气泡收 → 图标红 + 抖；
+    点气泡买成：扣 1,500、图标飞到 PARTS 中心 (51, 526) 放白圈、槽位变已拥有；第二下点同一槽位也能买成；
+    连点（气泡 3 下 + 槽位 2 下）只扣一次。悬停圈变亮（0.82 → 0.5），按下缩 0.85、松开回 1。控制台无新报错。
+  - 已知行为（不是 bug）：买成后槽位变已拥有、透明按钮隐藏，此时再点那个位置落到整颗胶囊上，会打开 CHOOSE A SET。
+  - 测试注意：testDest 要在拿到快照（rev）之后发，否则不生效，胶囊因 maxDest = 0 不显示。
+
+
+### [美术] 12-15 U-G5d B：胶囊加宽、槽位放大（已进 Studio 验收，见本节末）
+- 制作人选 U-G5d **B**（版式 `art/concept/rocket_sets/U-G5d_胶囊槽位放大_两种改法_版式.png`，rocket-sets-art）。只改 **SetUI**：74753 / 12022981 → **75561 / 818387986**，edits `setui_g5d_edits.json`（12 条）。
+- PC：胶囊 440 → 520 × 76；槽位 30 / 槽距 38 → **42 / 56**，右距 20；文字区不动（星名 80–280，槽位 290–500）。
+- 矮屏：逻辑的 CHIP_SHORT 240 → **320 × 44**（逻辑改 WorkshopView）；槽位 17 / 21 → **28 / 42**，右距 10（文字 46–146，槽位 156–310）。**逻辑没同步 320 前，矮屏槽位会压到文字**，两边要一起进 Studio。
+- 虚线圈 1.2 → 1.15 倍（PC Ø48、圈间隙 8；矮屏 Ø32、间隙 10）；点按区 = 槽距 × 胶囊内高（PC 56 × 64、矮屏 42 × 44），相邻刚好挨着、不重叠。
+- 胶囊上的绿勾 0.38 → 0.32、挪到格子右下外沿 (1, 0.95)，只在胶囊的 fit 里改，CHOOSE A SET 卡和横幅的 SetUI.slots 不受影响。
+- 确认气泡、横幅光点、买成飞 PARTS 都按格子实时位置算，不用另改；跳一下不变。
+- 进 Studio 要验：PC 视图（槽位、气泡、横幅光点落点、买成飞 PARTS）；A06 横屏模拟（胶囊挡不挡摇杆 / 跳跃键、槽位点不点得准），测完关回电脑视图。
+- **12-15 进 Studio**：SetUI 同步后 = 本地 75561 / 818387986（WorkshopView 是逻辑的 88431 / 231711269，CHIP_SHORT 320 × 44）。require、Edit 预览（PC / 矮屏、气泡、长星名 RINGED SATURN）正常。
+  - PC 视图 Play：胶囊 520 × 76（x 523–1043）；横幅光点三颗落在槽位中心 834 / 946 / 1002；点按区 56 × 64；尾翼气泡尖对 1002、右沿超出胶囊 6 px、底边在胶囊上沿外；买成飞到 PARTS (51, 526) 放白圈；绿勾 13 px 在格子右下外沿。
+  - A06 横屏模拟（705 × 338，HUD 280 高）：胶囊 320 × 44，x 192–512、y 228–272。跳跃键 x 610–680（离胶囊右沿 98 px），摇杆起点 x 29–103（离左沿 89 px），都没挡。
+    动态摇杆的感应区（x −100–282）和胶囊左段（圆盘 + 星名）重叠 90 px，以前 240 宽时也重叠 50 px；点在胶囊上会被按钮吃掉，不会起摇杆，槽位全在感应区外。
+    点按区 nose 342–384 / engine 426–468 / fins 468–510，相邻刚好挨着；触点落在哪格就触发哪格（442 → engine，493 → fins）。尾翼气泡尖对 488、右沿超出 6 px、y 198–222（胶囊顶 228）；点气泡买成，飞到 A06 的 PARTS (26, 126)。
+  - 测试注意：设备模拟下 `user_mouse_input` 的 x 坐标会被缩放约 0.91（按 instance_path 点会偏到左边一格），要按比例反算原始坐标；这是工具的问题，不是游戏的。设备要在进 Play 之前设，并且先 SetDevice 再 SetOrientation。
+  - 测完已 StopSimulation 回到电脑视图。控制台无新报错。
+

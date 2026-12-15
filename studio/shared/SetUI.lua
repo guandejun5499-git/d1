@@ -10,11 +10,27 @@
 	  SetUI.partIcon(parent, slot, variant?)  部位图标 ImageLabel；shiny 金色渐变、super 彩虹渐变
 	  SetUI.slots(parent, size?, gap?)        4 个部位格 → ctl:set(owned)：owned[slot] = true 亮 + 绿点；ctl:pop(slot) 轻弹一下
 	U-G2 Roll 台选套装
-	  SetUI.chip(parent)                       屏幕下方胶囊 440 × 76（默认屏幕下方正中，离底 74）
+	  SetUI.chip(parent)                       屏幕下方胶囊 520 × 76（默认屏幕下方正中，离底 74；12-15 U-G5d B：440 → 520，多出的宽度全给槽位）
 	                                           12-13 U-H1 矮屏固定像素版（SetUI.CHIP_FIXED = true）：parent 有属性 ChipFixed（Vector2，逻辑的 SetChipLayer
 	                                           在 HUD 高 < 520 时给 240 × 44）就按这个尺寸重排：CHASING 12、星名 16（太长自动缩到 12）、4/4 ✓ / NEW 14、
-	                                           部位格 17；属性变了（换屏幕 / 转屏）自动重排，nil = 回到 440 × 76。Position 归逻辑（setChipShow），这里不改
-	                                           ctl:set{ state = "none" | "chasing" | "done" | "new", name, tier, owned }；ctl.onClick()；ctl:pop(slot)
+	                                           部位格 17（12-15 U-G5d B：逻辑给 320 × 44，部位格 28 / 槽距 42）；属性变了（换屏幕 / 转屏）自动重排，nil = 回到 520 × 76。Position 归逻辑（setChipShow），这里不改
+	                                           ctl:set{ state = "none" | "chasing" | "done" | "new", name, tier, owned, slots? }；ctl.onClick()；ctl:pop(slot)
+	                                           12-14 5.2 第 7 条（U-G5 C，制作人审：不用套装色）：slots[slot] = { state = "owned" } 亮 + 绿勾 /
+	                                           { state = "pad", price } 台上有、未拥有：亮 + 白虚线外圈脉动（1.0 ↔ 1.15，0.8 s）；12-14 制作人：胶囊上不显示金额（不挂价格角标、不挂「$」）/
+	                                           { state = "none" } 暗；没给 slots 时按 owned。点槽位不做指引（D）。
+	                                           12-14 胶囊直接买（制作人，推翻 U-G5「不在胶囊上买」，二次确认）：亮着的槽位（pad）可点 → ctl.onSlot(slot)；
+	                                           PC 悬停 / 按下有反馈。逻辑定确认流程：ctl:confirmShow(slot, price) 弹「BUY [金币] 1,500」气泡（胶囊上唯一显示价格的时候，
+	                                           在胶囊上沿外、尖对准槽位，不挡相邻槽位）→ 点气泡 ctl.onConfirm(slot)；ctl:confirmOk / confirmCancel(slot) 收气泡；
+	                                           ctl.bubble = 气泡本体（逻辑判断「点别处」用）。ctl:busy(slot, on) 请求在路上（槽位半透明、不响应）；
+	                                           ctl:bought(slot) 图标沿弧线飞向 BAG（ctl.bagTarget 或 ScreenGui 里的 TilePARTS）+ 落点白圈；ctl:failed(slot) 槽位红一下 + 抖一下。
+	                                           ctl:bump(slots)：揭晓出了正在追的那套（第 4 条）→ 胶囊整体上跳 10 px、0.25 s 回落，slots 里的槽位各弹一下
+	                                           12-14 U-G5b B 版（制作人选，SetUI.BANNER = true）：bump 先出横幅 SetUI.banner（列这次台上、还没拥有的件），
+	                                           停 3 s（点一下提前收）→ 缩成光点飞进胶囊对应槽位 → 胶囊跳 10 px + 槽位弹一下；横幅期间这几个槽位先不出虚线圈，光点到了才出。
+	                                           胶囊本身不放大。价格只在横幅小卡上（胶囊不显示金额）。颜色只用现有配色（白 + 品级色），不加套装色。
+	  SetUI.banner(gui)                        12-14 U-G5b B 版横幅 → ctl:show{ name, tier, short, items = { { slot, price, shiny } } }（动画落下）/
+	                                           ctl:show(d, true)（静态摆好，Edit 预览用）；ctl:collapse(onArrive?)：缩起 + 每件一个光点飞向 ctl.target(slot) 给的屏幕坐标；
+	                                           ctl:hide()；ctl.onTap()。PC：屏幕顶部居中 900 × 132（4 件加宽），按屏高缩放；
+	                                           矮屏（short）：第二行居中 400 × 52（= Notice 提示条位置 y 72），只写标题 + 部位小图标，价格看卡
 	                                           显示 / 隐藏（走进 Roll 区）由调用方切 ctl.frame.Visible
 	  SetUI.setCard(parent)                    套装大卡 240 × 424 → ctl:set{ name, tier, owned, chasing, locked, lockText }；ctl.view；ctl.onClick()
 	  SetUI.noneCard(parent)                   「NONE」卡 240 × 424 → ctl:set{ chasing }；ctl.onClick()
@@ -140,6 +156,9 @@ function SetUI.slots(parent, size, gap)
 			BackgroundColor3 = GREEN, BorderSizePixel = 0, ZIndex = cell.ZIndex + 2 }, cell)
 		corner(dot)
 		stroke(dot, 2)
+		local tick = new("TextLabel", { Name = "Tick", Text = "✓", Size = UDim2.fromScale(1, 1), TextScaled = true, ZIndex = dot.ZIndex + 1 }, dot) -- 12-14 绿勾
+		R.text(tick, nil, WHITE, 0)
+		tick.RStroke.Enabled = false
 		ctl.icons[slot], ctl.dots[slot] = img, dot
 	end
 	function ctl:set(owned)
@@ -165,13 +184,156 @@ end
 SetUI.CHIP_FIXED = true -- 12-13 U-H1：chip 认 parent 的 ChipFixed（矮屏固定像素版），逻辑看到它就不再缩放胶囊层
 
 -- 胶囊两套尺寸：PC（440 × 76，原版）/ 矮屏固定像素版（240 × 44，U-H1 定稿）
+-- 12-15 U-G5d B（制作人：槽位太挤太小，手指会盖住邻格）：PC 胶囊 440 → 520、槽位 30 / 槽距 38 → 42 / 56；矮屏 240 → 320（逻辑的 CHIP_SHORT）、
+-- 槽位 17 / 槽距 21 → 28 / 42；文字区不动。点按区 = 槽距 × 胶囊内高（PC 56 × 64、矮屏 42 × 44），相邻两个刚好挨着、不重叠
 local CHIP_L = { stroke = 4, edge = 4, edgeT = 1.5, disc = 56, discX = 10, discS = 3, q = 32, textX = 80,
-	small = { 10, 180, 18, 14 }, name = { 30, 200, 34, 28 }, big = { 330, 40, 30 }, slot = { 30, 38, -22 }, pill = { 26, 8 }, dot = nil }
+	small = { 10, 180, 18, 14 }, name = { 30, 200, 34, 28 }, big = { 330, 40, 30 }, slot = { 42, 56, -20 }, pill = { 26, 8 }, dot = nil }
 local CHIP_S = { stroke = 2.5, edge = 3, edgeT = 1, disc = 34, discX = 5, discS = 2, q = 20, textX = 46,
-	small = { 4, 100, 14, 12 }, name = { 18, 100, 20, 16 }, big = { 186, 26, 18 }, slot = { 17, 21, -10 }, pill = { 23, 6 }, dot = 12 }
+	small = { 4, 100, 14, 12 }, name = { 18, 100, 20, 16 }, big = { 186, 26, 18 }, slot = { 28, 42, -10 }, pill = { 23, 6 }, dot = 12 }
+
+-- 12-14 U-G5b B 版：追套横幅（颜色只用现有配色：深底 + 白边 + 品级色光晕 / 卡；不加套装色）
+SetUI.BANNER = true -- bump 时先出横幅；false = 回到 12-14 第 4 条（只跳一下）
+SetUI.BANNER_HOLD = 3 -- 横幅停留秒数（点一下提前收）
+local GLOW = "rbxasset://textures/ui/InGameMenu/BackgroundGlow.png"
+local SLOT_WORD = { nose = "NOSE", tank = "TANK", engine = "ENGINE", fins = "FINS" }
+
+function SetUI.banner(gui)
+	local layer = new("Frame", { Name = "SetBannerLayer", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 45 }, gui)
+	local ctl = { layer = layer, token = 0 }
+	local frame, items
+	local function clear()
+		if frame then frame:Destroy() end
+		frame, items = nil, nil
+	end
+	-- 一张件卡（PC）：品级卡底 + 白边 + 部位图标 + 金币价格 + NEW
+	local function pieceCard(parent, it, tier, x)
+		local c = new("Frame", { Name = "Piece_" .. it.slot, Position = UDim2.fromOffset(x, 16), Size = UDim2.fromOffset(104, 100), ZIndex = parent.ZIndex + 2 }, parent)
+		R.card(c, tier or 3)
+		local rs = c:FindFirstChild("RStroke")
+		if rs then rs.Color, rs.Thickness = WHITE, 3.5 end
+		local variant = (tonumber(it.shiny) or 0) >= 2 and "super" or (tonumber(it.shiny) or 0) == 1 and "shiny" or nil
+		local icon = SetUI.partIcon(c, it.slot, variant)
+		icon.AnchorPoint, icon.Position, icon.Size, icon.ZIndex = Vector2.new(0.5, 0.5), UDim2.fromOffset(52, 38), UDim2.fromOffset(46, 46), c.ZIndex + 4
+		local row = new("Frame", { Name = "Price", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6), Size = UDim2.new(1, -8, 0, 26),
+			ZIndex = c.ZIndex + 4 }, c)
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, row)
+		local coin = R.icon(row, "coin")
+		coin.Size, coin.LayoutOrder, coin.ZIndex = UDim2.fromOffset(18, 18), 1, row.ZIndex + 1
+		local t = label(row, Style.fmt(tonumber(it.price) or 0), 19, WHITE, { Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 2 })
+		t.ZIndex = row.ZIndex + 1
+		local nw = pill(c, "NEW", H("FF3B4E"), WHITE, 20, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 8, 0, 0) })
+		nw.ZIndex = c.ZIndex + 6
+		return c
+	end
+	function ctl:show(d, static)
+		self.token += 1
+		clear()
+		local short = d.short == true
+		local list = d.items or {}
+		local n = #list
+		local tc = tierColor(d.tier or 3)
+		local w, h = 400, 52
+		if not short then w, h = math.max(900, 580 + 116 * n), 132 end
+		-- b = 透明容器（点一下收、整体缩放）；子级按 ZIndex：光晕 → 底影 → 横幅本体（内容都放本体里，Sibling / Global 层级都不会盖住）
+		local b = button(layer, "SetBanner", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if short then 72 else 64),
+			Size = UDim2.fromOffset(w, h), ZIndex = layer.ZIndex + 1 })
+		frame = b
+		local sc = new("UIScale", {}, b)
+		if not short then sc.Scale = math.clamp(layer.AbsoluteSize.Y / 1080, 0.6, 1) end
+		ctl.baseScale = sc.Scale
+		-- 光晕（品级色）+ 底影 + 上沿高光
+		local z = b.ZIndex
+		new("ImageLabel", { Name = "Glow", BackgroundTransparency = 1, Image = GLOW, ImageColor3 = tc, ImageTransparency = 0.35, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, if short then 60 else 160, 1, if short then 50 else 120), ZIndex = z + 1 }, b)
+		local shadow = new("Frame", { Name = "Shadow", BackgroundColor3 = R.OUT, Position = UDim2.fromOffset(0, if short then 4 else 6), Size = UDim2.fromScale(1, 1), ZIndex = z + 2 }, b)
+		corner(shadow, UDim.new(0, if short then 20 else 24))
+		local body = new("Frame", { Name = "Body", BackgroundColor3 = H("1A1440"), BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ZIndex = z + 3 }, b)
+		corner(body, UDim.new(0, if short then 20 else 24))
+		stroke(body, if short then 3 else 4.5, WHITE)
+		local sheen = new("Frame", { Name = "Sheen", BackgroundColor3 = WHITE, BackgroundTransparency = 0.9, Position = UDim2.fromOffset(5, 5), Size = UDim2.new(1, -10, 0.42, 0),
+			ZIndex = body.ZIndex + 1 }, body)
+		corner(sheen, UDim.new(0, if short then 16 else 20))
+		local title = string.upper(d.name or "") .. (if n == 1 then " SET PIECE!" else " SET PIECES!")
+		local planet = R.icon(body, "planet")
+		planet.AnchorPoint = Vector2.new(0.5, 0.5)
+		items = {}
+		if short then
+			planet.Position, planet.Size = UDim2.fromOffset(28, h / 2), UDim2.fromOffset(32, 32)
+			local right = 14 + 34 * n
+			local tl = label(body, title, 21, WHITE, { Position = UDim2.fromOffset(52, 3), Size = UDim2.fromOffset(w - 52 - right, 26), TextScaled = true })
+			new("UITextSizeConstraint", { MaxTextSize = 21 }, tl)
+			local words = {}
+			for _, it in ipairs(list) do table.insert(words, SLOT_WORD[it.slot] or string.upper(it.slot)) end
+			local sub = label(body, table.concat(words, " + ") .. (if n == 1 then " IS ON A PAD" else " ON THE PADS"), 13, R.GOLD,
+				{ Position = UDim2.fromOffset(52, 28), Size = UDim2.fromOffset(w - 52 - right, 18), TextScaled = true })
+			new("UITextSizeConstraint", { MaxTextSize = 13 }, sub)
+			sub.RStroke.Thickness = 2
+			for i, it in ipairs(list) do
+				local disc = new("Frame", { Name = "Piece_" .. it.slot, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(w - right + 17 + (i - 1) * 34, h / 2),
+					Size = UDim2.fromOffset(30, 30), BackgroundColor3 = tc, ZIndex = body.ZIndex + 2 }, body)
+				corner(disc)
+				stroke(disc, 2.5, WHITE)
+				local ic = R.icon(disc, it.slot)
+				ic.AnchorPoint, ic.Position, ic.Size, ic.ZIndex = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.66, 0.66), disc.ZIndex + 2
+				items[it.slot] = disc
+			end
+		else
+			planet.Position, planet.Size = UDim2.fromOffset(62, 56), UDim2.fromOffset(68, 68)
+			label(body, title, 42, WHITE, { Position = UDim2.fromOffset(118, 20), Size = UDim2.fromOffset(w - 140 - 116 * n, 50) })
+			local sub = label(body, if n == 1 then "1 piece you don't have is on the pads" else (n .. " pieces you don't have are on the pads"), 20, R.GOLD,
+				{ Position = UDim2.fromOffset(120, 78), Size = UDim2.fromOffset(w - 140 - 116 * n, 26) })
+			sub.RStroke.Thickness = 3
+			for i, it in ipairs(list) do items[it.slot] = pieceCard(body, it, d.tier, w - 20 - 116 * (n - i + 1) + 12) end
+		end
+		b.Activated:Connect(function() fire(ctl, "onTap") end)
+		if static then return end
+		local token = self.token
+		local y = b.Position.Y.Offset
+		b.Position = UDim2.new(0.5, 0, 0, -h - 40)
+		TweenService:Create(b, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, y) }):Play()
+		return token
+	end
+	-- 缩起：横幅缩小淡出，每件一个光点飞到 ctl.target(slot)（屏幕坐标 Vector2；nil = 不飞），0.4 s 后调 onArrive
+	function ctl:collapse(onArrive)
+		if not frame then if onArrive then onArrive() end return end
+		local b = frame
+		frame = nil
+		local token = self.token
+		local sc = b:FindFirstChildOfClass("UIScale")
+		local root = layer.AbsolutePosition
+		local flying = 0
+		for slot, src in pairs(items or {}) do
+			local to = self.target and self.target(slot)
+			if to then
+				local p = src.AbsolutePosition + src.AbsoluteSize / 2 - root
+				local dot = new("Frame", { Name = "FlyDot", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(p.X, p.Y), Size = UDim2.fromOffset(26, 26),
+					BackgroundColor3 = WHITE, ZIndex = layer.ZIndex + 5 }, layer)
+				corner(dot)
+				new("ImageLabel", { Name = "Glow", BackgroundTransparency = 1, Image = GLOW, ImageColor3 = tierColor(self.tier or 3), AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(3.2, 3.2), ZIndex = dot.ZIndex - 1 }, dot)
+				flying += 1
+				local q = to - root
+				TweenService:Create(dot, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.fromOffset(q.X, q.Y), Size = UDim2.fromOffset(12, 12) }):Play()
+				task.delay(0.42, function() dot:Destroy() end)
+			end
+		end
+		if sc then TweenService:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.05 }):Play() end
+		task.delay(0.26, function() b:Destroy() end)
+		task.delay(if flying > 0 then 0.4 else 0.26, function()
+			if token == self.token and onArrive then onArrive() end
+		end)
+		items = nil
+	end
+	function ctl:hide()
+		self.token += 1
+		clear()
+	end
+	return ctl
+end
 
 function SetUI.chip(parent)
-	local b = button(parent, "SetChip", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -74), Size = UDim2.fromOffset(440, 76),
+	local b = button(parent, "SetChip", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -74), Size = UDim2.fromOffset(520, 76),
 		BackgroundTransparency = 0.05, BackgroundColor3 = R.PANEL })
 	corner(b)
 	stroke(b, 4)
@@ -191,7 +353,7 @@ function SetUI.chip(parent)
 	small.RStroke.Enabled = false
 	local name = label(b, "", 28, WHITE, { Position = UDim2.fromOffset(80, 30), Size = UDim2.fromOffset(200, 34) })
 	local big = label(b, "CHOOSE A SET", 30, R.GOLD, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 80, 0.5, 0), Size = UDim2.fromOffset(330, 40) })
-	local slots = SetUI.slots(b, 30, 38)
+	local slots = SetUI.slots(b, 42, 56)
 	slots.frame.AnchorPoint = Vector2.new(1, 0.5)
 	slots.frame.Position = UDim2.new(1, -22, 0.5, 0)
 	local done = pill(b, "4/4 ✓", GREEN, H("0B3A1E"), 26, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 8, 0, 0) })
@@ -218,10 +380,11 @@ function SetUI.chip(parent)
 			if token == fitToken then name.TextSize = size end
 		end)
 	end
+	local paintSlots -- 12-14：fit 换尺寸后要重刷槽位角标（定义在下面）
 	local function fit()
 		local v = SetUI.CHIP_FIXED == true and parent:GetAttribute("ChipFixed") or nil
 		L = (typeof(v) == "Vector2") and CHIP_S or CHIP_L
-		b.Size = (L == CHIP_S) and UDim2.fromOffset(v.X, v.Y) or UDim2.fromOffset(440, 76)
+		b.Size = (L == CHIP_S) and UDim2.fromOffset(v.X, v.Y) or UDim2.fromOffset(520, 76)
 		b:FindFirstChildOfClass("UIStroke").Thickness = L.stroke
 		edge.Position, edge.Size = UDim2.fromOffset(L.edge, L.edge), UDim2.new(1, -2 * L.edge, 1, -2 * L.edge)
 		edge:FindFirstChildOfClass("UIStroke").Thickness = L.edgeT
@@ -241,6 +404,8 @@ function SetUI.chip(parent)
 		for i, slot in ipairs(SetUI.SLOTS) do
 			local cell = slots.frame:FindFirstChild(slot)
 			if cell then cell.Position, cell.Size = UDim2.fromOffset((i - 1) * gap, 0), UDim2.fromOffset(sz, sz) end
+			local got = slots.dots[slot] -- 12-15 U-G5d：胶囊上的绿勾缩小、挪到格子右下外沿，不再压住图标（燃料舱的横杠）
+			if got then got.Size, got.Position = UDim2.fromScale(0.32, 0.32), UDim2.fromScale(1, 0.95) end
 		end
 		for _, p in ipairs({ done, fresh }) do
 			local h = L.pill[1]
@@ -249,6 +414,205 @@ function SetUI.chip(parent)
 		end
 		local dot = b:FindFirstChild("RedDot")
 		if dot and L.dot and not dot.N.Text:match("%S") then dot.Size = UDim2.fromOffset(L.dot, L.dot) end
+		if paintSlots then paintSlots() end -- 12-14：换尺寸后虚线圈跟着切
+	end
+	-- 12-14 5.2 第 7 条：槽位「台上有」= 亮 + 白虚线外圈脉动（U-G5 C）。12-14 制作人：胶囊上不显示金额，价格角标 / 「$」都去掉
+	local slotData, deco = nil, {}
+	local hover, ask, busyOn = nil, nil, {} -- 12-14 胶囊直接买：悬停的槽位 / 正在确认的槽位 / 请求在路上的槽位
+	local held = {} -- 12-14 U-G5b：横幅期间先不出虚线圈的槽位（光点飞到才出）
+	local meta = {} -- 最近一次 set 的 name / tier（横幅用）
+	local DASHES = 12
+	local function decoOf(slot)
+		if deco[slot] then return deco[slot] end
+		local cell = slots.frame:FindFirstChild(slot)
+		local ring = new("Frame", { Name = "PadRing", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.15, 1.15), -- 12-14：1.45 时相邻两个圈叠在一起，缩到 1.2；12-15 U-G5d B 槽位放大后 1.15（PC Ø48、圈间隙 8；矮屏 Ø32、间隙 10）
+			BackgroundColor3 = WHITE, BackgroundTransparency = 0.82, ZIndex = cell.ZIndex, Visible = false }, cell)
+		corner(ring)
+		local sc = new("UIScale", {}, ring)
+		-- 白虚线外圈：12 段短线沿圆周摆（引擎的 UIStroke 没有虚线）
+		local dashes = {}
+		for k = 1, DASHES do
+			local a = (k - 1) / DASHES * 2 * math.pi
+			dashes[k] = new("Frame", { Name = "Dash", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a)),
+				Rotation = math.deg(a) + 90, BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = ring.ZIndex + 1 }, ring)
+		end
+		-- 12-14 胶囊直接买：亮着的槽位上盖一个透明按钮（只在 pad 时显示；其他地方照旧走整颗胶囊的 onClick）
+		local hit = button(cell, "Hit", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(38, 46),
+			ZIndex = cell.ZIndex + 8, Visible = false })
+		local isc = slots.icons[slot]:FindFirstChildOfClass("UIScale")
+		local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+		hit.MouseEnter:Connect(function() hover = slot paintSlots() end)
+		hit.MouseLeave:Connect(function() if hover == slot then hover = nil paintSlots() end end)
+		hit.InputBegan:Connect(function(i)
+			if isPress(i) and isc and not busyOn[slot] then TweenService:Create(isc, TweenInfo.new(0.08), { Scale = 0.85 }):Play() end
+		end)
+		hit.InputEnded:Connect(function(i)
+			if isPress(i) and isc then TweenService:Create(isc, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play() end
+		end)
+		hit.Activated:Connect(function() if not busyOn[slot] then fire(ctl, "onSlot", slot) end end)
+		deco[slot] = { ring = ring, scale = sc, dashes = dashes, hit = hit }
+		return deco[slot]
+	end
+	paintSlots = function()
+		local short = L == CHIP_S
+		-- 虚线段长 ≈ 周长的 55%（其余是空隙），粗 2.5 / 矮屏 1.5
+		local dashLen = math.max(2, math.floor(math.pi * L.slot[1] * 1.15 / DASHES * 0.55 + 0.5))
+		local dashSize = UDim2.fromOffset(dashLen, if short then 1.5 else 2.5)
+		for _, slot in ipairs(SetUI.SLOTS) do
+			local sd = slotData and slotData[slot]
+			local pad = type(sd) == "table" and sd.state == "pad"
+			if pad then
+				slots.icons[slot].ImageTransparency = if busyOn[slot] then 0.55 else 0
+				slots.icons[slot].ImageColor3 = WHITE
+			end
+			local o = (pad or deco[slot]) and decoOf(slot)
+			if o then
+				o.ring.Visible = pad and not held[slot]
+				o.ring.BackgroundTransparency = if pad and (hover == slot or ask == slot) and not busyOn[slot] then 0.5 else 0.82 -- 悬停 / 确认中：圈里更亮
+				o.hit.Visible = pad and not held[slot]
+				o.hit.Size = if short then UDim2.fromOffset(L.slot[2], 44) else UDim2.fromOffset(L.slot[2], 64) -- 12-15 U-G5d：槽距 × 胶囊内高
+				for _, d in ipairs(o.dashes) do d.Size = dashSize end
+				if pad and not o.pulse then
+					o.scale.Scale = 1
+					o.pulse = TweenService:Create(o.scale, TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.15 })
+					o.pulse:Play()
+				elseif not pad and o.pulse then
+					o.pulse:Cancel()
+					o.pulse = nil
+				end
+			end
+		end
+	end
+	-- 12-14 胶囊直接买：二次确认气泡「BUY [金币] 1,500」（绿底白边 + 往下指的尖）。放在胶囊上沿外面，不挡任何槽位；
+	-- 靠右的槽位气泡往左收、尖仍对准槽位。逻辑调 confirmShow / confirmOk / confirmCancel，点气泡 → onConfirm(slot)
+	local bub = button(b, "BuyBubble", { AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(0, 38), AutomaticSize = Enum.AutomaticSize.X,
+		ZIndex = b.ZIndex + 20, Visible = false })
+	local bsc = new("UIScale", {}, bub)
+	local bptr = new("Frame", { Name = "Ptr", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(12, 12), Rotation = 45, BackgroundColor3 = GREEN,
+		BorderSizePixel = 0, ZIndex = bub.ZIndex + 1 }, bub)
+	local bptrS = stroke(bptr, 3, WHITE)
+	local body = new("Frame", { Name = "Body", BackgroundColor3 = GREEN, BorderSizePixel = 0, Size = UDim2.fromOffset(0, 38), AutomaticSize = Enum.AutomaticSize.X,
+		ZIndex = bub.ZIndex + 2 }, bub)
+	corner(body)
+	local bodyS = stroke(body, 3, WHITE)
+	local bpad = new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, body)
+	local blay = new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, body)
+	local bbuy = new("TextLabel", { Name = "Buy", Text = "BUY", Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 1, ZIndex = body.ZIndex + 2 }, body)
+	R.text(bbuy, 19, WHITE, 3)
+	local bcoin = R.icon(body, "coin")
+	bcoin.Size, bcoin.LayoutOrder, bcoin.ZIndex = UDim2.fromOffset(20, 20), 2, body.ZIndex + 2
+	local bprice = new("TextLabel", { Name = "Price", Text = "", Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 3, ZIndex = body.ZIndex + 2 }, body)
+	R.text(bprice, 19, WHITE, 3)
+	ctl.bubble = bub
+	local bubToken = 0
+	local function placeBubble()
+		if not ask or math.abs(bsc.Scale - 1) > 1e-3 then return end -- 弹出动画期间不量尺寸，播完再摆
+		local s = b.AbsoluteSize.X / math.max(b.Size.X.Offset, 1) -- 胶囊层被逻辑整体缩放时的比例
+		local cell = slots.frame:FindFirstChild(ask)
+		if s <= 0 or not cell then return end
+		local w = body.AbsoluteSize.X / s
+		local sx = (cell.AbsolutePosition.X + cell.AbsoluteSize.X / 2 - b.AbsolutePosition.X) / s
+		local left = math.clamp(sx - w / 2, 0, math.max(b.Size.X.Offset + 6 - w, 0))
+		bub.Position = UDim2.fromOffset(left, if L == CHIP_S then -6 else -9)
+		bptr.Position = UDim2.new(0, sx - left, 1, 0)
+	end
+	body:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeBubble)
+	b:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeBubble)
+	bub.Activated:Connect(function() if ask then fire(ctl, "onConfirm", ask) end end)
+	function ctl:confirmShow(slot, price)
+		bubToken += 1
+		ask = slot
+		local short = L == CHIP_S
+		local h = if short then 24 else 38
+		bub.Size, body.Size = UDim2.fromOffset(0, h), UDim2.fromOffset(0, h)
+		bodyS.Thickness, bptrS.Thickness = if short then 2 else 3, if short then 2 else 3
+		bptr.Size = if short then UDim2.fromOffset(8, 8) else UDim2.fromOffset(12, 12)
+		bpad.PaddingLeft, bpad.PaddingRight = UDim.new(0, if short then 8 else 12), UDim.new(0, if short then 8 else 12)
+		blay.Padding = UDim.new(0, if short then 3 else 5)
+		for _, t in ipairs({ bbuy, bprice }) do
+			t.TextSize = if short then 13 else 19
+			t.Size = UDim2.fromOffset(0, if short then 18 else 26)
+			t.RStroke.Thickness = if short then 2 else 3
+		end
+		bcoin.Size = if short then UDim2.fromOffset(14, 14) else UDim2.fromOffset(20, 20)
+		bprice.Text = Style.fmt(tonumber(price) or 0)
+		bsc.Scale = 1
+		bub.Visible = true
+		placeBubble()
+		bsc.Scale = 0.6
+		local tw = TweenService:Create(bsc, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+		tw.Completed:Connect(placeBubble)
+		tw:Play()
+		paintSlots()
+	end
+	local function hideBubble(ok)
+		bubToken += 1
+		local token = bubToken
+		ask = nil
+		paintSlots()
+		if not ok or not bub.Visible then bub.Visible = false return end
+		local tw = TweenService:Create(bsc, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.4 }) -- 确认：缩一下再收
+		tw.Completed:Connect(function() if token == bubToken then bub.Visible = false end end)
+		tw:Play()
+	end
+	function ctl:confirmCancel(slot) if ask == nil or slot == nil or slot == ask then hideBubble(false) end end
+	function ctl:confirmOk(slot) hideBubble(true) end
+	function ctl:busy(slot, on)
+		busyOn[slot] = if on then true else nil
+		paintSlots()
+	end
+	-- 买成功：图标沿弧线飞向 BAG（逻辑可给 ctl.bagTarget；默认找同一 ScreenGui 里的 TilePARTS / TileBAG），落点一圈白光；槽位弹一下
+	function ctl:bought(slot)
+		local icon = slots.icons[slot]
+		local gui = b:FindFirstAncestorWhichIsA("ScreenGui")
+		if not icon or not gui then return end
+		local target = self.bagTarget
+		if typeof(target) ~= "Instance" then target = gui:FindFirstChild("TilePARTS", true) or gui:FindFirstChild("TileBAG", true) end
+		local ok = target and target:IsA("GuiObject") -- 12-15：逻辑在请求期间会把磁贴藏一下，所以不看 Visible，落点每帧实时取磁贴位置
+		local from = icon.AbsolutePosition + icon.AbsoluteSize / 2
+		local to = if ok then target.AbsolutePosition + target.AbsoluteSize / 2 else from + Vector2.new(-160, -220)
+		local sz = math.max(icon.AbsoluteSize.X, 16)
+		local fly = new("ImageLabel", { Name = "BoughtFly", BackgroundTransparency = 1, Image = icon.Image, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(from.X, from.Y), Size = UDim2.fromOffset(sz, sz), ZIndex = 80 }, gui)
+		new("ImageLabel", { Name = "Glow", BackgroundTransparency = 1, Image = GLOW, ImageColor3 = WHITE, ImageTransparency = 0.3, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(2.6, 2.6), ZIndex = 79 }, fly)
+		local mid = (from + to) / 2 + Vector2.new(0, -math.max(80, (from - to).Magnitude * 0.25))
+		local v = new("NumberValue", { Value = 0 }, fly)
+		v.Changed:Connect(function(t)
+			if ok and target.Parent then to = target.AbsolutePosition + target.AbsoluteSize / 2 end
+			local a = from * ((1 - t) ^ 2) + mid * (2 * (1 - t) * t) + to * (t * t)
+			local k = if t < 0.3 then 1 + t / 0.3 * 0.5 else 1.5 - (t - 0.3) / 0.7 * 0.9
+			fly.Position, fly.Size = UDim2.fromOffset(a.X, a.Y), UDim2.fromOffset(sz * k, sz * k)
+		end)
+		local tw = TweenService:Create(v, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Value = 1 })
+		tw.Completed:Connect(function()
+			fly:Destroy()
+			if not ok or not target.Visible then return end
+			local d = math.max(target.AbsoluteSize.X, target.AbsoluteSize.Y) * 0.9
+			local burst = new("Frame", { Name = "BagBurst", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(to.X, to.Y), Size = UDim2.fromOffset(d, d),
+				BackgroundColor3 = WHITE, BackgroundTransparency = 0.35, ZIndex = 79 }, gui)
+			corner(burst)
+			TweenService:Create(burst, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(d * 1.6, d * 1.6), BackgroundTransparency = 1 }):Play()
+			task.delay(0.4, function() burst:Destroy() end)
+		end)
+		tw:Play()
+		task.delay(0.05, function() slots:pop(slot) end)
+	end
+	-- 买不成：槽位图标红一下 + 左右抖 0.25 s（原因文字逻辑走提示条）
+	function ctl:failed(slot)
+		local icon = slots.icons[slot]
+		if not icon then return end
+		local c0 = icon.ImageColor3
+		icon.ImageColor3 = H("FF6B6B")
+		task.spawn(function()
+			for _, x in ipairs({ 5, -5, 4, -3, 2, 0 }) do
+				icon.Position = UDim2.fromOffset(x, 0)
+				task.wait(0.04)
+			end
+			icon.ImageColor3 = c0
+			paintSlots()
+		end)
 	end
 	function ctl:set(d)
 		local st = d.state or "none"
@@ -258,13 +622,84 @@ function SetUI.chip(parent)
 		small.Visible, name.Visible, slots.frame.Visible, big.Visible = not none, not none, not none, none
 		name.Text = d.name or ""
 		fitName()
-		slots:set(d.owned)
+		local owned = d.owned
+		if type(d.slots) == "table" then -- 12-14 第 7 条：slots 优先（owned = 已拥有）
+			owned = {}
+			for _, slot in ipairs(SetUI.SLOTS) do owned[slot] = type(d.slots[slot]) == "table" and d.slots[slot].state == "owned" end
+		end
+		slots:set(owned)
+		slotData = if none then nil else d.slots
+		meta.name, meta.tier = d.name, d.tier
+		paintSlots()
 		R.reddot(b, if none then nil else false)
 		local dot = b:FindFirstChild("RedDot")
 		if dot and L.dot and none then dot.Size = UDim2.fromOffset(L.dot, L.dot) end
 		done.Visible, fresh.Visible = st == "done", st == "new"
 	end
 	function ctl:pop(slot) slots:pop(slot) end
+	-- 12-14 5.2 第 4 条：出了正在追的那套 → 整体上跳 10 px、0.25 s 回落 + 对应槽位弹一下（Position 归逻辑：只在跳的这 0.25 s 里借用，
+	-- 期间逻辑改了 Position 就以逻辑为准、不再拉回）
+	local jumping = 0
+	local function jump(list)
+		for _, slot in ipairs(type(list) == "table" and list or {}) do slots:pop(slot) end
+		jumping += 1
+		local token, base = jumping, b.Position
+		local up = base + UDim2.fromOffset(0, -10)
+		b.Position = up
+		local tw = TweenService:Create(b, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = base })
+		local moved
+		moved = b:GetPropertyChangedSignal("Position"):Connect(function()
+			if token ~= jumping then moved:Disconnect() return end
+			local p = b.Position
+			if p ~= up and p ~= base and (p.Y.Offset > base.Y.Offset or p.Y.Offset < up.Y.Offset or p.X ~= base.X or p.Y.Scale ~= base.Y.Scale) then
+				tw:Cancel() -- 逻辑接管了位置
+				moved:Disconnect()
+			end
+		end)
+		tw.Completed:Connect(function() if moved.Connected then moved:Disconnect() end end)
+		tw:Play()
+	end
+	-- 12-14 U-G5b B 版：横幅 → 3 s（点一下提前收）→ 光点飞进槽位 → 跳 10 px + 槽位弹一下；SetUI.BANNER = false 时直接跳
+	local banner, bannerToken = nil, 0
+	function ctl:bump(list)
+		list = type(list) == "table" and list or {}
+		local items = {}
+		for _, slot in ipairs(list) do
+			local sd = slotData and slotData[slot]
+			if type(sd) == "table" and sd.state == "pad" then table.insert(items, { slot = slot, price = sd.price, shiny = sd.shiny }) end
+		end
+		local gui = parent:FindFirstAncestorWhichIsA("ScreenGui")
+		if not SetUI.BANNER or #items == 0 or not gui then jump(list) return end
+		if not banner or banner.layer.Parent ~= gui then
+			if banner then banner.layer:Destroy() end
+			banner = SetUI.banner(gui)
+		end
+		bannerToken += 1
+		local token = bannerToken
+		table.clear(held)
+		for _, it in ipairs(items) do held[it.slot] = true end
+		paintSlots()
+		banner.tier = meta.tier
+		banner.target = function(slot)
+			local cell = slots.frame:FindFirstChild(slot)
+			if not cell or not b.Visible or not b:IsDescendantOf(gui) then return nil end
+			return cell.AbsolutePosition + cell.AbsoluteSize / 2
+		end
+		banner:show({ name = meta.name, tier = meta.tier, short = L == CHIP_S, items = items })
+		local done = false
+		local function finish()
+			if done or token ~= bannerToken then return end
+			done = true
+			banner:collapse(function()
+				if token ~= bannerToken then return end
+				table.clear(held)
+				paintSlots()
+				jump(list)
+			end)
+		end
+		banner.onTap = finish
+		task.delay(SetUI.BANNER_HOLD, finish)
+	end
 	press(b)
 	b.Activated:Connect(function() fire(ctl, "onClick") end)
 	ctl:set({ state = "none" })
@@ -702,12 +1137,22 @@ function SetUI.demo(gui, page)
 	local root = new("Frame", { Name = "SetUIDemo_" .. tostring(page), BackgroundColor3 = H("0E0B2C"), BackgroundTransparency = 0.15, Size = UDim2.fromScale(1, 1), ZIndex = 1 }, gui)
 	if page == "roll" then
 		local chips = { { state = "none" }, { state = "chasing", name = "RED DUNE", tier = 3, owned = DEMO_OWN },
-			{ state = "done", name = "RED DUNE", tier = 3, owned = { nose = true, tank = true, engine = true, fins = true } }, { state = "new", name = "RED DUNE", tier = 3, owned = DEMO_OWN } }
+			{ state = "done", name = "RED DUNE", tier = 3, owned = { nose = true, tank = true, engine = true, fins = true } }, { state = "new", name = "RED DUNE", tier = 3, owned = DEMO_OWN },
+			-- 12-14 5.2 第 7 条：槽位三态（已拥有 / 台上有 / 没有；胶囊不显示金额）
+			{ state = "chasing", name = "RED DUNE", tier = 3, slots = { nose = { state = "owned" }, tank = { state = "pad", price = 180 },
+				engine = { state = "pad", price = 12400 }, fins = { state = "none" } } } }
 		for i, d in ipairs(chips) do
 			local c = SetUI.chip(root)
 			c.frame.AnchorPoint, c.frame.Position = Vector2.new(0, 0), UDim2.fromOffset(30, 40 + (i - 1) * 100)
 			c:set(d)
+			if i == #chips then c:confirmShow("engine", 12400) end -- 12-14 胶囊直接买：确认气泡
 		end
+		-- 12-14 U-G5b B 版横幅（静态）：PC 顶部居中；矮屏版往下挪 170 px 摆着对照
+		local items = { { slot = "tank", price = 1500 }, { slot = "fins", price = 1500, shiny = 1 } }
+		SetUI.banner(root):show({ name = "Mars", tier = 3, items = items }, true)
+		local bs = SetUI.banner(root)
+		bs.layer.Position = UDim2.fromOffset(0, 170)
+		bs:show({ name = "Mars", tier = 3, short = true, items = items }, true)
 		local pop = SetUI.setPopup(root)
 		pop.panel.Position = UDim2.new(0.5, 230, 0.5, 0)
 		pop:set({ { key = "mars", name = "RED DUNE", tier = 3, owned = DEMO_OWN }, { key = "jupiter", name = "STORM", tier = 4, owned = {} },

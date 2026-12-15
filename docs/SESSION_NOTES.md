@@ -1193,3 +1193,17 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
 - **12-13 [美术] Studio**：SetUI.chip 矮屏固定像素版（`CHIP_FIXED = true`，读逻辑的 `ChipFixed`），A06 / iPhone 7 / iPhone 17 Pro / PC 实测通过，点胶囊能开弹窗；补拍 RollReveal 三张截图（自家、超级闪光、邻居）。47007 / 903351380，未保存。
 - **12-13 [美术] Studio**：金币栏「+」矮屏放大到 40×40（UIStyle R.counter，PC 不变），三台手机 + PC 实测，A06 点「+」能开 SHOP；胶囊复测正常。UIStyle 40252 / 350447534，未保存。
 - **12-13 [美术] Studio**：A 引力弹弓白模验收台 `_SlingshotReview`（SlingshotDemo + SlingshotReview 客户端），Play 测了 PERFECT 1× / 2× / 小行星段、GOOD、MISS，WARP 时长按 v0.2 公式，镜头复原、无报错。SlingshotDemo 21780 / 272965186，未保存。
+- **12-14 [美术] 本地**（Studio 在逻辑手里，未同步）：弹弓验收台空格不跳；真实 WARP（FlightShow.sling + FlightCamera slingKick）；5.2 第 1、3、5、6 条（PartPad / RollReveal）。edits 列表在共享笔记目录，待进 Studio 同步，详见 HANDOFF_STUDIO 最后一节。
+- **12-14 [美术] 进 Studio 同步**：弹弓空格不跳 / 真实 WARP / 5.2 第 1、3、5、6 条全部同步并 Play 验过（另修闪光台环灯不亮）；FlightShow 本地补上 Studio 里 12-08 狂热卡帧版底子；SLING_ON 测完改回 false；Studio 未保存。详见 HANDOFF_STUDIO 最后一节。
+- **12-14 [美术] 5.2 第 4、7 条本地写完**（PartPad 套装件价格卡 MARS SET + NEW；SetUI 胶囊三态 + bump），待进 Studio，详见 HANDOFF_STUDIO 最后一节。
+- **12-14 [美术]** RollReveal 接上 opts.noMythicBeam（低画质邻居神话不升光柱），本地，edits rr_nomythic_edits.json；NEW 字段说明写进共享笔记「美术_12-14_价格卡NEW字段_给逻辑.md」。
+- **12-14 [美术] 换账号续做，本地核对 5.2 第 4、7 条 + noMythicBeam**：三份 edits 能套上 Studio 现有版本且结果和本地一致；修了 PartPad 紧凑卡 setRow 前置声明（PartPad 50152 / 298557412，pp_47_edits.json 8 条）。等总控「Studio 交给你」再同步验。
+- **12-14 [美术] Studio**：PartPad / SetUI / RollReveal 同步（5.2 第 4、7 条 + noMythicBeam），PC 视图 Play 验过价格卡 MARS SET + NEW（买下后消失）、胶囊三态 + 跳一下、低画质不出神话光柱；SetUI 另修相邻槽位白圈 / 价格角标重叠。未保存、未提交。详见 HANDOFF_STUDIO 最后一节。
+- **12-14 [美术] U-G5b B 版本地写完**（SetUI：追套横幅 3 s → 光点飞进胶囊 → 跳 10 px；槽位角标 PC 86×34 / 矮屏 1.5K；不加套装色），edits setui_g5b_edits.json，待进 Studio。
+- **12-14 [美术] U-G5b B 版已同步 Studio 并在 PC 视图验过**：SetUI 67109 / 578429060；横幅 → 3 s → 光点 → 跳 → 角标全流程通过；角标改为按距离分层（不叠字）；真鼠标点横幅没法自动验，需人手点一次。未保存。
+- **12-14 [美术] 胶囊不显示金额**（制作人）：删掉槽位价格角标和「$」，「台上有」改成白虚线圈脉动，横幅价格保留；SetUI 64222 / 567539371，已同步 Studio，PC 视图验过，未保存。半截 NEW 是胶囊自己的状态牌，不是残留。
+- **12-14 [美术] 点胶囊直接买（本地）**：槽位可点 + 悬停 / 按下反馈、确认气泡「BUY 1,500」、买成飞向 PARTS、买不成抖；SetUI 74546 / 30745889，edits setui_chipbuy_edits.json；版式 U-G5c 等制作人确认后再进 Studio。
+- **12-14 [美术]** 制作人通过 U-G5c 版式；待逻辑收工后进 Studio 同步 SetUI（64222 → 74546 / 30745889）。
+- **12-15 [美术]** 点胶囊直接买进 Studio：SetUI 74753 / 12022981（chipbuy + fix1 飞向 PARTS 落点），PC 视图 Play 全流程通过（出气泡 / 超时 / 点别处 / 钱不够 / 买成 / 第二下同槽位 / 连点只扣一次 / 悬停 / 按下）。未保存。
+- **12-15 [美术]** U-G5d B 本地改 SetUI：PC 胶囊 520、槽位 42 / 56；矮屏 320（逻辑 CHIP_SHORT）、槽位 28 / 42；绿勾缩小外移。75561 / 818387986，edits setui_g5d_edits.json，未进 Studio。
+- **12-15 [美术]** U-G5d B 进 Studio：SetUI 75561 / 818387986；PC 视图（槽位 / 气泡 / 横幅光点 / 买成飞 PARTS）和 A06 横屏模拟（胶囊 x 192–512，离跳跃键 98 px、摇杆 89 px，点按区 42 × 44 相邻不重叠，买成飞 PARTS）都通过；已回电脑视图，未保存。

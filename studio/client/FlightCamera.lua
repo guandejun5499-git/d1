@@ -115,6 +115,10 @@ function View:flight(show,dt)
 	local kick=show.boostKick or 0
 	local bump=kick>0 and math.sin(math.pi*(1-kick)) or 0
 	if bump>0 then eye-=self.dir*(16*O.S*bump) fovAdd+=12*bump end
+	-- 12-14 A slingshot WARP (FlightShow show.slingKick 0–1): FOV +22 and a short pull back; the FOV eases faster
+	-- while it is on and until it is back, so the view is settled before the next gate
+	local sk=show.slingKick or 0
+	if sk>0 then eye-=self.dir*(10*O.S*sk) fovAdd+=22*sk end
 	local ak=show.arriveKick or 0 -- A8：进入一颗星时视野收一下（≤ 8°），收完放回
 	if ak>0 then fovAdd-=8*math.sin(math.pi*(1-ak)) end
 	if not self.fov then self.fov=self.camera.FieldOfView end
@@ -143,6 +147,8 @@ function View:flight(show,dt)
 	end
 	self.eye,self.look=eye,look
 	self.camera.CFrame=cf
-	self.camera.FieldOfView+=((show.fever and 72 or 60)+fovAdd-self.camera.FieldOfView)*(1-math.exp(-6*dt))
+	local fovGoal=(show.fever and 72 or 60)+fovAdd
+	self.slingTail=sk>0 or (self.slingTail and math.abs(fovGoal-self.camera.FieldOfView)>0.5) or nil
+	self.camera.FieldOfView+=(fovGoal-self.camera.FieldOfView)*(1-math.exp(-(self.slingTail and 14 or 6)*dt))
 end
 return View
