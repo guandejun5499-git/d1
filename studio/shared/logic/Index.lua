@@ -116,6 +116,16 @@ function Index.held(w)
 	end
 	return part, skin
 end
+-- 12-14 (sets plan 5.2 #4 / #7): does the player own this set piece (slot of set, any shiny level, in the bag, the bay or
+-- worn by the pad rocket)? One rule for the chase chip's "owned" slot and the price card's NEW tag (NEW = not owned).
+-- skin = the second table of Index.held(w), when the caller already has it.
+function Index.ownsPiece(w, slot, set, skin)
+	if not skin then
+		local _
+		_, skin = Index.held(w)
+	end
+	return skin[slot .. "_" .. set] ~= nil
+end
 -- D3: owned slots of a rocket card id for the held tables above (any slot held at the card's variant or better)
 function Index.cardOwned(id, part, skin)
 	local rc = Index.rocketCard(id)

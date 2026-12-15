@@ -1,6 +1,7 @@
 local Rules = require(script.Parent.Rules)
 local E = require(script.Parent.Economy)
 local T = require(script.Parent.Text)
+local Index = require(script.Parent.Index) -- 12-14 buySlot: "owned" is the chip's Index.ownsPiece
 local Workshop = {}
 
 -- Numeric tiers 1–5 (Economy). Bag keys identify both slot and tier.
@@ -41,7 +42,8 @@ end
 --                                            w.bag keeps only original parts, so every "slot_tier" reader stays as it was
 --   w.stagedShiny[slot] / w.padShiny[slot]   shiny level of the part in the bay / on the pad (nil = 0)
 --   Same invariant: every shiny part is in w.shinyBag or staged (staged + stagedShiny); padShiny is a snapshot.
---   w.testForce = { skin = true, shiny = 1 | 2 }  Studio test only: the next roll forces a set drop / shiny on every pad.
+--   w.testForce = { skin = true, shiny = 1 | 2, tier = 2–5 }  Studio test only: the next roll forces a set drop / shiny /
+--   that part tier on every pad (tier: 12-14, to see the legendary reveal without waiting for the odds).
 -- Stage D (12-12, fusion and the set picker), both optional:
 --   w.fused = "tank_4_1" | "nose_mars_1" | nil  the piece the last fuse made (the FUSED popup's EQUIP may put it on once)
 --   w.setsSeen = n                           planet sets the player has seen in the set picker (NEW badge when more are open)
@@ -489,8 +491,9 @@ function Workshop.revealData(w,onePerPad,rows)
 end
 -- 12-13 (producer, sets plan 5.1 #10): seconds from the roll to RollReveal's settleAt (every pad settled), so the
 -- super shiny notice waits for the reveal. Same timing as RollReveal.prepare (art): first pad at 1.2 s, then in rising
--- tier order each pad waits 0.06 s (basic / advanced) or 0.2 s, epic +0.3 s and legendary +0.45 s before it lands,
--- settleAt = last landing + 0.3 s. If the art changes those numbers, change them here too.
+-- tier order each pad waits 0.06 s (basic / advanced) or 0.2 s, legendary +0.45 s before it lands (12-14, sets plan 5.2 #3:
+-- the epic charge is gone, RollReveal EPIC_PAUSE = 0, so epic +0 s), settleAt = last landing + 0.3 s. If the art changes
+-- those numbers, change them here too.
 function Workshop.revealSettle(w)
 	local tiers = {}
 	for _,slot in E.SLOTS do
@@ -499,7 +502,7 @@ function Workshop.revealSettle(w)
 	table.sort(tiers)
 	local t, settle = 1.2, 1.2
 	for _,tier in tiers do
-		if tier>=5 then t += 0.45 elseif tier==4 then t += 0.3 end
+		if tier>=5 then t += 0.45 end -- 12-14: epic +0 (RollReveal EPIC_PAUSE = 0)
 		settle = math.max(settle,t+0.3)
 		t += if tier<=2 then 0.06 else 0.2
 	end
@@ -514,6 +517,24 @@ function Workshop.padItem(w,slot,k)
 	if tier==0 and set then return "set", set, shiny end
 	return "part", tier, (if Workshop.isGift(w,slot,k) then 0 else shiny)
 end
+-- 12-14 (sets plan 5.2 #4 / #7): the chased set's pieces on the pads after the last roll, not bought yet.
+-- Returns {[slot] = {k = pad index, shiny, price}}: the cheapest one (same price: the front-most pad); empty when nothing is chased.
+-- The chip's slot states (owned / on a pad / none) and the "MARS SET PIECE!" callout read this.
+function Workshop.chasePads(w)
+	local out = {}
+	if not w.chase then return out end
+	for _,slot in E.SLOTS do
+		for k=1,#(w.offers[slot] or {}) do
+			local kind, what, shiny = Workshop.padItem(w,slot,k)
+			if kind=="set" and what==w.chase and not ((w.sold[slot] or {})[k]) then
+				local price = Workshop.skinPrice(what,shiny)
+				local best = out[slot]
+				if not best or price<best.price then out[slot] = {k=k, shiny=shiny, price=price} end
+			end
+		end
+	end
+	return out
+end
 
 -- op, slot, arg: buy → arg = pad index k; stage → arg = tier; sell → slot = "slot_tier", arg = count.
 -- ctx = Workshop.context(...) (roll only).
@@ -526,6 +547,14 @@ function Workshop.apply(data,op,slot,tier,rng,ctx,rng2)
 		rng2 = rng2 or Random.new()
 		local sets, force = rollSets(data,rng2,ctx.pads)
 		roll(w,rng,ctx,sets)
+		-- 12-14 Studio test (testForceTier): every part pad (not set pads, not the first-roll gift) gets that tier
+		if force and force.tier then
+			for _,slot in E.SLOTS do
+				for k,t in w.offers[slot] do
+					if t>0 and not Workshop.isGift(w,slot,k) then w.offers[slot][k] = force.tier end
+				end
+			end
+		end
 		rollExtras(data,rng2,sets,force)
 	elseif op=="buy" or op=="buySkin" then
 		-- 12-13: one item per pad. arg = pad index k; buys whatever the last roll put there (part or set piece), once
@@ -547,6 +576,17 @@ function Workshop.apply(data,op,slot,tier,rng,ctx,rng2)
 		else
 			adjustShiny(w,slot,what,shiny,1)
 		end
+	elseif op=="buySlot" then
+		-- 12-14 (producer, overrides U-G5 "no buying on the chip"): tap a lit slot on the set chip = buy that piece, the same as
+		-- pressing E at its pad. slot = part, arg = the set the chip shows (must still be the chased set). The server finds the
+		-- pad itself (Workshop.chasePads: the cheapest unsold piece of that set for this part, the front-most on a tie, which is
+		-- the pad the chip's slot price points at) and buys it through "buy", so the price, coin and sold checks are the pad's
+		if not E.PRICE[slot] then return "UNKNOWN SLOT" end
+		if typeof(tier)~="string" or tier~=w.chase then return "SET CHANGED" end
+		if Index.ownsPiece(w,slot,tier) then return "ALREADY OWNED" end
+		local p = Workshop.chasePads(w)[slot]
+		if not p then return "NOT ON A PAD" end
+		return Workshop.apply(data,"buy",slot,p.k)
 	elseif op=="chaseSet" then
 		-- Planet sets stage B: slot = set to chase at the Roll ("" = none); only sets of planets already reached
 		if data.flights==0 then return "FINISH THE FIRST FLIGHT" end
@@ -836,6 +876,18 @@ function Workshop.applyTest(data,op,slot,value)
 		if not whole(value,1,E.SHINY_LEVELS) then return "INVALID LEVEL" end
 		w.testForce = w.testForce or {}
 		w.testForce.shiny = value
+	elseif op=="testForceTier" then
+		-- 12-14 (producer): the next roll puts this part tier (2–5, 5 = legendary) on every part pad
+		if not whole(value,2,5) then return "INVALID TIER" end
+		w.testForce = w.testForce or {}
+		w.testForce.tier = value
+	elseif op=="testForceSet" then
+		-- 12-14 (producer): chase this set (planet not needed) and drop a piece of it on every pad next roll; uranus /
+		-- neptune are the mythic sets (grade 6), saturn the legendary one
+		if not E.SETS[slot] or not E.SETS[slot].planet then return "UNKNOWN SET" end
+		w.chase = slot
+		w.testForce = w.testForce or {}
+		w.testForce.skin = true
 	elseif op=="testSkipGuide" then
 		-- 12-09 (user): skip the new-player guide straight to its end state ("free"). A new save counts one flight
 		-- (rolling, staging and the catcher upgrade wait for it) and gets the basic rocket on the pad, like a veteran save

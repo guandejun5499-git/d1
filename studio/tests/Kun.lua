@@ -2,6 +2,8 @@
 -- event / limited robot info, Robux price rules, Robots.give.
 return function(Kun,Robots,W,E)
 	local K=E.KUN
+	-- 12-14: the cruise is switched off for now (KunEvent reads K.enabled); the orb / reward rules below stay tested
+	assert(K.enabled==false)
 	-- Orbs: perBody on every planet, the same list for the same seed, all inside the duration
 	local a,b=Kun.orbs(77),Kun.orbs(77)
 	assert(#a==K.perBody*#E.PLANETS)
@@ -16,8 +18,8 @@ return function(Kun,Robots,W,E)
 	-- Open window: from t (a little slack) to t + life
 	local orb={t=3}
 	assert(not Kun.open(orb,100,102.5) and Kun.open(orb,100,103) and Kun.open(orb,100,108) and not Kun.open(orb,100,108.5))
-	-- Coins: destination base × 1.5 × (1 + robot coin) (12-13: base −7%, moon 93 / Neptune 2976)
-	assert(Kun.coins(1,0)==140 and Kun.coins(1,.1)==153 and Kun.coins(6,0)==4464)
+	-- Coins: destination base × 1.5 × (1 + robot coin) (12-13: base −7% from Mars on, Neptune 2976; the moon stays 100)
+	assert(Kun.coins(1,0)==150 and Kun.coins(1,.1)==165 and Kun.coins(6,0)==4464)
 	local rng=Random.new(5)
 	local potions,scales=0,0
 	for _=1,20000 do

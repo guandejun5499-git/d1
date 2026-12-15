@@ -150,7 +150,7 @@ local function action(label,tone,opts)
 	button.Visible=label~=nil
 end
 -- kind = "event": back to the last standing line after 4 s (Notice)
-local function tell(text,kind) notice:tell(text,kind) end
+local function tell(text,kind,hold) notice:tell(text,kind,hold) end
 tell("Go to BUILD ROCKET and press E to build")
 local work=require(script.Parent:WaitForChild("WorkshopView")).new({
 	gui=gui,home=home,bay=bay,area=area,pad=pad,color=color,frame=frame,coins=coins,balance=balance,
@@ -597,7 +597,20 @@ task.spawn(function()
 		task.wait(1)
 	until work.data
 end)
+-- 12-14 (user): Space is the ignition / BOOST / slingshot HOLD / catch key, so the character must not jump on it from
+-- GET READY (the ignition press) to the catch
+local NOJUMP={ready=true,charge=true,launch=true,flight=true,landing=true}
+local jumpOff
+local function jumpGuard()
+	local off=NOJUMP[phase]==true
+	local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum or off==jumpOff then return end
+	jumpOff=off
+	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping,not off)
+end
+player.CharacterAdded:Connect(function() jumpOff=nil end)
 Run.RenderStepped:Connect(function(dt)
+	jumpGuard()
 	if phase=="charge" then
 		local t=now()-chargeStart
 		local v,stage=Rules.gauge(t)

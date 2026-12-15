@@ -747,8 +747,13 @@ end
 function SM:renderRecent(body)
 	local f = new("Frame", { Name = "Recent", Position = UDim2.fromOffset(16, 552), Size = UDim2.fromOffset(848, 76), BackgroundTransparency = 1, ZIndex = 7 }, body)
 	local head = text(f, "RECENT", 17, nil, { Position = UDim2.fromOffset(4, 26), Size = UDim2.fromOffset(84, 22), ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left })
-	self:hover(head, "Recent flights", "Last 10 flights, newest first")
+	-- 12-14 (producer): short screens (height < 520, phones in landscape, same test as the compact card) list the last 5
+	-- flights, PC keeps 10; the tiles keep their size and text size (the panel UIScale already shrinks them on phones)
+	local gui = self.panel and self.panel.Parent
+	local keep = if gui and gui:IsA("GuiBase2d") and gui.AbsoluteSize.Y < 520 then 5 else 10
+	self:hover(head, "Recent flights", ("Last %d flights, newest first"):format(keep))
 	local log = self.log.log or {}
+	if #log > keep then log = table.move(log, 1, keep, 1, {}) end
 	if #log == 0 then
 		text(f, "No flights recorded yet", 15, MUTED, { Position = UDim2.fromOffset(100, 28), Size = UDim2.fromOffset(300, 20), ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left })
 		return

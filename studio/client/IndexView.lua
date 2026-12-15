@@ -30,8 +30,21 @@ local Workshop = require(shared.logic.Workshop)
 -- (normal / shiny / super) plus the limited strip (Star Kun, not counted). Laid out at 1920 × 1080 sizes and scaled to
 -- the page width (phones scroll down). Cards are art's SetUI.codexCard with a still IndexRocket (eq table, 12-12);
 -- tapping a card opens SetUI.detail with the 4 slots.
+-- 12-14 (producer, U-G3b version B with changes): three grouped rows instead of the 9 × 3 table, FACTORY (4), PLANET SETS (5)
+-- and LIMITED (Star Kun, not counted), each with its name written up the left on a tinted strip. One card per set: the
+-- whole rocket on the left (always the best variant collected), three gems on the right for the variants (blue-white
+-- normal, gold shiny, rainbow super). No NORMAL / SHINY / SUPER switch, no split columns. Progress: the foot bar on PC,
+-- one line right of the title on short screens (height < 520, A06 landscape). Laid out at these sizes and scaled to fit.
 local SetUI = shared:FindFirstChild("SetUI") and require(shared.SetUI)
-local CODEX = { w = 956, h = 612, x0 = 72, col = 97, gap = 14, y0 = 42, row = 138, strip = 460 }
+local CODEX = { cw = 200, ch = 196, gem = 52, gap = 12, cols = 5, label = 34, pad = 8, band = 208, bandGap = 10 }
+CODEX.w = CODEX.label + CODEX.pad + CODEX.cols * CODEX.cw + (CODEX.cols - 1) * CODEX.gap + 8
+CODEX.h = 3 * CODEX.band + 2 * CODEX.bandGap
+local GROUP = {
+	{ key = "factory", name = "FACTORY", color = H("2F8CFF") },
+	{ key = "planet", name = "PLANET SETS", color = H("FF9A2E") },
+	{ key = "limited", name = "LIMITED", color = H("2FD3B4") },
+}
+local GEM = { [0] = ColorSequence.new(H("FFFFFF"), H("7FB6FF")), ColorSequence.new(H("FFF27A"), H("FFB21F")) } -- [2] = rainbow (style.R.RAINBOW)
 local VARIANT = { "shiny", "super" } -- by shiny level (0 = nil)
 local VNAME = { [0] = "", " · SHINY", " · SUPER SHINY" }
 local COND = { [0] = "4 PARTS", "4 SHINY", "4 SUPER" }
@@ -210,6 +223,7 @@ function View:render()
 		share = if portrait then 0.86 else Pages.SPLIT_SIZE[2] })
 	self:glow({}) -- the nodes are rebuilt below
 	for _, child in self.body:GetChildren() do child:Destroy() end
+	if self.header then self.header:Destroy() self.header = nil end
 	local tab, data = self.tab, self.data
 	-- Left: category tabs (red dot = lit and not seen yet), robot sub tabs, card grid
 	local tabs = {}
@@ -244,13 +258,17 @@ function View:render()
 		BackgroundColor3 = R.PANEL:Lerp(Color3.new(), 0.45), BorderSizePixel = 0, ZIndex = 7 }, self.body)
 	new("UICorner", { CornerRadius = UDim.new(0, 12) }, bar)
 	new("UIStroke", { Thickness = 2.5, Color = R.OUT }, bar)
+	-- h = 0: no foot bar (rocket page on short screens), the grid takes the full height
 	local function place(h)
 		bar.Size = UDim2.new(1, 0, 0, h)
-		S.left.Position, S.left.Size = UDim2.new(), UDim2.new(1, 0, 1, -h - 8)
+		bar.Visible = h > 0
+		S.left.Position, S.left.Size = UDim2.new(), UDim2.new(1, 0, 1, if h > 0 then -h - 8 else 0)
 	end
 	place(56)
 	-- D3 (12-13): the rocket page is the U-G3 table (rocketPage → fit(width) returning the foot bar height), not the card grid
+	-- 12-14 (U-G3b B): three grouped rows; on short screens the progress is one line right of the title instead of the bar
 	local codex = if tab == "rocket" and SetUI then self:rocketPage(grid) else nil
+	local function short() return codex ~= nil and self.work.gui.AbsoluteSize.Y < 520 end
 	local layout = if codex then nil else new("UIGridLayout", { CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
 	-- Grid columns: 6 cards a row (robot regular page: egg label column + 4 rarities), phones 4; planets taller
 	local eggRows = robots and self.robotTab == "regular"
@@ -261,7 +279,9 @@ function View:render()
 			width = workspace.CurrentCamera.ViewportSize.X * (if portrait then 0.96 else Pages.SPLIT_SIZE[1]) - 60
 		end
 		if codex then
-			local h = codex(width, grid.AbsoluteSize.Y / Pages.uiScale(grid))
+			local h = codex(width, grid.AbsoluteSize.Y / Pages.uiScale(grid), short())
+			if short() then h = 0 end
+			if self.header then self.header.Visible = h == 0 end
 			if bar.Size.Y.Offset ~= h then place(h) end
 			return
 		end
@@ -440,6 +460,29 @@ function View:render()
 			if shown == i then pop(i, false) else pop(i, true) end
 		end)
 	end
+	-- 12-14 (U-G3b B): rocket page on short screens, one line right of the title: "4/27 · +3%", plus a gift button while a
+	-- node can be claimed (the bar with its nodes is hidden there; the claim show then starts from this button)
+	if codex then
+		local head = new("Frame", { Name = "IndexHeader", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -66, 0, 14),
+			Size = UDim2.fromOffset(320, 34), Visible = short(), ZIndex = 8 }, self.frame)
+		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, head)
+		local line = label(head, ("%d/%d · +%d%%"):format(t.count, t.total, math.round(data.bonus.coin * 100)), 24, nil, { LayoutOrder = 2,
+			Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, TextScaled = false, TextWrapped = false, ZIndex = 9 })
+		local ready = t.claimed + 1
+		if states[ready] == "ready" then
+			local gift = new("TextButton", { Name = "Claim", Text = "", AutoButtonColor = false, LayoutOrder = 1, Size = UDim2.fromOffset(34, 34),
+				BackgroundColor3 = R.GOLD, BorderSizePixel = 0, ZIndex = 9 }, head)
+			new("UICorner", { CornerRadius = UDim.new(1, 0) }, gift)
+			new("UIStroke", { Thickness = 3, Color = R.OUT }, gift)
+			local img = R.icon(gift, "gift")
+			img.AnchorPoint, img.Position, img.Size, img.ZIndex = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromScale(0.72, 0.72), 10
+			Pages.tap(gift, function() self:claim(ready) end)
+			if short() then self.progress.nodes[ready] = { frame = gift, img = img } end
+		end
+		if short() then self.summary = line end
+		self.header = head
+	end
 	self:glow(states)
 end
 
@@ -472,52 +515,120 @@ function View:codexModel(parent, col, v, state, owned)
 	vp.Size, vp.ZIndex = UDim2.fromScale(1, 1), parent.ZIndex
 	return vp
 end
--- D3: builds the rocket table in the grid; returns fit(width) → foot bar height
+-- 12-14 (U-G3b B): one card of the rocket page. ids[v + 1] = the card id of variant v (0 normal, 1 shiny, 2 super). The card
+-- shows the best variant collected (or the normal one while none is); the gems on the right show which variants are
+-- collected. Tapping the card opens the detail of the variant on show, tapping a gem the detail of that variant.
+function View:variantCard(parent, col, ids, part, skin)
+	local C = CODEX
+	local box = new("Frame", { Name = col.key, BackgroundTransparency = 1, Size = UDim2.fromOffset(C.cw, C.ch), ZIndex = parent.ZIndex + 1 }, parent)
+	local function stateOf(v)
+		if self:lit("rocket", ids[v + 1]) then return "own" end
+		return if col.lock then "lock" else "dim"
+	end
+	local best
+	for v = 0, E.SHINY_LEVELS do if stateOf(v) == "own" then best = v end end
+	local v = best or 0
+	local st = stateOf(v)
+	local owned = Index.cardOwned(ids[v + 1], part, skin)
+	local cc = SetUI.codexCard(box, C.cw - C.gem, C.ch)
+	cc.frame.Name = "Card"
+	cc:set({ tier = col.tier, state = st, variant = VARIANT[v], name = if st == "lock" then "" else col.name,
+		sub = if st == "lock" then "REACH " .. col.lock elseif st == "dim" then (col.cond or COND[0]) else nil })
+	-- the rocket gets the card's height down to the name (codexCard's view is the top 66 %; its name font is 15.5 % of the
+	-- card width, the sub line above the name only shows while not collected)
+	local fs = math.max(11, math.floor((C.cw - C.gem) * 0.155))
+	cc.view.Position = UDim2.fromOffset(5, 6)
+	cc.view.Size = UDim2.new(1, -10, 1, -(if st == "own" then fs + 14 else 2 * fs + 20))
+	if st ~= "lock" and not col.limited then self:codexModel(cc.view, col, v, if st == "own" then "lit" else "collect", owned) end
+	local function open(gv)
+		if col.limited then return end -- Star Kun: event only until stage E (no model, no parts), no detail yet
+		self:rocketDetail(col, gv, stateOf(gv), Index.cardOwned(ids[gv + 1], part, skin))
+	end
+	cc.onClick = function() open(v) end
+	-- gems: blue-white normal, gold shiny, rainbow super; collected = coloured dot + green tick, not yet = dim dot, locked = lock
+	local gems = new("Frame", { Name = "Gems", BackgroundTransparency = 1, Position = UDim2.fromOffset(C.cw - C.gem + 6, 0), Size = UDim2.new(0, C.gem - 6, 1, 0),
+		ZIndex = box.ZIndex + 1 }, box)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, VerticalAlignment = Enum.VerticalAlignment.Center, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }, gems)
+	for gv = 0, E.SHINY_LEVELS do
+		local gst = stateOf(gv)
+		local gem = new("TextButton", { Name = "Gem" .. gv, Text = "", AutoButtonColor = false, LayoutOrder = gv, Size = UDim2.fromOffset(C.gem - 8, 26),
+			BackgroundColor3 = Color3.fromHex("141836"), BorderSizePixel = 0, ZIndex = gems.ZIndex + 1 }, gems)
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }, gem)
+		local edge = new("UIStroke", { Thickness = 2.5, Color = R.OUT, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, gem)
+		if gst == "lock" then
+			edge.Transparency = 0.4
+			local lock = R.icon(gem, "lock")
+			lock.AnchorPoint, lock.Position, lock.Size, lock.ZIndex = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(16, 16), gem.ZIndex + 1
+			lock.ImageTransparency = 0.3
+		else
+			local dot = new("Frame", { Name = "Dot", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0), Size = UDim2.fromOffset(18, 18),
+				BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = if gst == "own" then 0 else 0.65, BorderSizePixel = 0, ZIndex = gem.ZIndex + 1 }, gem)
+			new("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+			new("UIGradient", { Color = GEM[gv] or R.RAINBOW or GEM[1], Rotation = 45 }, dot)
+			if gst == "own" then
+				local tick = label(gem, "✓", 16, R.GREEN, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(18, 18),
+					TextScaled = false, ZIndex = gem.ZIndex + 2 })
+				tick.TextXAlignment = Enum.TextXAlignment.Center
+				edge.Color = if gv == 1 then R.GOLD elseif gv == 2 then Color3.fromHex("FF9AD6") else Color3.fromHex("9CC8FF")
+			end
+		end
+		self.work.pages.tap(gem, function() open(gv) end)
+	end
+	return box
+end
+-- 12-14 (U-G3b B): builds the three grouped rows in the grid; returns fit(width, height, short) → foot bar height
 function View:rocketPage(grid)
-	local holder = new("Frame", { Name = "Codex", BackgroundTransparency = 1, Size = UDim2.fromOffset(CODEX.w, CODEX.h), ZIndex = 7 }, grid)
-	local root = new("Frame", { Name = "Table", BackgroundTransparency = 1, Size = UDim2.fromOffset(CODEX.w, CODEX.h), ZIndex = 7 }, holder)
+	local C = CODEX
+	local holder = new("Frame", { Name = "Codex", BackgroundTransparency = 1, Size = UDim2.fromOffset(C.w, C.h), ZIndex = 7 }, grid)
+	local root = new("Frame", { Name = "Rows", BackgroundTransparency = 1, Size = UDim2.fromOffset(C.w, C.h), ZIndex = 7 }, holder)
 	local scale = new("UIScale", {}, root)
 	local part, skin = {}, {}
 	if self.w then part, skin = Index.held(self.w) end
-	for v = 0, E.SHINY_LEVELS do
-		local tag = SetUI.rowTag(root, VARIANT[v])
-		tag.Position = UDim2.fromOffset(0, CODEX.y0 + v * CODEX.row + 52)
-	end
-	for i, col in self:rocketCols() do
-		local x = CODEX.x0 + (i - 1) * CODEX.col + (if col.set then CODEX.gap else 0)
-		SetUI.colHead(root, col.name, col.tier).Position = UDim2.fromOffset(x, 0)
-		for v = 0, E.SHINY_LEVELS do
-			local id = col.key .. "_" .. v
-			local lit = self:lit("rocket", id)
-			local st = if lit then "own" elseif col.lock then "lock" else "dim"
-			local owned = Index.cardOwned(id, part, skin)
-			local cc = SetUI.codexCard(root)
-			cc.frame.Name = id
-			cc.frame.Position = UDim2.fromOffset(x, CODEX.y0 + v * CODEX.row)
-			cc:set({ tier = col.tier, state = st, variant = VARIANT[v], name = if st == "lock" then "" else col.name,
-				sub = if st == "lock" then (if v == 0 then "REACH " .. col.lock else "") elseif st == "dim" then COND[v] else nil })
-			if st ~= "lock" then self:codexModel(cc.view, col, v, if lit then "lit" else "collect", owned) end
-			cc.onClick = function() self:rocketDetail(col, v, st, owned) end
+	local cols = self:rocketCols()
+	local rows = { factory = {}, planet = {}, limited = {} }
+	for _, col in cols do table.insert(if col.set then rows.planet else rows.factory, col) end
+	table.insert(rows.limited, { key = "s_kun", name = "STAR KUN", full = "STAR KUN", tier = "limited", limited = true, cond = "EVENT",
+		ids = Index.ROCKET_LIMITED })
+	for g, group in GROUP do
+		local y = (g - 1) * (C.band + C.bandGap)
+		local band = new("Frame", { Name = group.name, BackgroundColor3 = group.color, BackgroundTransparency = 0.88, BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(C.w, C.band), ZIndex = 7 }, root)
+		new("UICorner", { CornerRadius = UDim.new(0, 14) }, band)
+		new("UIStroke", { Thickness = 2, Color = group.color, Transparency = 0.6 }, band)
+		-- the group name up the left, on a stronger strip of the group colour
+		local strip = new("Frame", { Name = "Strip", BackgroundColor3 = group.color, BackgroundTransparency = 0.6, BorderSizePixel = 0,
+			Size = UDim2.new(0, C.label, 1, 0), ZIndex = 8 }, band)
+		new("UICorner", { CornerRadius = UDim.new(0, 14) }, strip)
+		local name = label(strip, group.name, 17, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(C.band - 16, 24),
+			Rotation = -90, TextScaled = false, ZIndex = 9 })
+		name.TextXAlignment = Enum.TextXAlignment.Center
+		for i, col in rows[group.key] do
+			local ids = col.ids
+			if not ids then
+				ids = {}
+				for v = 0, E.SHINY_LEVELS do ids[v + 1] = col.key .. "_" .. v end
+			end
+			local card = self:variantCard(band, col, ids, part, skin)
+			card.Position = UDim2.fromOffset(C.label + C.pad + (i - 1) * (C.cw + C.gap), (C.band - C.ch) / 2)
+		end
+		if group.key == "limited" then
+			-- not counted in the progress (the 27 cards are the factory and planet rows)
+			local note = label(band, "EVENT ROCKETS · NOT COUNTED", 18, group.color, { AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, C.label + C.pad + C.cw + C.gap + 6, 0.5, 0), Size = UDim2.fromOffset(420, 26), TextScaled = false, ZIndex = 9 })
+			note.TextXAlignment = Enum.TextXAlignment.Left
 		end
 	end
-	-- limited row: Star Kun, not counted; event only until stage E (no model yet)
-	local strip = SetUI.limitedStrip(root)
-	strip.frame.Position, strip.frame.Size = UDim2.fromOffset(0, CODEX.strip), UDim2.fromOffset(CODEX.w, 148)
-	strip:set({ name = "STAR KUN", tags = { "Event only", "Not counted" }, title = "STAR KUN EVENT", lines = { "Coming with the Star Kun event" } })
-	for v, id in Index.ROCKET_LIMITED do
-		local cc = SetUI.codexCard(strip.cards)
-		cc.frame.Name, cc.frame.LayoutOrder = id, v
-		local lit = self:lit("rocket", id)
-		cc:set({ tier = "limited", state = if lit then "own" else "dim", variant = VARIANT[v - 1], name = "STAR KUN", sub = if lit then nil else "EVENT" })
-	end
-	-- whole table on screen when it fits; short screens (phones) keep the scale at 0.6 or more (width allowing) and scroll down
-	return function(width, height)
-		local wide = (width - 22) / CODEX.w
-		local s = math.clamp(math.min(wide, math.max((height - 16) / CODEX.h, 0.6)), 0.3, 1.4)
+	-- PC: the whole page on screen (width and height), centred across. 12-14 (producer, option a): short screens (A06
+	-- landscape) fit the width only and the grid scrolls down (LIMITED below the fold); fitting the height there left
+	-- 40 px cards and 12 px gems
+	return function(width, height, short)
+		local wide = (width - 22) / C.w
+		local s = math.clamp(if short then wide else math.min(wide, (height - 8) / C.h), 0.25, 1.4)
 		scale.Scale = s
-		holder.Size = UDim2.fromOffset(math.floor(CODEX.w * s), math.floor(CODEX.h * s))
-		holder.Position = UDim2.fromOffset(math.max(0, math.floor((width - 22 - CODEX.w * s) / 2)), 0)
-		return math.clamp(math.floor(128 * s / 3), 46, 64)
+		holder.Size = UDim2.fromOffset(math.floor(C.w * s), math.floor(C.h * s))
+		holder.Position = UDim2.fromOffset(math.max(0, math.floor((width - 22 - C.w * s) / 2)), 0)
+		return math.clamp(math.floor(C.ch * s / 3.2), 46, 64)
 	end
 end
 -- D3: card detail (SetUI.detail) over the page, scaled down to fit short screens; closes on its X or the next render

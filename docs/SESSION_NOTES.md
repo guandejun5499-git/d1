@@ -1250,3 +1250,117 @@ Stage 2 also covers the Roblox port: server-authoritative rolls, Δv and payouts
     - 12-13 [逻辑] A 引力弹弓逻辑本地写完（开关 Economy.SLING_ON 默认关），未进 Studio、单测未跑、未提交；明细见 M2_逻辑开发清单。只上 A 的经济：建议 7% 下调等 C 一起生效。
     - 12-13 [逻辑] 每圈基础金币下调 7% 现在生效（制作人定，不挂弹弓开关）：Economy.PLANETS[*].base 100 / 200 / 400 / 800 / 1600 / 3200 → 93 / 186 / 372 / 744 / 1488 / 2976，m2_economy.py 同步；单测 Performance（coins 列）、Settle（A–D 手算值）、Kun（光球金币）按新值改。注意：首航「普通接住」从 200 变 193，比月球蛋 200 少 7（好的首航照样够）。本地已改，未进 Studio、未跑单测、未提交。
     - 12-14 [逻辑] 交接补充（HANDOFF_12-14 没写到的）：月球改回 100 时，除了 Kun 单测，还要一起改回 Performance（1111 / 1211 / 1131 三行的 coins）、Settle（A 的 lap / dust / total，B 的月球掠过门，C 的 floor / mult / leave，D 的 93 / 193），以及 tools/economy/m2_economy.py 的月球 base；这些值是按月球 93 在 Python 里算的，改回 100 要重算。interstellar_report.md 的数字是下调前跑的。给美术的弹弓接口在共享笔记 logic_A_slingshot_interface.md。邻居（HarborView）也接了 unsling / showTime。
+- 12-14 [逻辑] A 弹弓 + 金币下调进 Studio（studio_id d302dc80…）：
+  - 月球基础改回 100（制作人定：首航普通接住 100 + 100 = 200，正好一个月球蛋），火星起 −7%（186 / 372 / 744 / 1488 / 2976）。Performance、Settle、Kun 单测和 m2_economy.py 跟着重算。
+  - 同步 Economy、Rules、HomeSession、FirstFlight、HarborView，五个脚本和本地逐字节一致（LF 哈希）。
+  - Edit 里跑单测 Performance（10）、FlightRules、Settle（4）、Sling、Kun 全过。
+  - 新增：FirstFlight 从 GET READY 到落地（ready / charge / launch / flight / landing）关掉角色跳跃（Humanoid:SetStateEnabled(Jumping)），回到发射台恢复。按空格 HOLD 不再起跳。
+  - SLING_ON 临时打开实飞海王星（2451）：
+    - 掠过门 1 按住 0.42 s → PERFECT，缩 0.353 s；
+    - 门 2 点按 0.10 s（时机在完美窗口内）→ GREAT，缩 0.241 s；
+    - 门 3 按住 0.35 s → PERFECT，缩 0.880 s；
+    - 门 4 按住 0.25 s → GREAT，缩 0.396 s；
+    - 门 5 按住 0.42 s → PERFECT，缩 1.155 s；
+    - 和单测预测一致，全程短 3.03 s。入轨门和绕圈照旧判定，接住 great，结算正常。
+    - 飞行中起跳 0 次，角色高度不变。镜头在缩短的那几段明显加速，缩短落地时没有跳帧。
+    - 新手第一次的加宽窗口：服务器给了 slingFirst。
+  - 测完 Studio 的 SLING_ON 改回 false（和本地一致），没保存、没提交。
+  - 没验到：快放的实际观感（screen_capture 拍不到客户端），需要人在 Studio 里看；按住 0.25 s 那门的 GREAT 不能 100% 排除时机偏差（判定时刻离门 +0.25 左右）。
+- 12-14 [逻辑] 套装方案 5.2 归逻辑的 4 条，本地写完（没进 Studio、单测没跑、没提交）。接口写在共享笔记 logic_roll_pads_5_2_interface.md：
+  - 第 1 条：买下后台子回 idle，不显示 SOLD。改了 WorkshopView 的 offers / setPiecePad，HarborView 的 showPads / neighbourSetPad。首航礼物台照旧。
+  - 第 2 条：HarborView 同时最多 2 个邻居家园播揭晓（REVEAL_MAX）。
+    - 低画质（存档画质 1–3，或「自动」时平均帧率 < 40）只播第 1 排，并传 opts.noMythicBeam（美术接）。
+    - 5 个邻居同时 Roll 的 A06 性能实测待 Studio。
+  - 第 4 条：落定时台上有正在追的那套 →「MARS SET PIECE!」1.5 s（Notice:tell 加 hold 参数），并调 chip:bump(slots)（美术接）。
+  - 第 7 条：chip:set 的数据加 slots[slot] = {state = owned / pad / none, price, shiny, k}。
+    - 点槽位走 chip.onSlot(slot)：调 PartPad.flashSet(pad)（美术接），引导箭头指那座台 3 s。
+    - 新纯函数 Workshop.chasePads(w)，单测加在 tests/Workshop.lua 末尾。
+  - 12-14 [逻辑] 按美术笔记（美术_12-14_弹弓WARP_5.2_给逻辑.md）：Workshop.revealSettle 里史诗的 +0.3 s 去掉（RollReveal EPIC_PAUSE = 0），传说 +0.45 s 不变；买下传 idle 已在第 1 条里做了。本地已改，待同步。
+  - 12-14 [逻辑] 按制作人审 U-G5 改第 7 条：点胶囊槽位不再给指引（去掉引导箭头和 PartPad.flashSet）。「已拥有」按 Index.held 算（背包、组装舱、台上火箭穿着的），和台上 / 本次 Roll 无关；卖掉最后一件、而且没穿着时才回到「台上有」或「暗」。保留「MARS SET PIECE!」1.5 s、chip:bump、槽位状态和价格。本地已改，待同步。
+- 12-14 [逻辑] 换账号续做（总控派）：
+  - 价格卡 NEW 字段（美术笔记「美术_12-14_价格卡NEW字段_给逻辑.md」）：WorkshopView:setPiecePad 给套装件台的 Parts.setState 加 st.new = 玩家还没拥有这件。判定是新的纯函数 Index.ownsPiece(w, slot, set[, skin])（Index.held：背包、组装舱、台上火箭穿着的，任意闪光等级），胶囊槽位的 owned 也改用它，两边同一套判定。邻居（HarborView.neighbourSetPad）不传。
+  - 已同步 Studio，逐字节一致（LF）：Index 9728 / 399590775、WorkshopView 81715 / 505052781。
+  - 单测：tests/Index.lua 末尾加 ownsPiece 8 条，Edit 里单独跑通过。**tests/Index.lua 原有断言已过期**：第 17 行还按火箭图鉴 18 张写，D3 之后是 27 张，整份跑会在这里失败（和这次改动无关，没修）。
+  - A06 横屏性能（设备模拟 705×338，画质 Level 10 / 存档 5 档 → 不算低画质，后排全开；服务器给 Home_1–5 同时写 4 排的 Roll 活动，含传说、超级闪光、套装件；REVEAL_MAX = 2；镜头放在看得到 1、2 号家园的位置）：
+    - 空闲：13.7 fps，平均 72.9 ms，最差 86 ms；开着的粒子 720，Beam 906，实例约 36,700。
+    - 5 家同时 Roll，揭晓那 1.6 s 窗口：13.5 fps，平均 74.3 ms，最差 100.5 ms；粒子最多 792（+72），实例最多 36,841（+130）。
+    - 揭晓带来的额外开销很小，帧率低主要是这台电脑本身（模拟器只改分辨率，不模拟手机 GPU / CPU），离 30 fps / 33 ms 的标准差得远，结论要等真机。
+    - 美术的 RollReveal 在 Studio 里还没读 noMythicBeam，神话光柱照旧会出，测的是比正式版更重的情况。
+    - 没验到：截图里看不清邻居台上的揭晓和传说 / 神话光柱（距离远、揭晓只有 1.2 s），只从粒子数 +72 推断揭晓播了。
+  - 收工：Play 已停，模拟器回电脑视图，_ShowFX、测试克隆都没留，相机复位。Studio 未保存，git 未提交。
+- 12-14 [逻辑] 追套胶囊「美术 Play 里不显示」排查（制作人「先让逻辑查」，总控派）：**不是 bug，是测试路径没满足显示条件**。
+  - 显示条件（WorkshopView 第 409–411 行）：不在演出 / 面板中、飞过至少一次、站在 Roll 区（台子的 Prompt 范围内或 FREE ROLL 的范围内），并且**已开放的套装数 > 0**。开放取决于 maxDest：到过火星才开放火星套装。
+  - 美术的路径 testChase mars + testForceSkin 不改 maxDest，新存档只到过月球，开放数 0，所以胶囊一直藏着。复现：testSkipGuide + testChase mars、站在 Roll 按钮旁 → 隐藏；改成 testDest 2（TEST 面板 REACH MAR）→ 立刻滑出「CHOOSE A SET」。
+  - 真实流程（PC 视图）：REACH MAR → 站到 Roll 区 → 点胶囊 → CHOOSE A SET 弹窗点 MARS → 胶囊变「CHASING MARS」→ FREE ROLL。三态都在画面上：台上有（白圈 + 1,500 价格）、暗（这次 Roll 没出的部位）、已拥有（在台上 BUY 机头后，机头槽位绿底 ✓）。落定时「MARS SET PIECE!」在按下后 2.19 s 出现，胶囊位置在 2.21 s 跳一下（chip:bump）。控制台无报错。
+  - 没改代码。可选：testChase 顺带把 maxDest 提到那套的星球，测试时就不用再点 REACH（测试命令，要不要改等总控说）。
+  - 注意：脚本里发 work 命令要带当前 revision，带 0 会被服务器回「UPDATED · TRY AGAIN」拒掉。
+  - 收工：Play 已停，无 _ShowFX / 克隆，模拟器是电脑视图，相机复位。Studio 未保存，git 未提交。
+\n- 12-14 [逻辑] 总控 4 项（制作人定）：
+  1. `tests/Index.lua` 按现行规则改：火箭 27 张；节点 6/27 = 22% 未到 25%、7/27 到 25%；飞行不再点亮火箭卡（rocketModels 关闭），改测 noteSets（4 件套装 / 原厂 4 件按闪光等级点亮）。Edit 里整份跑通：{planet 4, robot 2, bonus 0.18}。
+  2. 木星改为先演出、后横幅（WorkshopView:revealPlanet），和其他星球一致。Play 实测（testKit jupiter = 装好上台）：木星演出 8.50 s 开始（相机 Scriptable），13.11 s 结束，「JUPITER IN RANGE!」同一帧（13.11 s）出现。随后实飞：5.5 s TO JUPITER!，2 圈；落地领结算后出 U19「JUPITER UNLOCKED!」和星图「NEW PLANET · JUPITER」，没有重复演出。
+  3. 机器人图鉴 REGULAR 页每行 5 张（IndexView）：去掉蛋列（蛋名本来就在卡上）；卡宽不到原布局 85% 的屏幕退回原布局（竖长屏 4 张；宽屏原来是蛋列 + 4）。实测：
+     - PC 视图 942×996：5 张只有约 79%，退回每行 4 张，卡 207×227；
+     - A06 横屏 705×338：每行 5 张，卡 149×163，和原来的「蛋列 + 4」一样大，名字、价格没有被裁。
+  4. 星图 RECENT（StarMap.renderRecent）：矮屏（高 < 520，和紧凑卡同一判断）显示最近 5 条，PC 保持 10 条；格子大小和字号不变。实测：PC 显示 10 条；A06 显示 5 条，格子 28×23 px（面板整体缩放 0.41）。
+  - 截图在共享笔记目录 `12-14_logic_starmap_recent_{PC,A06}.jpg`、`12-14_logic_robot_regular_{PC,A06}.jpg`。星图截图用面板的克隆、塞了 10 条假记录，只看布局，没动存档。
+  - 同步：WorkshopView LF 81821 / 312547438；StarMap 45111 / 426264107；IndexView 31917 / 623995629。三个文件 Studio 和本地一致。
+  - 收工：Play 已停，无 _ShowFX / 克隆，模拟器是电脑视图，相机复位。Studio 未保存，git 未提交。
+  - 更正（总控 12-14 定）：第 3 项**保持现状不改**（「蛋列 + 4 张」每行一种蛋，分组最清楚）。本地 IndexView 已还原（LF 31240 / 96752794），机器人页截图已从共享目录删掉；Studio 里的 IndexView 还是 5 列版本，等总控把 Studio 交回来再还原。
+  - 12-14 [逻辑] 总控收回 Studio 后再交回：IndexView 已在 Studio 还原，字节核对 31240 / 96752794，和改动前、本地一致（机器人 REGULAR 页仍是横屏「蛋列 + 4」、竖长窗口 4 张）。没有另开 Play 看 A06：脚本和改动前逐字节相同，布局就是原来的。`_StarMapPreview`：整个 DataModel 按名字搜不到（名字含 preview / starmap 的只有 HoloPreview、StarMap、StarMapFX 和调试器条目），也没有脚本引用这个名字，所以没删任何东西。收工：没开 Play，模拟器是电脑视图，相机复位，未保存、未提交。
+- 12-14 [逻辑] 总控派：关星鲲巡游，查高品级揭晓特效。
+  1. **星鲲巡游总开关** `E.KUN.enabled = false`（Economy），KunEvent.step 读它：关掉时不排全服定时场，也不给新玩家保底场；已经预告的场次照常跑完，TEST 面板手动触发（Event.test）仍可用。代码都保留。tests/Kun 加了 `assert(K.enabled==false)`，其余光球 / 奖励规则照测。Play 等过首个触发时刻的结果见下一条。
+  2. **揭晓特效没看到，根因在美术 RollReveal（没改，报总控）**：第 389 行 `p.chargeAt + (j - 1) * 0.15`（史诗台的慢闪）。12-14 把 `RR.EPIC_PAUSE` 改成 0 之后，史诗台不再设 `chargeAt`，这里变成 nil + 数字。只要一次 Roll 里有一台史诗（品级 4）部件，RR.prepare 就报错：整次揭晓不播，客户端卡在演出中，Roll 提示消失，要重进才恢复。用强制史诗（testForceTier 4）稳定复现。
+     - 不是概率问题，也不是传参或低画质：避开史诗台后四种都播了（PC 视图，渲染画质 Level 10）：
+       - 传说：testForceTier 5，部件台品级 5（第一 Roll 的赠送油箱除外）；
+       - 神话：testForceSet neptune，4 台都是海王星套装件（品级 6），3.75 s 生成 MythicPillar；
+       - 闪光：品级 3 + 闪光 1，4 台都是闪光 1；
+       - 超级闪光：品级 5 + 闪光 2，1.76 s 弹出 SuperShinyFX。
+     - 自家揭晓不传 noMythicBeam（只有邻居低画质时传），画质降级不影响自己家。
+     - 这次 Studio 窗口没有渲染（截图超时 / 全白），所以没有画面截图，只靠生成的特效物件和数据确认。
+  3. **新测试指令**（只在 Studio：HomeSession 的 testing 名单，非 Studio 回 STUDIO ONLY；按钮在 TEST 面板）：
+     - `testForceTier`（value 2–5）：下一次 Roll 所有部件台都是这个品级；按钮「NEXT: LEGEND PARTS」。
+     - `testForceSet`（slot = 套装）：追这套并让下一次 Roll 每台都掉这套；按钮「NEXT: MYTHIC SET」= 海王星。
+     - 原有的「NEXT: SHINY」「NEXT: SUPER」照旧。在 RR 修好之前，测闪光最好同时开强制品级，避开史诗台。
+  - 同步：Economy 17759 / 722659343；Workshop 43405 / 544625670；KunEvent 5113 / 495409125；HomeSession 29555 / 618946267；WorkshopView 82305 / 715411101。全部和本地一致。tests/Kun 本地 3387 字节。
+  - 星鲲开关 Play 实测：进服后等了 670 s（服务器已开 683 s），超过全服第一场（540 s）和新玩家保底场（600 s），一条 kun 消息都没收到，场景里也没有星鲲物件。收工：Play 已停，无 _ShowFX / 克隆，模拟器是电脑视图，相机复位，未保存、未提交。
+- 12-14 [逻辑] 补记（额度用完前那一段，studio_id d302dc80…）：
+  - 同步 Workshop、WorkshopView、HarborView、Notice、FirstFlight（5.2 第 1/2/4/7 条、revealSettle 史诗 0、买下传 idle），和本地逐字节一致；美术刚同步的 FlightShow、FlightCamera、RollReveal、PartPad、SlingshotDemo 没碰。之后 d1-logic 会话又改过 WorkshopView，以下面的条目为准。
+  - 单测 Workshop、Performance（10）、FlightRules、Settle（4）、Sling、Kun（48）全过。tests/Workshop.lua 修了两处过期断言（和 5.2 无关）：升级幸运前设 maxDest = 6（a28c917 起幸运要到火星才开放）；W.odds 期望值按 12-11 制作人定的史诗 4.5、传说 0.8 改。
+  - PC 视图 Play：买下台子 → State 直接 Idle，卡上只剩部位名，没有 SOLD（套装台、部件台都试了）；追火星 + 强制套装 Roll →「MARS SET PIECE!」在按下后 2.16 s 出现、显示约 1.46 s；槽位数据：机头买下后 owned，之后普通 Roll 仍是 owned，其余按台上有没有显示 pad $1500 / none。
+  - PC 性能（5 个 NPC 邻居同时 4 排 Roll，含传说、超级闪光、套装件，REVEAL_MAX = 2，画质 Level 10，镜头在广场中心、离 5 家都 116–134）：空闲 14.6 fps / 68 ms；5 家同时 Roll 10.2 fps / 平均 98 ms、p95 133 ms、最差 166 ms，实例 37.0k → 43.7k，开着的粒子 758 → 920，Beam 906 → 1276；揭晓后 80 台静止报价 11.9 fps / 84 ms。Studio 本身基线就低，看增量：+30 ms，静止的 80 台占约一半。noMythicBeam 那时美术还没接，神话光柱照出，测的是比正式版重的情况。
+- 12-14 [逻辑] 图鉴 INDEX 火箭页按 U-G3b B 版重排（制作人改过：三排分组），只改本地 IndexView，**没进 Studio、没跑、没提交**：
+  - 三排：FACTORY 4 张、PLANET SETS 5 张、LIMITED（星鲲 1 张，「EVENT ROCKETS · NOT COUNTED」，不算进度）；排名竖写在左边色条上（蓝 / 橙 / 青绿）。
+  - 一套一张卡：左边整箭（SetUI.codexCard，view 拉高到名字上方），始终显示收到的最好版本；右边 3 颗宝石（蓝白原版 / 金闪光 / 彩虹超级闪光），已收到 = 彩点 + ✓，没收到 = 暗点，锁 = 小锁。
+  - 点卡弹 SetUI.detail（卡上那个版本）；点宝石弹那个版本的 detail。星鲲不弹。锁卡照旧锁 + REACH 星球。
+  - 进度：PC 底栏不变；矮屏（HUD 高 < 520）底栏隐藏，标题右边一行「4/27 · +3%」，有可领节点时前面加金色礼物按钮（矮屏也能领）。
+  - 设计尺寸 1098 × 644，按网格宽高取小缩放，一屏放下不滚动。IndexRocket 不用改（最多 9 个 ViewportFrame，原来 27 个）。
+  - 接口和美术可选项写在共享笔记 logic_index_rockets_B_layout.md。
+  - 本地只做了括号 / 块配对检查（没有 Luau 编译器），要等同步进 Studio 才能确认能跑；验证计划：PC 视图看三排、卡和宝石状态、点卡 / 点宝石弹窗、领取；A06 横屏只看排版。
+- 12-14 [逻辑] U-G5b 横幅配合（制作人同意美术建议，共享笔记「美术_12-14_U-G5b横幅_给逻辑.md」）：WorkshopView Roll 落定时，SetUI.BANNER = true 且台上有追的那套 → 不发「MARS SET PIECE!」（横幅就是这句，也不发 PARTS REVEALED）；同一次出了新传说 → 传说那句照发，矮屏（高 < 520，和横幅同在 y 72）延后 SetUI.BANNER_HOLD + 0.4 s（约 3.4 s）再发，PC 立即发。BANNER 关着时照旧。本地已改，和 IndexView 一起待同步验证。
+- 12-14 [逻辑] 胶囊槽位直接买（制作人定，推翻 U-G5「不在胶囊上买」），本地写完，没进 Studio、单测没跑、没提交：
+  - Workshop.apply 新 op「buySlot」（slot = 部位，arg = 套装）：套装必须是正在追的那套（否则 SET CHANGED）；已拥有（Index.ownsPiece）→ ALREADY OWNED；服务器用 Workshop.chasePads 自己找台（这一部位最便宜、同价取前排 = 胶囊显示价格的那座），找不到 → NOT ON A PAD；然后直接走 "buy"（同一套价格 / 金币 / 已卖校验，钱不够照旧「NEED x MORE COINS」）。Workshop 新 require Index（Index 只依赖 Economy，无循环）。
+  - HomeSession：buySlot 要求站在 Roll 按钮或任意一座台 26 格内（胶囊只在 Roll 区显示），否则 GET CLOSER；揭晓中同 buy 拒 REVEALING；成功后 public 同步，邻居那座台回 idle。背包没有上限，不存在「背包满」。
+  - WorkshopView：chip.onSlot(slot) → View:buySlot（台上有、未拥有才发；一次一个请求 + 每 0.5 s 一次）；回包按 buy 处理（台子 idle、BOUGHT 提示、胶囊刷新）；可选美术钩子 chip:busy / bought / failed。失败理由照旧走提示条。
+  - 单测 tests/Workshop.lua 加 buySlot：成功（挑便宜的那座）、钱不够（不扣钱、revision 不变）、台上没有、已拥有、套装不对、部位不对、只剩贵的那座时买贵的。
+  - 美术接口：共享笔记 logic_chip_slot_buy_interface.md（onSlot 必须接，busy / bought / failed 可选）。
+- 12-14 [逻辑] 胶囊买改二次确认（制作人定，只在客户端）：WorkshopView 第一下点亮着的槽位 → chip:confirmShow(slot, price) 弹「BUY 1,500」气泡；再点气泡（onConfirm）或同一槽位 → confirmOk + 发 buySlot；3 s 超时、点胶囊图层外、点胶囊本体、胶囊隐藏、那件没了 / 套装换了 / 又 Roll → confirmCancel；点别的亮槽位换气泡；价格变了重新 confirmShow。服务器不变。美术接口更新在共享笔记 logic_chip_slot_buy_interface.md（onSlot / onConfirm / confirmShow / confirmCancel 必须接）。
+- 12-14 [逻辑] Studio 同步 + 验证（总控交接 Studio，美术 SetUI 64222 / 567539371 未动）：
+  - 同步 IndexView 39112 / 719906377、WorkshopView 87954 / 59376369、Workshop 44345 / 404256682、HomeSession 30424 / 658780193，Studio 与本地逐字节一致，均能编译。
+  - 同步中发现并修好：HomeSession transact 的参数检查只收数字，buySlot 的套装名（字符串）会被直接丢掉、客户端一直 busy → 改为 buySlot 允许字符串；buySlot 站位分支里非法参数从「静默 return」改成回 error（UNKNOWN SLOT），客户端不会卡 busy。HomeSession 行尾统一 CRLF。
+  - 单测 9 项全过（Performance 10、FlightRules、Settle 4、Sling、Workshop 含 buy from the chip、Index、Robots、Kun、StarLog）；测试模块用完已删。
+  - PC Play：图鉴火箭页三排（FACTORY 4 / PLANET SETS 5 / LIMITED 星鲲 1）、宝石状态和授予的套装一致，卡显示最好版本（火星 SHINY）；点卡弹「MARS SET · SHINY · COLLECTED」，点超闪宝石弹「MARS SET · SUPER SHINY · Own all 4 parts as SUPER SHINY」；PC 底栏节点领取 +3%。
+  - PC Play 横幅：testForceSet mars + Roll，2.19 s 出横幅「MARS SET PIECES!」3 件；提示条没出「MARS SET PIECE!」，也没出 PARTS REVEALED。
+  - PC Play buySlot（脚本直接发请求）：nose 买下扣 1500、PartPad_1 回 Idle、邻居 Activity event=buySlot sold.nose=[true]（HarborView 非 roll 事件走 showPads，台子 idle）；同一 revision 连发两次 → 第二次 TOO FAST，只扣一次；0 金币 → 提示条「NEED 1,500 MORE COINS」，台子不动；tank（礼物台）→ NOT ON A PAD；别的套装 → SET CHANGED；离开 Roll 区 → GET CLOSER。客户端 busy 锁 / 0.5 s 节流 / 二次确认气泡没法从脚本点（要美术接 chip.onSlot 后实点）。
+  - A06 横屏（705 × 338，GUI 705 × 280）：底栏隐藏，标题右边「8/27 · +0%」+ 金色礼物按钮，点礼物领取 → +3%、礼物消失；标题、标题行、关闭按钮不重叠。**问题**：整页按高度缩放到 0.27，三排只有 293 × 172 px，卡约 40 × 52 px，宝石约 12 × 7 px，看不清、点不准。待制作人定改法。
+  - 设备模拟器已复位，相机已复位；Studio 未保存，git 未提交。
+- 12-14 [逻辑] 图鉴火箭页矮屏改法 a（制作人选）：IndexView rocketPage 的 fit 多一个 short 参数；矮屏（HUD 高 < 520）只按宽度缩放（A06 约 0.49，卡约 98 × 96、宝石约 22 × 13），网格本来就是纵向 ScrollingFrame（AutomaticCanvasSize Y），所以往下滚动看 PLANET SETS 下半和 LIMITED；PC 不变（仍按宽高取小、整页放下）。本地 LF 39378 / 957579933，未进 Studio，等排同步后 A06 横屏验排版和滚动。
+- 12-15 [逻辑] 同步 IndexView 39378 / 957579933（矮屏按宽缩放 + 滚动），Studio 与本地一致；美术 SetUI 74753 / 12022981 未动。
+  - A06 横屏（705 × 338，GUI 705 × 280）：屏上缩放约 0.49，卡的整箭部分 73 × 96 px、宝石 22 × 13 px；网格窗口 178 px 高、内容 327 px，鼠标滚轮滚到底（CanvasPosition 149），LIMITED 整排可见；滚到底后点木星超闪宝石 → 「JUPITER SET · SUPER SHINY · COLLECTED」；关掉后点标题行礼物 → claimIndex，+3%，礼物消失；底栏隐藏。
+  - PC 回归（1566 × 964）：整页 910 × 534、缩放 0.83，和改之前一样一屏放下，底栏显示、标题行隐藏（画布比窗口高 6 px，是 ScrollingFrame 的内边距，不是内容）。
+  - 模拟器已关回电脑视图，相机已复位；Studio 未保存，git 未提交。
+  - 美术报的「买成后连点落到胶囊本体打开 CHOOSE A SET」：按总控要求这一段没改，等制作人定。
+- 12-15 [逻辑] 胶囊买成后 0.5 s 内忽略胶囊本体点击（制作人定）：WorkshopView chip.onClick 在购买请求在路上（self.slotBuy）或买成后 0.5 s 内（self.chipQuietUntil，buySlot 成功回包时设）直接返回，不开 CHOOSE A SET；买失败不加延时。本地 LF 88351 / 760800133，未进 Studio。胶囊放大 U-G5d 选 B 时再把 CHIP_SHORT 改 320 × 44，一起同步。
+- 12-15 [逻辑] CHIP_SHORT 240 × 44 → 320 × 44（制作人选 U-G5d B），连同「买成后 0.5 s 忽略胶囊本体」同步 WorkshopView：Studio 与本地一致 LF 88431 / 231711269，编译通过；美术 SetUI 74753 / 12022981 未动。
+  - PC 实点验证（1566 × 964，强制火星套装 roll，三个槽亮）：点 fins 槽 → 气泡出；再点 → buySlot 回包、扣 1,500、气泡收；之后同一点连点：回包后 +0.08 s、+0.40 s 两下没开任何东西，+0.64 s 那下开了 CHOOSE A SET（按定的 0.5 s，符合）。nose / engine 两次同样买成，金币 100000 → 95500，PartPad_1 Idle。
+  - 胶囊本体回调是美术的 Activated（松开时触发），所以「0.5 s」按松开算。
+  - 相机已复位；Studio 未保存，git 未提交。A06 由美术同步 SetUI 后验。

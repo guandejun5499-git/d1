@@ -120,7 +120,9 @@ return function(home,index)
 			return
 		end
 		if revision~=s.data.workshop.revision then snapshot(s,"error",nil,"UPDATED · TRY AGAIN") return end
-		if typeof(op)~="string" or (slot~=nil and typeof(slot)~="string") or (tier~=nil and typeof(tier)~="number") then return end
+		-- 12-14 buySlot: the arg is the set name (a string), every other op takes a number
+		local argOk=tier==nil or typeof(tier)=="number" or (op=="buySlot" and typeof(tier)=="string")
+		if typeof(op)~="string" or (slot~=nil and typeof(slot)~="string") or not argOk then return end
 		if op=="testEvent" then
 			-- T10 / T11: start a server-wide star-whale cruise in 5 s (Studio only)
 			if not studio then snapshot(s,"error",nil,"STUDIO ONLY") return end
@@ -131,6 +133,7 @@ return function(home,index)
 		local station
 		local testing=op=="testKit" or op=="testLevel" or op=="testCoins" or op=="testLuck" or op=="testRolls" or op=="testSkipGuide"
 			or op=="testGrantSet" or op=="testWearSet" or op=="testChase" or op=="testForceSkin" or op=="testForceShiny" or op=="testDest"
+			or op=="testForceTier" or op=="testForceSet"
 		if testing then
 			if not studio then snapshot(s,"error",nil,"STUDIO ONLY") return end
 		elseif op=="roll" or op=="upgradeLuck" or op=="upgradeRolls" then station=rollButton
@@ -141,6 +144,16 @@ return function(home,index)
 			local padModel=tier%1==0 and tier>=1 and tier<=4 and partPad(index,tier)
 			station=if padModel and padModel:FindFirstChild("Cap") then padModel.Cap else rollButton
 			if near(player,rollButton) then station=rollButton end
+		elseif op=="buySlot" then
+			-- 12-14 (producer): buy from the set chip's slot. The chip only shows in the Roll area (at the pads or by the Roll
+			-- button), so the player must be there; which pad is the server's pick (Workshop buySlot), never the client's
+			if not table.find(E.SLOTS,slot) or typeof(tier)~="string" then snapshot(s,"error",nil,"UNKNOWN SLOT") return end -- answered, so the client is not left busy
+			local inArea=near(player,rollButton)
+			for _,d in rollArea:GetChildren() do
+				local cap=d.Name:match("^PartPad_") and d:FindFirstChild("Cap")
+				if cap and near(player,cap) then inArea=true end
+			end
+			if not inArea then snapshot(s,"error",slot,"GET CLOSER") return end
 		elseif op=="upgrade" then station=boardButton
 			if near(player,boardButton,44) then station=nil end
 		elseif op=="stage" or op=="assemble" or op=="look" then station=bay
@@ -152,7 +165,7 @@ return function(home,index)
 		else return end
 		if (op=="upgradeLuck" or op=="upgradeRolls") and rollBoardPart and near(player,rollBoardPart,44) then station=nil end
 		if station and not near(player,station) then snapshot(s,"error",nil,"GET CLOSER") return end
-		if (op=="roll" or op=="buy" or op=="buySkin") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"REVEALING") return end
+		if (op=="roll" or op=="buy" or op=="buySkin" or op=="buySlot") and now()<(s.rollReady or 0) then snapshot(s,"error",nil,"REVEALING") return end
 		-- One result per revision, including across UpdateAsync retries and ambiguous write acknowledgements.
 		local seed=rollRng:NextInteger(1,2147483646)
 		local token=Http:GenerateGUID(false)

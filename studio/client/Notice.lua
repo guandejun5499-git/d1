@@ -96,7 +96,7 @@ function N:layout(changed)
 	if not cap then return end
 	local text = label.Text
 	-- 12-08: a new sentence pops the capsule for a few seconds (see N:bump); a quiet swap back (event over) does not
-	if changed and text ~= "" and not self.restoring then self:bump(if self.eventText == text then N.EVENT_HOLD else N.HINT_HOLD) end
+	if changed and text ~= "" and not self.restoring then self:bump(if self.eventText == text then (self.eventHold or N.EVENT_HOLD) else N.HINT_HOLD) end
 	cap.Visible = label.Visible and text ~= "" and not self.expired
 	if text == "" or self.expired then return end
 	local icon = if self.eventText == text then iconFor(text) else nil
@@ -165,14 +165,16 @@ function N:bump(hold)
 	end)
 end
 -- kind = "event"：事件句；否则是提示句（记作 persist，事件句收起时文字悄悄换回它）
-function N:tell(text, kind)
+-- hold（可选，只对事件句）：显示秒数，默认 EVENT_HOLD（12-14 套装方案 5.2 第 4 条：「MARS SET PIECE!」1.5 s）
+function N:tell(text, kind, hold)
 	text = text or ""
+	self.eventHold = if kind == "event" then hold else nil
 	local wasEvent = self.eventText == text
 	self.serial += 1
 	if kind == "event" and text ~= "" then
 		self.eventText = text
 		local token = self.serial
-		task.delay(N.EVENT_HOLD, function()
+		task.delay(hold or N.EVENT_HOLD, function()
 			if self.serial == token and self.label and self.label.Text == text then
 				self.eventText = nil
 				-- 12-08: no longer pops the previous hint back up; the capsule is hidden by its own timer

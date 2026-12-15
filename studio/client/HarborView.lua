@@ -40,22 +40,44 @@ end
 -- NEIGHBOUR_BACK_ROWS: play the back rows of a neighbour's roll too (art recommends yes; producer to decide). The data
 -- has every row either way, and the pads always show the final result.
 local NEIGHBOUR_BACK_ROWS=true
+-- 12-14 (sets plan 5.2 #2, producer: all three neighbour-reveal switches on, cut back only if it costs too much). Safety rules:
+-- at most REVEAL_MAX neighbour homes play a reveal at the same time (the rest put the result straight on their pads), and a
+-- low-quality device plays the front row only and no mythic beam (opts.noMythicBeam, the art's RollReveal; the super shiny
+-- bubble stays). Low quality = the saved graphics level 1–3, or on Automatic a frame rate that averages under LOW_FPS.
+local REVEAL_MAX,LOW_FPS=2,40
+local revealing={} -- [seat] = true while its reveal plays
+local UGS=UserSettings():GetService("UserGameSettings")
+local fps=60
+Run.RenderStepped:Connect(function(dt) fps=fps*.97+.03/math.max(dt,1/240) end)
+local function lowQuality()
+	local q=UGS.SavedQualityLevel.Value -- 0 = Automatic, 1–10
+	if q>=1 then return q<=3 end
+	return fps<LOW_FPS
+end
+local function revealCount() local n=0 for _ in revealing do n+=1 end return n end
+local function stopReveal(v)
+	if v.reveal then v.reveal:cleanup() end
+	v.reveal=nil
+	revealing[v]=nil
+end
 local function neighbourWorkshop(data)
 	return {offers=data.offers or {},sold=data.sold or {},offerShiny=data.offerShiny,skinOffers=data.skinOffers,rolls=2} -- rolls 2: no gift pad
 end
-local function neighbourRoll(data)
-	return Workshop.revealData(neighbourWorkshop(data),Roll.ONE_PER_PAD==true,if NEIGHBOUR_BACK_ROWS then nil else 1)
+local function neighbourRoll(data,low)
+	return Workshop.revealData(neighbourWorkshop(data),Roll.ONE_PER_PAD==true,if NEIGHBOUR_BACK_ROWS and not low then nil else 1)
 end
 -- 12-13: a neighbour's set pad shows its set piece once the art's PartPad has st.skin (PartPad.SKIN); until then idle
 -- (the _TempSkinOffer sign is only on the player's own pads). Used for the resting pads and as the reveal's onExtra.
 local function neighbourSetPad(v,pad,w,slot,k)
 	local kind,what,sh=Workshop.padItem(w,slot,k)
 	if kind~="set" or Parts.SKIN~=true or not E.SETS[what] then return false end
-	Parts.setState(pad,{mode=if w.sold[slot] and w.sold[slot][k] then "sold" else "offer",tier=Workshop.beamTier(w,slot,k),skin=what,
+	-- 12-14 (sets plan 5.2 #1): a bought pad goes back to idle, no SOLD card (the same on the owner's and the neighbours' pads)
+	if w.sold[slot] and w.sold[slot][k] then Parts.setState(pad,{mode="idle"},{homeColor=v.color,lite=true}) return true end
+	Parts.setState(pad,{mode="offer",tier=Workshop.beamTier(w,slot,k),skin=what,
 		shiny=sh,price=Workshop.skinPrice(what,sh)},{homeColor=v.color,lite=true})
 	return true
 end
-local function showPads(v,roll,data)
+local function showPads(v,roll,data,fromRow)
 	-- Art S1: a neighbour's raised rows = its pads per part (the length of its last roll)
 	if Parts.setRows then
 		local pads=1
@@ -63,7 +85,7 @@ local function showPads(v,roll,data)
 		Parts.setRows(roll,pads)
 	end
 	for i,slot in Parts.SLOTS do
-		for k=1,4 do
+		for k=fromRow or 1,4 do
 			local pad=roll:FindFirstChild(if k==1 then "PartPad_"..i else "PartPad_"..i.."_"..k)
 			if pad then
 				-- 12-13: the pad keeps the right look for a neighbour who walks up later: shiny parts, and set pieces (st.skin)
@@ -73,7 +95,8 @@ local function showPads(v,roll,data)
 				local sold=kind and w.sold[slot] and w.sold[slot][k]
 				if not neighbourSetPad(v,pad,w,slot,k) then
 					local tier=if kind=="part" then what else nil
-					Parts.setState(pad,{mode=if sold and tier then "sold" elseif tier then "offer" else "idle",tier=tier,shiny=tier and sh or 0,
+					if sold then tier=nil end -- 12-14 (sets plan 5.2 #1): bought → idle, no SOLD card
+					Parts.setState(pad,{mode=if tier then "offer" else "idle",tier=tier,shiny=tier and sh or 0,
 						price=tier and Workshop.partPrice(slot,tier,sh),name=tier and E.PART_NAMES[slot][tier]},{homeColor=v.color,lite=true})
 				end
 			end
@@ -92,6 +115,7 @@ local function draw(v,data,now,near)
 		v.area,v.bay,v.roll=area,bay,roll
 		v.rocket=rocket
 		v.cf=Build.homeFrame(v.index)*CFrame.new(0,1.5,-26)
+		revealing[v]=nil
 		v.prev,v.flight,v.flightId,v.assembly,v.reveal=nil,nil,nil,nil,nil
 		for _,m in {area,bay,roll,home:FindFirstChild("ShopSlots")} do if m then Build.lite(m,drop) end end
 	end
@@ -102,7 +126,7 @@ local function draw(v,data,now,near)
 		if v.flight and (not data.flight or v.flightId~=data.flight.id) then clearFlight(v) end
 		if not sameEvent then
 			if v.assembly then finishAssembly(v) end
-			if v.reveal then v.reveal:cleanup() v.reveal=nil end
+			stopReveal(v)
 			-- planet sets: the neighbour's pad look (set and shiny per slot only) goes into eq.skin / eq.shiny
 			local eq=if data.pad then Workshop.rocketEq(data.pad,data.padLook,data.padShiny) else Rules.basic
 			local function lookOf(d)
@@ -133,14 +157,18 @@ local function draw(v,data,now,near)
 					if arms then Arms.setPose(arms,Catch.fitClose(arms,v.rocket)) end
 				end
 			end
-			if recent and data.event=="roll" then
+			if recent and data.event=="roll" and revealCount()<REVEAL_MAX then
+				local low=lowQuality()
 				local pads=1
 				for _,slot in Parts.SLOTS do pads=math.max(pads,data.offers and data.offers[slot] and #data.offers[slot] or 1) end
 				if Parts.setRows then Parts.setRows(roll,pads) end
-				local results,partShiny,extras=neighbourRoll(data)
+				local results,partShiny,extras=neighbourRoll(data,low)
 				local w=neighbourWorkshop(data)
 				v.reveal=Roll.prepare(roll,results,{homeColor=v.color,lite=true,neighbour=true,partShiny=partShiny,extras=extras,
-					onExtra=function(pad,slot,k) neighbourSetPad(v,pad,w,slot,k) end})
+					noMythicBeam=low,onExtra=function(pad,slot,k) neighbourSetPad(v,pad,w,slot,k) end})
+				revealing[v]=true
+				-- low quality plays the front row only: the back rows show their result straight away
+				if low then showPads(v,roll,data,2) end
 			else
 				showPads(v,roll,data)
 			end
@@ -175,7 +203,7 @@ local function draw(v,data,now,near)
 		local fraction=math.clamp((now-data.eventAt)/1.2,0,1)
 		v.reveal:runTo(v.reveal.duration*fraction)
 		if fraction==1 then
-			v.reveal:cleanup() v.reveal=nil
+			stopReveal(v)
 			showPads(v,roll,data)
 		end
 	end

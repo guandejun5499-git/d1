@@ -49,10 +49,17 @@ end
 
 local function step()
 	local t = now()
-	nextGlobal = nextGlobal or t + K.first
-	if t >= nextGlobal - K.warn then
-		create(nil, nextGlobal - t)
-		nextGlobal += K.every
+	-- 12-14 (producer): master switch E.KUN.enabled (off for now) stops the timed server cruise and the personal one for
+	-- new players; a cruise already announced still runs to its end, and the Studio test button (Event.test) still works
+	if not K.enabled then
+		nextGlobal = nil
+		for _, j in joined do j.personal = true end
+	else
+		nextGlobal = nextGlobal or t + K.first
+		if t >= nextGlobal - K.warn then
+			create(nil, nextGlobal - t)
+			nextGlobal += K.every
+		end
 	end
 	for id, ev in events do
 		if not ev.started and t >= ev.startAt then

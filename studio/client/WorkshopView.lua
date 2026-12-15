@@ -662,11 +662,11 @@ local function setEq(set)
 	return {nose=k,tank=k,engine=k,fins=k,skin={nose=set,tank=set,engine=set,fins=set}}
 end
 -- 12-13 (producer: "chasing 按钮需要居中", HUD layout v0.3 A): on short screens (height < 520) the chip leaves the scaled
--- layer: centred, CHIP_BOTTOM px above the bottom, a fixed CHIP_SHORT (240 × 44). The fixed-pixel chip itself is the art's
+-- layer: centred, CHIP_BOTTOM px above the bottom, a fixed CHIP_SHORT (320 × 44 since 12-15). The fixed-pixel chip itself is the art's
 -- (SetUI.chip): the layer carries the size in its "ChipFixed" attribute (Vector2; nil on desktop), and once SetUI says it
--- builds that (SetUI.CHIP_FIXED = true) the layer stops scaling. Until then the 440 × 76 chip is scaled down to 240 wide.
+-- builds that (SetUI.CHIP_FIXED = true) the layer stops scaling. Until then the 440 × 76 chip is scaled down to CHIP_SHORT wide.
 -- self.chipRest = the chip's resting Y offset in the layer (bottom-anchored), used by setChipShow.
-local CHIP_SHORT,CHIP_BOTTOM=Vector2.new(240,44),8
+local CHIP_SHORT,CHIP_BOTTOM=Vector2.new(320,44),8 -- 12-15 (producer, U-G5d B): 240 → 320 wide, slots bigger
 function View:chipLayerFit()
 	local f=self.chipLayer
 	local sc=f:FindFirstChildOfClass("UIScale")
@@ -693,7 +693,34 @@ function View:setChipBuild()
 	self.chip=SetUI.chip(self.chipLayer)
 	self.chip.frame.Visible=false
 	self.chipShown=false
-	self.chip.onClick=function() self:setPopupOpen() end
+	self.chip.onClick=function() -- with a bubble up, a tap on the chip body only closes it
+		if self.slotAsk then self:slotAskCancel() return end
+		-- 12-15 (producer): rapid taps after a chip buy land on the chip body once the slot turns owned; while the request
+		-- is out and for 0.5 s after it succeeds they open nothing (no CHOOSE A SET)
+		if self.slotBuy or os.clock()<(self.chipQuietUntil or 0) then return end
+		self:setPopupOpen()
+	end
+	-- 12-14 (producer, overrides U-G5): buying from the chip, with a confirm step. The art's chip fires onSlot(slot) when a
+	-- lit slot is tapped and onConfirm(slot) when its confirm bubble is tapped; see View:tapSlot
+	self.chip.onSlot=function(slot) self:tapSlot(slot) end
+	self.chip.onConfirm=function(slot) if self.slotAsk and self.slotAsk.slot==slot then self:confirmSlot() end end
+	-- a tap anywhere outside the chip layer (and outside the art's bubble, ctl.bubble, if it lives elsewhere) cancels
+	UIS.InputBegan:Connect(function(input)
+		if not self.slotAsk then return end
+		local t=input.UserInputType
+		if t~=Enum.UserInputType.MouseButton1 and t~=Enum.UserInputType.Touch then return end
+		local pg=self.gui.Parent
+		local bubble=self.chip.bubble
+		local inside=false
+		if pg and pg:IsA("PlayerGui") then
+			for _,o in pg:GetGuiObjectsAtPosition(input.Position.X,input.Position.Y) do
+				if o:IsDescendantOf(self.chipLayer) or (typeof(bubble)=="Instance" and (o==bubble or o:IsDescendantOf(bubble))) then inside=true break end
+			end
+		end
+		if not inside then self:slotAskCancel() end
+	end)
+	-- 12-14 (producer, U-G5 D): tapping a slot gives no guide at the pads (no arrow, no pad flash); any small feedback on
+	-- the slot itself is the art's chip
 	self.setPopup=SetUI.setPopup(scaledLayer(self.gui,"SetPopupLayer",60,Vector2.new(1140,720)))
 	self.setPopup:show(false)
 	self.setPopup.onClose=function() self.setPopup:show(false) end
@@ -711,18 +738,34 @@ function View:setChipData(w)
 	if w.chase then
 		local _,skin=Index.held(w)
 		for _,slot in E.SLOTS do
-			owned[slot]=skin[slot.."_"..w.chase]~=nil
+			owned[slot]=Index.ownsPiece(w,slot,w.chase,skin)
 			if owned[slot] then n+=1 end
 		end
 	end
 	local st=if not w.chase then "none" elseif open>(w.setsSeen or 0) then "new" elseif n>=4 then "done" else "chasing"
-	return {state=st,name=w.chase and T.planet(w.chase) or nil,tier=w.chase and E.SETS[w.chase].grade or nil,owned=owned},open
+	-- 12-14 (sets plan 5.2 #7): slots[slot] = {state = "owned" | "pad" (on a pad after the last roll, not owned, not bought
+	-- yet: pulse + price / BUY tag) | "none", price, shiny, k}. owned stays as it was (the art's chip may read either).
+	-- "owned" comes from Index.held only (bag, bay look, pad rocket look), never from the pads or the last roll, so it stays
+	-- lit through any number of rolls while the same set is chased; selling the last copy that is not worn turns it off
+	local pads=Workshop.chasePads(w)
+	local slots={}
+	for _,slot in E.SLOTS do
+		local p=pads[slot]
+		slots[slot]=if owned[slot] then {state="owned"} elseif p then {state="pad",price=p.price,shiny=p.shiny,k=p.k} else {state="none"}
+	end
+	return {state=st,name=w.chase and T.planet(w.chase) or nil,tier=w.chase and E.SETS[w.chase].grade or nil,owned=owned,slots=slots},open
 end
 function View:setChipUpdate()
 	if not self.chip or not self.data then return end
 	local d,open=self:setChipData(self.data)
 	local prev=self.chipOwned or {}
 	self.chip:set(d)
+	-- 12-14 (sets plan 5.2 #4): a roll that landed a piece of the chased set → the chip bumps (art: chip:bump(slots), slots =
+	-- the slots now on a pad); set by the roll branch, sent here after chip:set so the chip already shows the new states
+	if self.chipBump then
+		if self.chip.bump then self.chip:bump(self.chipBump) end
+		self.chipBump=nil
+	end
 	-- a slot of the same chased set that lights up now pops
 	if self.chipSet~=nil and self.chipSet==self.data.chase then
 		for _,slot in E.SLOTS do if d.owned[slot] and not prev[slot] then self.chip:pop(slot) end end
@@ -734,6 +777,7 @@ end
 function View:setChipShow(on)
 	if on==self.chipShown then return end
 	self.chipShown=on
+	if not on then self:slotAskCancel() end
 	local f=self.chip.frame
 	if on then
 		f.Position=UDim2.new(.5,0,1,60)
@@ -787,6 +831,57 @@ function View:command(op,slot,tier)
 	self.busy=true
 	self:controls()
 	self.send(self.data.revision,op,slot,tier)
+end
+-- 12-14 (producer): buying from the chip takes two taps. First tap on a lit slot (piece on a pad, not owned) → the art shows
+-- a "BUY 1,500" bubble over it (chip:confirmShow(slot, price); the chip shows no prices otherwise). Second tap on the bubble
+-- (onConfirm) or the same slot → chip:confirmOk(slot) and the request goes. 3 s without it, a tap elsewhere, the chip
+-- hiding or the piece leaving the pad → chip:confirmCancel(slot). Another lit slot moves the bubble there. Client only.
+local CONFIRM_TIME=3
+function View:slotAskCancel()
+	local a=self.slotAsk
+	if not a then return end
+	self.slotAsk=nil
+	if self.chip and self.chip.confirmCancel then self.chip:confirmCancel(a.slot) end
+end
+function View:tapSlot(slot)
+	local w=self.data
+	local p=w and w.chase and Workshop.chasePads(w)[slot]
+	if not p or Index.ownsPiece(w,slot,w.chase) or self.busy then self:slotAskCancel() return end
+	if self.slotAsk and self.slotAsk.slot==slot then self:confirmSlot() return end
+	self:slotAskCancel()
+	local token={}
+	self.slotAsk={slot=slot,price=p.price,token=token}
+	if self.chip.confirmShow then self.chip:confirmShow(slot,p.price) end
+	task.delay(CONFIRM_TIME,function() if self.slotAsk and self.slotAsk.token==token then self:slotAskCancel() end end)
+end
+function View:confirmSlot()
+	local a=self.slotAsk
+	if not a then return end
+	self.slotAsk=nil
+	if self:buySlot(a.slot) then
+		if self.chip.confirmOk then self.chip:confirmOk(a.slot) end
+	elseif self.chip.confirmCancel then self.chip:confirmCancel(a.slot) end -- not sent (a show / panel in the way)
+end
+-- confirmed (see above): a lit slot on the set chip (that piece of the chased set is on a
+-- pad, not owned) buys it, the same as E at its pad. The server picks the pad (Workshop buySlot: cheapest, front-most on a
+-- tie = the chip's slot price). command() keeps one request in flight (self.busy); on top of that one tap per 0.5 s.
+-- Art hooks on the chip, all optional: chip:busy(slot, on) while the request is out, chip:bought(slot) on success (icon
+-- flies to BAG), chip:failed(slot) on a refusal (the reason goes on the notice line as for every refused command)
+function View:buySlot(slot)
+	local w=self.data
+	if not (w and w.chase) or self.busy or self.animating or os.clock()<(self.slotBuyAt or 0) then return false end
+	local p=Workshop.chasePads(w)[slot]
+	if not p or Index.ownsPiece(w,slot,w.chase) then return false end
+	self.slotBuyAt=os.clock()+.5
+	self.lastBuy,self.slotBuy=p.k,slot
+	if self.chip.busy then self.chip:busy(slot,true) end
+	self:command("buySlot",slot,w.chase)
+	if not self.busy then -- command() refused to send (panel / show in the way)
+		self.slotBuy=nil
+		if self.chip.busy then self.chip:busy(slot,false) end
+		return false
+	end
+	return true
 end
 function View:close()
 	View.pages.hideTip(self) -- Pages is required further down; View.pages is set at load
@@ -1007,6 +1102,9 @@ function View:render()
 		b:bar({{text=if force.skin then "SET DROP ARMED" else "NEXT ROLL: SET ON EVERY PAD",tone="gold",fn=function() self:command("testForceSkin") end,enabled=not self.busy and w.chase~=nil and not force.skin},
 			{text=if force.shiny then ("SHINY %d ARMED"):format(force.shiny) else "NEXT: SHINY",tone="blue",fn=function() self:command("testForceShiny",nil,1) end,enabled=not self.busy},
 			{text="NEXT: SUPER",tone="pink",fn=function() self:command("testForceShiny",nil,2) end,enabled=not self.busy}})
+		-- 12-14 (producer): see the legendary / mythic reveal without waiting for the odds (Studio TEST panel only)
+		b:bar({{text=if force.tier then ("TIER %d ARMED"):format(force.tier) else "NEXT: LEGEND PARTS",tone="gold",fn=function() self:command("testForceTier",nil,5) end,enabled=not self.busy and not force.tier},
+			{text="NEXT: MYTHIC SET",tone="pink",fn=function() self:command("testForceSet","neptune") end,enabled=not self.busy}})
 		b:bar({{text="TAKE OFF ALL LOOKS",tone="pink",fn=function() self:command("testWearSet","",0) end,enabled=not self.busy and w.guide=="free" and next(w.look or {})~=nil}})
 	elseif mode=="unlock" then
 		local jupiter=E.PLANETS[E.PLANET_INDEX.jupiter]
@@ -1036,8 +1134,14 @@ function View:setPiecePad(pad,slot,k)
 	local kind,set,shiny=Workshop.padItem(w,slot,k)
 	if kind~="set" then return end
 	if Parts.SKIN==true then
-		Parts.setState(pad,{mode=if w.sold[slot][k] then "sold" else "offer",tier=Workshop.beamTier(w,slot,k),skin=set,shiny=shiny,
-			price=Workshop.skinPrice(set,shiny),name=setPieceName(set,slot,shiny)},{homeColor=self.color})
+		-- 12-14 (sets plan 5.2 #1): a bought pad goes back to idle (no SOLD card, the price card folds away)
+		if w.sold[slot][k] then Parts.setState(pad,{mode="idle"},{homeColor=self.color})
+		else
+			-- 12-14 (art: price card NEW tag, U-G5 A): new = the player does not own this piece yet, same rule as the chip's
+			-- "owned" slot (Index.ownsPiece); own home only (HarborView's neighbour pads never send it)
+			Parts.setState(pad,{mode="offer",tier=Workshop.beamTier(w,slot,k),skin=set,shiny=shiny,
+				price=Workshop.skinPrice(set,shiny),name=setPieceName(set,slot,shiny),new=not Index.ownsPiece(w,slot,set)},{homeColor=self.color})
+		end
 	end
 	self:tempSkinOffer(pad,slot,k)
 end
@@ -1111,7 +1215,10 @@ function View:offers()
 					tier=nil
 				end
 				-- 12-07 W1: the first roll's Large Fuel Tank is a gift (FREE GIFT card, no buy prompt: sold already closes it)
-				local mode=if tier and Workshop.isGift(w,slot,k) then "gift" elseif tier and w.sold[slot][k] then "sold" elseif tier then "offer" else "idle"
+				-- 12-14 (sets plan 5.2 #1): a bought pad goes back to idle, no SOLD card (RollReveal's buy show sets "sold" for a
+				-- moment; the offers() call right after it puts the pad to idle)
+				if tier and w.sold[slot][k] and not Workshop.isGift(w,slot,k) then tier=nil end
+				local mode=if tier and Workshop.isGift(w,slot,k) then "gift" elseif tier then "offer" else "idle"
 				-- 12-01: the card only shows the price (no NEED x / GET COINS)
 				-- planet sets stage B: shiny parts cost more (Workshop.partPrice); st.shiny is for the art's PartPad (ignored until then)
 				local shiny=tier and mode=="offer" and ((w.offerShiny or {})[slot] or {})[k] or 0
@@ -1164,7 +1271,24 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 	self.busy=false
 	self.starMap:update(self.ctx.starLog) -- 12-08: the star map card replaces the NEXT: planet line
 	self.streakText.Text=("PERFECT STREAK %d · BEST %d"):format(streak,best)
-	if op=="error" then self:holdCoins(false) self.tell(reason,"event") self:render() self:controls() return end
+	-- 12-14 chip buy confirm: the bubble goes if its piece left the pad / got owned / the set changed; a new price re-shows it
+	if self.slotAsk and self.chip then
+		local a=self.slotAsk
+		local p=w.chase and Workshop.chasePads(w)[a.slot]
+		if op=="roll" or not p or Index.ownsPiece(w,a.slot,w.chase) then self:slotAskCancel()
+		elseif p.price~=a.price then
+			a.price=p.price
+			if self.chip.confirmShow then self.chip:confirmShow(a.slot,p.price) end
+		end
+	end
+	-- 12-14 chip slot buy: the request is back, the slot can be tapped again
+	local slotBuy=self.slotBuy
+	self.slotBuy=nil
+	if slotBuy and self.chip and self.chip.busy then self.chip:busy(slotBuy,false) end
+	if op=="error" then
+		if slotBuy and self.chip and self.chip.failed then self.chip:failed(slotBuy) end
+		self:holdCoins(false) self.tell(reason,"event") self:render() self:controls() return
+	end
 	if op=="init" then
 		-- Art S1: raise the pad rows the player has (PartPad.setRows exists once the stepped part area is in)
 		if Parts.setRows then Parts.setRows(self.rollArea,self.ctx.pads) end
@@ -1234,13 +1358,33 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		for _,s in Parts.SLOTS do
 			if w.legend and w.legend[s] and not (prev and prev.legend and prev.legend[s]) then legend=s end
 		end
+		-- 12-14 (sets plan 5.2 #4): a piece of the chased set landed → "MARS SET PIECE!" for 1.5 s and the chip bumps
+		local chased={}
+		for slot in Workshop.chasePads(w) do table.insert(chased,slot) end
+		if #chased>0 then self.chipBump=chased end
+		-- 12-14 (producer, art U-G5b): with the art's set banner on (SetUI.BANNER, shown by chip:bump) the banner is the
+		-- callout, so no "MARS SET PIECE!" line. A new legendary in the same roll still gets its line; on short screens the
+		-- line and the banner share y 72, so it waits until the banner folds (SetUI.BANNER_HOLD + 0.4 s, about 3.4 s)
+		local banner=#chased>0 and SetUI~=nil and SetUI.BANNER==true
 		if legend then
 			sound.chord("unlock")
-			self.tell("LEGENDARY PART APPEARED! · "..T.part(legend,5),"event")
+			local text="LEGENDARY PART APPEARED! · "..T.part(legend,5)
+			if banner and self.gui.AbsoluteSize.Y<520 then
+				task.delay((tonumber(SetUI.BANNER_HOLD) or 3)+0.4,function() self.tell(text,"event") end)
+			else
+				self.tell(text,"event")
+			end
+		elseif banner then
+			-- the banner says it (title, pieces, prices, NEW)
+		elseif #chased>0 then
+			self.tell(("%s SET PIECE!"):format(string.upper(T.planet(w.chase))),"event",1.5)
 		else
 			self.tell(w.rolls==1 and "FREE GIFT · Large Fuel Tank is in your bag, put it in at BUILD ROCKET" or "PARTS REVEALED · walk up to a part and press E to buy","event")
 		end
-	elseif op=="buy" then
+	elseif op=="buy" or op=="buySlot" then
+		-- buySlot (12-14, from the set chip): same as E at the pad the server picked (self.lastBuy = the chip's pad)
+		if op=="buySlot" and slotBuy and self.chip and self.chip.bought then self.chip:bought(slotBuy) end
+		if op=="buySlot" then self.chipQuietUntil=os.clock()+.5 end -- 12-15: chip body taps ignored for 0.5 s (see chip.onClick)
 		sound.play("buy")
 		self.animating=true
 		self:controls()
@@ -1323,7 +1467,7 @@ function View:update(w,op,slot,reason,streak,best,maxDest,ctx,bots,index,passes)
 		self.tell(("TEST · REACHED %s"):format(T.planet(E.PLANETS[self.maxDest].key)),"event")
 	elseif op=="testChase" or op=="chaseSet" then
 		self.tell(if self.data.chase then ("CHASING %s"):format(string.upper(self.data.chase)) else "NOT CHASING A SET","event")
-	elseif op=="testForceSkin" or op=="testForceShiny" then
+	elseif op=="testForceSkin" or op=="testForceShiny" or op=="testForceTier" or op=="testForceSet" then
 		self.tell("TEST · NEXT ROLL ARMED","event")
 	elseif op=="look" then
 		sound.play("buy")
@@ -1437,15 +1581,15 @@ end
 function View:revealPlanet()
 	if self.jupiterReveal then
 		-- 12-08: Jupiter first (nearest); no JUPITER UNLOCKED page any more, the rocket is already on the pad
+		-- 12-14 (producer): show first, banner after, like the other planets (rocket on the pad → unlock show → IN RANGE)
 		self.jupiterReveal=nil
 		self.animating=true
 		self:controls()
-		Notice.get(self.gui):big("range_jupiter","JUPITER IN RANGE!","LAUNCH to fly there",{icon="planet",hold=3.5})
-		task.wait(1)
 		sound.chord("unlock")
 		JR.play({camera=true})
 		self.animating=false
 		self:controls()
+		Notice.get(self.gui):big("range_jupiter","JUPITER IN RANGE!","LAUNCH to fly there",{icon="planet",hold=3.5})
 	end
 	local key=self.pendingReveal
 	self.pendingReveal=nil

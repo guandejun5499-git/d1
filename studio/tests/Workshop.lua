@@ -77,6 +77,7 @@ return function(W,Rules,E)
 	assert(w.bag.nose_2==0 and w.bag.tank_3==0 and w.bag.engine_3==0 and w.bag.tank_2==1)
 	-- bracket L1–L6, luck 1x–3x, pads 1–3 (each upgrade costs the current level's price)
 	d.coins=3000000
+	d.maxDest=6 -- 12-05 (a28c917): LUCK stays locked until elite opens
 	for _,cost in {300,1500,4000,20000,300000} do
 		local before=d.coins
 		apply("upgrade")
@@ -114,12 +115,12 @@ return function(W,Rules,E)
 	-- odds: luck multiplies tiers 3–5, advanced stays, basic takes the rest; normalised once over 100%
 	local function near(a,b) return math.abs(a-b)<1e-9 end
 	local o=W.odds(1)
-	assert(near(o[1],.488) and near(o[2],.32) and near(o[3],.13) and near(o[4],.05) and near(o[5],.012))
+	assert(near(o[1],.497) and near(o[2],.32) and near(o[3],.13) and near(o[4],.045) and near(o[5],.008)) -- 12-11 producer: epic 4.5, legendary 0.8
 	o=W.odds(3)
-	assert(near(o[1],.104) and near(o[3],.39))
+	assert(near(o[1],.131) and near(o[3],.39))
 	o=W.odds(6)
 	local sum=0 for _,p in o do sum+=p end
-	assert(near(sum,1) and o[1]==0 and near(o[3]/o[4],13/5))
+	assert(near(sum,1) and o[1]==0 and near(o[3]/o[4],13/4.5))
 	-- v3.2 TIER_GATE: moon (and not flown) 70 / 30, mars opens elite, jupiter epic, saturn+ everything
 	o=W.odds(1,0)
 	assert(near(o[1],.7) and near(o[2],.3) and o[3]==0 and o[4]==0 and o[5]==0)
@@ -128,7 +129,7 @@ return function(W,Rules,E)
 	assert(near(o[1],.48) and near(o[3],.2) and o[4]==0)
 	o=W.odds(1,3)
 	assert(near(o[1],.52) and near(o[4],.04) and o[5]==0)
-	assert(near(W.odds(1,4)[5],.012) and near(W.odds(1,6)[1],.488))
+	assert(near(W.odds(1,4)[5],.008) and near(W.odds(1,6)[1],.497))
 	assert(W.context({workshop=w,maxDest=1}).odds[3]==0)
 	-- veteran save starts at the roll guide
 	local legacy=fresh(3)
@@ -179,6 +180,7 @@ return function(W,Rules,E)
 	-- T13 hints: only after the guide, first one whose coins are reached; dismissed or used once and gone
 	d=fresh(1)
 	w=d.workshop
+	d.maxDest=6
 	w.guide="second"
 	d.coins=900
 	assert(W.hint(d)==nil)
@@ -197,6 +199,7 @@ return function(W,Rules,E)
 	assert(w.hints.rollUp and W.hint(d)==nil)
 	d=fresh(1)
 	d.workshop.guide="free"
+	d.maxDest=6
 	d.coins=5000
 	apply("upgrade")
 	assert(d.workshop.hints.bracket and W.hint(d).key=="rollUp")
@@ -204,5 +207,46 @@ return function(W,Rules,E)
 	d=fresh(0)
 	assert(W.applyTest(d,"testSkipGuide")==nil and d.workshop.guide=="free" and d.flights==1 and d.workshop.pad.tank==1)
 	assert(W.applyTest(d,"testSkipGuide")~=nil)
-	return {offers=counts,checks="gift, resume, inventory, tiers 1–5, invalid builds, prices, jupiter unlock, upgrades bracket / luck / pads, context, multi-pad roll, test kits, odds, tier gate, pity, reach, sell, hints"}
+	-- 12-14 sets plan 5.2 #4 / #7: chasePads = the chased set's unsold pieces on the pads (cheapest, front row on a tie)
+	local cw={chase="mars",offers={nose={0,3,0},tank={2},engine={0},fins={1,0}},sold={nose={false,false,false},tank={false},engine={true},fins={false,false}},
+		skinOffers={nose={"mars_1",false,"mars_0"},tank={false},engine={"mars_0"},fins={false,"jupiter_0"}},offerShiny={nose={1,0,0}}}
+	local cp=W.chasePads(cw)
+	assert(cp.nose and cp.nose.k==3 and cp.nose.shiny==0 and cp.nose.price==W.skinPrice("mars",0) and W.skinPrice("mars",1)>W.skinPrice("mars",0))
+	assert(cp.tank==nil and cp.engine==nil and cp.fins==nil) -- part pad / bought / another set
+	cw.sold.nose[3]=true
+	assert(W.chasePads(cw).nose.k==1 and W.chasePads(cw).nose.shiny==1)
+	cw.chase=nil
+	assert(next(W.chasePads(cw))==nil)
+	-- 12-14 buySlot (producer: buy from the set chip): the server picks the pad (cheapest, front-most on a tie) and buys it as "buy"
+	local function slotSave(coins)
+		local sd=fresh(1)
+		local sw=sd.workshop
+		sw.guide="free"
+		sw.chase="mars"
+		sw.offers.nose,sw.sold.nose={0,0,2},{false,false,false}
+		sw.skinOffers={nose={"mars_1","mars_0",false}}
+		sw.offerShiny={nose={1,0,0}}
+		sd.coins=coins
+		return sd,sw
+	end
+	local price0=W.skinPrice("mars",0)
+	local sd,sw=slotSave(price0)
+	assert(W.apply(sd,"buySlot","nose","mars")==nil)
+	assert(sd.coins==0 and sw.sold.nose[2] and not sw.sold.nose[1] and sw.skins.nose_mars_0==1)
+	assert(W.apply(sd,"buySlot","nose","mars")=="ALREADY OWNED")
+	sd,sw=slotSave(price0-1)
+	local rev=sw.revision
+	local why=W.apply(sd,"buySlot","nose","mars")
+	assert(why and string.find(why,"MORE COINS") and sd.coins==price0-1 and not sw.sold.nose[2] and sw.revision==rev)
+	sd,sw=slotSave(10^6)
+	assert(W.apply(sd,"buySlot","tank","mars")=="NOT ON A PAD")
+	assert(W.apply(sd,"buySlot","nose","jupiter")=="SET CHANGED" and W.apply(sd,"buySlot","nose",3)=="SET CHANGED")
+	assert(W.apply(sd,"buySlot","wing","mars")=="UNKNOWN SLOT")
+	sw.sold.nose[2]=true
+	assert(W.apply(sd,"buySlot","nose","mars")==nil and sw.sold.nose[1] and sw.skins.nose_mars_1==1)
+	assert(W.apply(sd,"buySlot","nose","mars")=="ALREADY OWNED")
+	sd,sw=slotSave(10^6)
+	sw.sold.nose={true,true,false}
+	assert(W.apply(sd,"buySlot","nose","mars")=="NOT ON A PAD")
+	return {offers=counts,checks="gift, resume, inventory, tiers 1–5, invalid builds, prices, jupiter unlock, upgrades bracket / luck / pads, context, multi-pad roll, test kits, odds, tier gate, pity, reach, sell, hints, chase pads, buy from the chip"}
 end
