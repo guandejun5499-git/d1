@@ -3,12 +3,14 @@
 	M2 方案 4.4 / 逻辑清单 T8：已拥有 = ViewportFrame 彩色模型、缓慢自转；未拥有 = 同一个 ViewportFrame 压成黑剪影。
 	模型来自美术 RobotKit.build(id) / EggKit.build(id)；模块不在时返回 nil，调用方退回图标。
 	ModelView.new(parent, kind, id, opts) → ViewportFrame 或 nil
-		kind = "robot" | "egg"；opts.dark = 黑剪影；opts.spin = false 不转（3/4 侧面定格）；opts.zoom 推近（默认 1 = 包围球贴边）
+		kind = "robot" | "egg"；opts.dark = 黑剪影；opts.tint = Color3 纯色平涂剪影（12-09 开蛋页未获得：浅紫柔和剪影，调用方再设 ImageTransparency）；opts.spin = false 不转（3/4 侧面定格）；opts.zoom 推近（默认 1 = 包围球贴边）
 	每个 id 只建一次模型（缓存模板，之后 Clone）；所有在显示的 ViewportFrame 共用一个 RenderStepped，没有了就断开。
 	12-07 W1 Build Rocket：
 	  kind = "part"，id = "tank_2"：美术 RocketKit.part(slot, tier, homeColor) 的单个部件（opts.color = 家园色，静态卡片传 spin = false）
+	    12-10 星球套装：id = "tank_2_mars_1"（档位_套装_闪光）→ RocketKit.part(slot, tier, homeColor, "mars")，闪光 > 0 时调美术的
+	    BuildLib.applyShiny(model, level)（美术还没做时跳过）
 	  kind = "rocket"，id = "3_2_2_1"（鼻锥_油箱_发动机_尾翼 档位）：BuildLib.rocket 整枚火箭（12-08 图鉴火箭卡，和部件卡同一种静态模型图标，opts.dark = 剪影）
-	  ModelView.hologram(parent, staged, homeColor)：组装舱同款青色全息火箭（AssemblyBay.setHolo：BuildLib.rocket + holo，
+	  ModelView.hologram(parent, staged, homeColor, look?)：组装舱同款青色全息火箭（look = w.look：套装外观，12-10）（AssemblyBay.setHolo：BuildLib.rocket + holo，
 	    透明 0.72；缺的部位用基础件、透明 0.9），静止不转；每次重建（组合会变，不缓存）
 ]]
 local Run = game:GetService("RunService")
@@ -31,8 +33,12 @@ local function template(kind, id, color)
 		if kit then
 			local ok, model = pcall(function()
 				if kind == "part" then
-					local slot, tier = string.match(id, "^(%a+)_(%d)$")
-					return require(kit).part(slot, tonumber(tier), color)
+					local slot, tier, set, shiny = string.match(id, "^(%a+)_(%d)_(%a+)_(%d)$")
+					if not slot then slot, tier = string.match(id, "^(%a+)_(%d)$") end
+					local m = require(kit).part(slot, tonumber(tier), color, set)
+					local B = SH:FindFirstChild("BuildLib") and require(SH.BuildLib)
+					if set and tonumber(shiny) > 0 and B and B.applyShiny then B.applyShiny(m, tonumber(shiny)) end
+					return m
 				end
 				if kind == "rocket" then
 					-- 12-08: a whole rocket for the index cards, id = "nose_tank_engine_fins" tiers ("3_2_2_1")
@@ -43,9 +49,10 @@ local function template(kind, id, color)
 				return require(kit).build(id)
 			end)
 			if ok and typeof(model) == "Instance" and model:IsA("Model") then
-				-- 卡片里不需要粒子 / 拖尾 / 声音（ViewportFrame 也不渲染粒子）
+				-- 卡片里不需要粒子 / 拖尾 / 声音（ViewportFrame 也不渲染粒子）；蛋的腰部裂纹 Crack 也不要（原画 A-F1-2：UI 里的蛋没有裂缝）
 				for _, d in model:GetDescendants() do
-					if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Sound") or d:IsA("Light") then d:Destroy() end
+					if d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Beam") or d:IsA("Sound") or d:IsA("Light") then d:Destroy()
+					elseif kind == "egg" and d:IsA("BasePart") and d.Name == "Crack" then d:Destroy() end
 				end
 				local cf, size = model:GetBoundingBox()
 				templates[key] = { model = model, center = cf.Position, radius = size.Magnitude / 2 }
@@ -88,10 +95,23 @@ function M.new(parent, kind, id, opts)
 	if opts.dark then
 		vp.Ambient, vp.LightColor = Color3.new(0, 0, 0), Color3.new(0, 0, 0)
 		vp.ImageColor3 = Color3.fromRGB(14, 16, 30)
+	elseif opts.tint then
+		vp.Ambient, vp.LightColor = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 	else
 		vp.Ambient, vp.LightColor = Color3.fromRGB(170, 172, 190), Color3.new(1, 1, 1)
 	end
 	local model = t.model:Clone()
+	if opts.tint then
+		-- one flat colour: full ambient, no directional light, plain material, no textures
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Color, d.Material = opts.tint, Enum.Material.SmoothPlastic
+				if d:IsA("MeshPart") then d.TextureID = "" end
+			elseif d:IsA("Decal") or d:IsA("SurfaceAppearance") then
+				d:Destroy()
+			end
+		end
+	end
 	model.Parent = vp
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = FOV
@@ -110,7 +130,7 @@ function M.new(parent, kind, id, opts)
 end
 
 local SLOT_OF = { Nose = "nose", Tank = "tank", Engine = "engine", Fins = "fins" }
-function M.hologram(parent, staged, homeColor)
+function M.hologram(parent, staged, homeColor, look)
 	local ok, B = pcall(require, SH:WaitForChild("BuildLib"))
 	if not ok then return nil end
 	local vp = Instance.new("ViewportFrame")
@@ -122,6 +142,11 @@ function M.hologram(parent, staged, homeColor)
 	world.Parent = vp
 	local full = {}
 	for _, s in { "nose", "tank", "engine", "fins" } do full[s] = staged[s] or 1 end
+	if look then
+		-- planet sets: the worn looks (eq.skin / eq.shiny, same as Workshop.rocketEq)
+		local eq = require(SH.logic.Workshop).rocketEq(full, look)
+		full.skin, full.shiny = eq.skin, eq.shiny
+	end
 	local built, holo = pcall(B.rocket, full, homeColor, CFrame.new(), world)
 	if not built or not holo then vp:Destroy() return nil end
 	B.holo(holo, B.C.cyan)

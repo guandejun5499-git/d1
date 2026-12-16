@@ -45,14 +45,15 @@ PRICE = {
 }
 
 # ---------------------------------------------------------------- 星球与直飞航线
+# 12-13 制作人定：火星起每圈基础金币下调 7%（200 / 400 / 800 / 1600 / 3200 → 186 / 372 / 744 / 1488 / 2976），月球保持 100（12-14），和 Economy.lua 一致
 #            名称      Δv门槛  每圈基础  一圈时长  转场(去)  多一圈所需Δv
 PLANETS = [
     ("moon",    "月球",   270,   100,   6.0,  0.0,  120),
-    ("mars",    "火星",   600,   200,   7.0,  3.6,  150),
-    ("jupiter", "木星",   900,   400,   8.0,  4.8,  220),
-    ("saturn",  "土星",  1350,   800,   9.0,  5.4,  220),
-    ("uranus",  "天王星", 1780,  1600,   9.0,  6.0,  200),
-    ("neptune", "海王星", 2200,  3200,   9.0,  6.6,  200),  # 12-03 方案 C：一圈 10 → 9 s
+    ("mars",    "火星",   600,   186,   7.0,  3.6,  150),
+    ("jupiter", "木星",   900,   372,   8.0,  4.8,  220),
+    ("saturn",  "土星",  1350,   744,   9.0,  5.4,  220),
+    ("uranus",  "天王星", 1780,  1488,   9.0,  6.0,  200),
+    ("neptune", "海王星", 2200,  2976,   9.0,  6.6,  200),  # 12-03 方案 C：一圈 10 → 9 s
 ]
 ASCENT, FLYBY, LAND = 3.6, 2.0, 2.6  # FLYBY 掠过窗口：12-02 用户实飞后 1.2 → 2.0
 HOPS = [2.02, 4.83, 5.03, 7.91, 6.70]  # 星间航行段：相邻两道掠过门之间（月→火 … 天王→海），12-03 星系拉开 v2 方案 C = 距离 ÷ 400，不封顶
@@ -110,7 +111,7 @@ BRACKET = [("基础支架", 100, 0.16, 300, 0), ("液压支架", 250, 0.22, 1500
            ("星辉支架", 1100, 0.36, 20000, .15), ("极光支架", 3000, 0.42, 300000, .20), ("星环支架", 9000, 0.48, None, .25)]
 LUCK = [(1.0, 800), (1.25, 5000), (1.5, 20000), (2.0, 100000), (2.5, 1000000), (3.0, None)]  # (倍率, 升到下一级)
 ROLLS = [(1, 5000), (2, 500000), (3, None)]  # (每部位台数, 升到下一级)；第 4 台是 Robux
-BASE_WEIGHT = [50, 32, 13, 5, 1.2]  # 第 1–5 档基础权重（%）；幸运乘在第 3–5 档
+BASE_WEIGHT = [49.7, 32, 13, 4.5, 0.8]  # 第 1–5 档基础权重（%）；幸运乘在第 3–5 档（12-11 制作人定，经济数值表 v3.5）
 PITY = 10  # 连续 10 次没出精英及以上 → 必出精英及以上
 
 # 蛋：(名称, 解锁星球序号, 单抽价格, [(稀有度, 概率, 金币加成, 幸运加成)])
@@ -135,6 +136,24 @@ T_CYCLE = 20  # 每趟固定开销：结算领取、走到台边、蓄力
 T_ROLL, T_BUY, T_ASSEMBLE, T_SIDE = 2.2, 3.0, 22.0, 8.0
 ROLL_CAP = 15  # 一次购物最多连按 Roll 的次数
 SIDE_SHARE = .35  # 每趟收入里留给升级 / 抽蛋的比例
+# D 阶段合成（12-12）：5 件相同 → 1 件高一级（原版 → 闪光 → 超级闪光）；合成费 = 原版买价 P × 倍数（Economy.SHINY.mergeFee）。
+# 只在 --fuse 时打开（默认报告不变）。行为假设「中度合成玩家」：每趟收入先拿 FUSE_SHARE 存进合成钱包，用它在部件台上买
+# 自己正装着的部件的同款（高级起，挑最便宜的那个部位，先把 4 个部位都做成闪光，再冲超级闪光），凑够 5 件就合；
+# 买同款要按 Roll 等它出现（按幸运和台数算期望次数，花时间）。套装件、图鉴闪光卡、卖掉旧同款都不算。
+FUSE_MERGE = 5
+FUSE_FEE = None  # (合闪光倍数, 合超级闪光倍数)；None = 不合成
+FUSE_OPTIONS = [(1, 5), (.5, 3.5)]  # 草案 {1, 5}×P / 备选「买价差」{0.5, 3.5}×P，待制作人定
+FUSE_SHARE = .10
+FUSE_MAX_PRESSES = 10  # 同款平均要按超过这么多次 Roll 才出一件（约 22 秒）的部件不去凑（不封顶时 60 分钟里约 21 分钟耗在等传说同款）
+SHINY_BONUS = (0, .02, .05)  # 装着的闪光 / 超级闪光每件金币加成（Economy.SHINY.bonus）
+# 星球套装（12-13，只在 --sets 时打开，默认报告不变）：到过火星起追「到过的最远那颗星」的套装，Roll 时每台按掉率掉套装件。
+# SETS_SIM = None（不追套）或 {"layout": "extra" 额外掉落（旧）| "replace" 顶替这台的部件（12-13 制作人定），"stack": "mul" | "add"}。
+# 套装件手里的钱够、而且买完还够把这趟要的部件买齐才买（同部位同套只买一件）；同一套装上 2 件 → 金币 +SET_TWO。
+# 4 件效果（掠过门翻倍、多碎片、PERFECT 窗口、狂热门槛、接住奖金）不算，所以套装加成是下限。
+SETS_SIM = None
+SET_DROP = {1: .08, 2: .06, 3: .04, 4: .04, 5: .04}  # Economy.SETS[...].drop（火星 … 海王星）
+SET_PRICE = {1: 1500, 2: 5000, 3: 15000, 4: 40000, 5: 100000}  # Economy.SETS[...].price
+SET_TWO = .05
 EVENT_FIRST, EVENT_EVERY, EVENT_JOIN = 9 * 60, 4 * 60, .5
 EVENT_ORBS = 8  # 抢到的光球数（每颗 = 当前目的地每圈基础 × 1.5）
 INDEX_ENTRY = 0  # 旧方案：每条给金币（11-30 改为进度条，置 0）
@@ -199,6 +218,10 @@ class Player:
         self.log = []
         self.crashes, self.crash_ratio = 0, []
         self.first = {}  # 首次购买：名称 → (时刻, 第几趟之后)
+        # 合成（FUSE_FEE 打开时）：钱包、各 (部位, 档位) 的同款件数 / 闲置闪光件数 / 装着的闪光等级，次数和花费
+        self.fz = {"wallet": 0, "copies": {}, "spare": {}, "lvl": {}, "n1": 0, "n2": 0, "fee": 0, "buy": 0, "first1": None, "first2": None, "time": 0}
+        # 套装（SETS_SIM 打开时）：拥有的套装件 (星, 部位)、Roll 过的台数、被套装件顶替的台数、买套装件的钱
+        self.sz = {"own": set(), "pads": 0, "replaced": 0, "spent": 0, "first": None}
         if FIRST_EGG_GUIDED:  # 首航结束后引导去蛋台抽第一个月球蛋
             egg = EGGS[0]
             self.coins -= egg[2]
@@ -234,8 +257,23 @@ class Player:
             b += max([v for q, v in INDEX_BAR if n / INDEX_TOTAL[k] >= q - 1e-9], default=0)
         return b
 
+    def shiny_bonus(self):
+        return sum(SHINY_BONUS[self.fz["lvl"].get((s, self.eq[i]), 0)] for i, s in enumerate(SLOTS))
+
+    def set_bonus(self):
+        if not SETS_SIM:
+            return 0
+        counts = {}
+        for d, _s in self.sz["own"]:
+            counts[d] = counts.get(d, 0) + 1
+        return SET_TWO if counts and max(counts.values()) >= 2 else 0
+
     def coin_mult(self):
-        return 1 + sum(r[0] for r in self.best_robots()) + self.index_bonus()
+        base = 1 + sum(r[0] for r in self.best_robots()) + self.index_bonus()
+        rocket = self.shiny_bonus() + self.set_bonus()
+        if SETS_SIM and SETS_SIM["stack"] == "mul":
+            return base * (1 + rocket)
+        return base + rocket
 
     def luck(self):
         return LUCK[self.luck_lv][0] + sum(r[1] for r in self.best_robots())
@@ -314,6 +352,9 @@ class Player:
         for m in (20, 30, 40):
             if self.t >= m * 60 and m not in self.earned_at:
                 self.earned_at[m] = self.earned
+        if FUSE_FEE:
+            self.fz["wallet"] += c * FUSE_SHARE
+            c *= 1 - FUSE_SHARE
         self.coins += c * (1 - SIDE_SHARE)
         self.side += c * SIDE_SHARE
 
@@ -360,7 +401,22 @@ class Player:
                     self.t += T_ROLL
                     for s in list(need):
                         tiers = []
+                        chase = self.max_dest if SETS_SIM and self.max_dest >= 1 else None
                         for _k in range(self.pads()):
+                            if chase:
+                                self.sz["pads"] += 1
+                                if self.rng.random() < SET_DROP[chase]:
+                                    key, price = (chase, s), SET_PRICE[chase]
+                                    rest = sum(PRICE[x][t] for x, t in need.items())
+                                    if key not in self.sz["own"] and self.coins - price >= rest:
+                                        self.coins -= price
+                                        self.sz["spent"] += price
+                                        self.sz["own"].add(key)
+                                        self.sz["first"] = self.sz["first"] or self.t
+                                        self.t += T_BUY
+                                    if SETS_SIM["layout"] == "replace":  # 这台只有套装件，不出部件，保底不计
+                                        self.sz["replaced"] += 1
+                                        continue
                             elite_open = sum(odds[2:]) > 0
                             if self.pity[s] >= PITY and elite_open:
                                 hi = odds[2:]
@@ -382,6 +438,56 @@ class Player:
                 self.t += T_ASSEMBLE
                 self.log.append((self.t, "组装", tgt["eq"], PLANETS[tgt["dest"]][1]))
         self.side_shop()
+        self.fuse_shop()
+
+    def fuse_shop(self):
+        """D 阶段合成（只在 FUSE_FEE 打开时）：一步一步花合成钱包，钱不够就停到下一趟。"""
+        if not FUSE_FEE:
+            return
+        z = self.fz
+        odds = tier_odds(self.luck(), self.max_dest)
+        def chance(t):  # 每按一次 Roll，这个部位的台上至少出一件 t 档的概率
+            return 1 - (1 - odds[t]) ** self.pads()
+        for _ in range(60):
+            cands = [(s, self.eq[i]) for i, s in enumerate(SLOTS) if self.eq[i] >= 1 and z["lvl"].get((s, self.eq[i]), 0) < 2
+                     and chance(self.eq[i]) * FUSE_MAX_PRESSES >= 1]
+            if not cands:
+                return
+            k = min(cands, key=lambda c: (z["lvl"].get(c, 0), PRICE[c[0]][c[1]]))
+            p, lvl, spare, copies = PRICE[k[0]][k[1]], z["lvl"].get(k, 0), z["spare"].get(k, 0), z["copies"].get(k, 0)
+            if lvl == 0 and spare >= 1:  # 装上闲置的闪光件（不花钱）
+                z["spare"][k], z["lvl"][k] = spare - 1, 1
+                continue
+            if lvl == 1 and spare >= FUSE_MERGE:  # 5 件闪光 → 超级闪光，装上，换下来的闪光件放回背包
+                fee = p * FUSE_FEE[1]
+                if z["wallet"] < fee:
+                    return
+                z["wallet"] -= fee
+                z["fee"] += fee
+                z["n2"] += 1
+                z["spare"][k], z["lvl"][k] = spare - FUSE_MERGE + 1, 2
+                z["first2"] = z["first2"] or self.t
+                self.t += T_SIDE
+                continue
+            if copies >= FUSE_MERGE:  # 5 件原版 → 闪光
+                fee = p * FUSE_FEE[0]
+                if z["wallet"] < fee:
+                    return
+                z["wallet"] -= fee
+                z["fee"] += fee
+                z["n1"] += 1
+                z["copies"][k], z["spare"][k] = copies - FUSE_MERGE, spare + 1
+                z["first1"] = z["first1"] or self.t
+                self.t += T_SIDE
+                continue
+            if z["wallet"] < p:
+                return
+            z["wallet"] -= p
+            z["buy"] += p
+            z["copies"][k] = copies + 1
+            dt = T_ROLL / chance(k[1]) + T_BUY  # 按 Roll 等同款出现
+            self.t += dt
+            z["time"] += dt
 
     def is_maxed(self):
         return (self.luck_lv == len(LUCK) - 1 and self.rolls_lv == len(ROLLS) - 1 and self.bracket == len(BRACKET) - 1
@@ -509,6 +615,66 @@ def dump_json(path):
     print(f"wrote {len(rows)} combinations to {path}")
 
 
+def fuse_report(runs, seed, out, minutes=60):
+    """D 阶段合成费两档对比：每 60 分钟合成次数、合成费占金币出口的比例、对进度的影响（同一组随机种子）。"""
+    global FUSE_FEE
+    out.write(f"## D 阶段合成：合成费两档对比（{minutes} 分钟，{runs} 次，中度合成玩家：每趟收入拿 {FUSE_SHARE:.0%} 来合成，"
+              f"同款平均 {FUSE_MAX_PRESSES} 次 Roll 内出得来才凑）\n\n")
+    out.write("出口 = 部件、支架、幸运、点位、抽蛋的花费 + 买同款 + 合成费（存着没花的不算）。等同款 = 为凑同款多按 Roll 的时间。\n\n")
+    out.write("| 合成费 | 合闪光次数 中位（P25 / P75） | 合超级闪光次数 中位（P75） | 第一次合闪光 | 合成费合计 中位 | 合成费占出口 | 买同款 + 合成费占出口 | 等同款 | 60 分钟累计收入 | 首个海王星蛋 |\n"
+              "|---|---|---|---|---:|---:|---:|---|---:|---|\n")
+    for fee in [None] + FUSE_OPTIONS:
+        FUSE_FEE = fee
+        _, _, _, st = simulate(runs, seed, minutes)
+        n1 = [s.fz["n1"] for s in st]
+        n2 = [s.fz["n2"] for s in st]
+        fees = [s.fz["fee"] for s in st]
+        exits = [sum(s.spent.values()) + s.fz["buy"] + s.fz["fee"] for s in st]
+        share = [f / e for f, e in zip(fees, exits) if e > 0]
+        whole = [(s.fz["buy"] + s.fz["fee"]) / e for s, e in zip(st, exits) if e > 0]
+        earned = [s.earned for s in st]
+        nep = [s.done_at.get("首个海王星蛋", math.inf) for s in st]
+        first = [s.fz["first1"] or math.inf for s in st]
+        name = "不合成（对照）" if fee is None else f"{{{fee[0]:g}, {fee[1]:g}}} × P"
+        if fee is None:
+            out.write(f"| {name} | — | — | — | — | — | — | — | {statistics.median(earned):,.0f} | {fmt_t(pct(nep, .5))} |\n")
+        else:
+            out.write(f"| {name} | {statistics.median(n1):.0f}（{pct(n1, .25)} / {pct(n1, .75)}） | {statistics.median(n2):.0f}（{pct(n2, .75)}） | {fmt_t(pct(first, .5))}"
+                      f" | {statistics.median(fees):,.0f} | {statistics.median(share):.1%} | {statistics.median(whole):.1%} | {fmt_t(statistics.median(s.fz['time'] for s in st))}"
+                      f" | {statistics.median(earned):,.0f} | {fmt_t(pct(nep, .5))} |\n")
+    FUSE_FEE = None
+
+
+def sets_report(runs, seed, out, minutes=60):
+    """12-13 套装件顶替部件 + 加成相加：和不追套、旧的额外掉落对比（同一组随机种子）。"""
+    global SETS_SIM
+    out.write(f"## 星球套装：套装件顶替部件 / 加成相加（{minutes} 分钟，{runs} 次，同一组随机种子）\n\n")
+    out.write("到过火星起追最远那颗星的套装；套装件买得起、买完还够买这趟要的部件才买；2 件同套 +5%；4 件效果不算。"
+              "首达 = 中位。少出部件 = 被套装件顶替的台 ÷ 追套时 Roll 过的台。\n\n")
+    out.write("| 方案 | 火星 | 木星 | 土星 | 天王星 | 海王星 | 20 分累计 | 40 分累计 | 60 分累计 | 首个海王星蛋 | 套装件（中位） | 第一件套装件 | 少出部件 | 60 分金币倍率 |\n"
+              "|---|---|---|---|---|---|---:|---:|---:|---|---:|---|---:|---:|\n")
+    rows = [("不追套（对照）", None), ("旧：额外掉落 × 相乘", {"layout": "extra", "stack": "mul"}),
+            ("新：顶替部件 × 相乘", {"layout": "replace", "stack": "mul"}), ("新：顶替部件 × 相加（定稿）", {"layout": "replace", "stack": "add"})]
+    for name, cfg in rows:
+        SETS_SIM = cfg
+        reach, _, _, st = simulate(runs, seed, minutes)
+        cols = [fmt_t(pct(reach[d], .5)) for d in range(1, 6)]
+        inc = [statistics.median(s.earned_at.get(m, 0) for s in st) for m in (20, 40)]
+        earned = statistics.median(s.earned for s in st)
+        nep = [s.done_at.get("首个海王星蛋", math.inf) for s in st]
+        pieces = statistics.median(len(s.sz["own"]) for s in st)
+        first = [s.sz["first"] or math.inf for s in st]
+        pads = sum(s.sz["pads"] for s in st)
+        lost = sum(s.sz["replaced"] for s in st) / pads if pads else 0
+        mult = statistics.median(s.coin_mult() for s in st)
+        if cfg is None:
+            out.write(f"| {name} | " + " | ".join(cols) + f" | {inc[0]:,.0f} | {inc[1]:,.0f} | {earned:,.0f} | {fmt_t(pct(nep, .5))} | — | — | — | {mult:.2f} |\n")
+        else:
+            out.write(f"| {name} | " + " | ".join(cols) + f" | {inc[0]:,.0f} | {inc[1]:,.0f} | {earned:,.0f} | {fmt_t(pct(nep, .5))} | {pieces:.0f}"
+                      f" | {fmt_t(pct(first, .5))} | {lost:.1%} | {mult:.2f} |\n")
+    SETS_SIM = None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=400)
@@ -516,9 +682,17 @@ def main():
     ap.add_argument("--minutes", type=float, default=20)
     ap.add_argument("--flyby-coins", action="store_true")
     ap.add_argument("--dump-json", metavar="PATH", help="导出 625 种组合（档位从 1 起）后退出")
+    ap.add_argument("--fuse", action="store_true", help="只输出 D 阶段合成费两档对比（60 分钟）")
+    ap.add_argument("--sets", action="store_true", help="只输出星球套装：顶替部件 / 加成相加对比（60 分钟，12-13）")
     a = ap.parse_args()
     if a.dump_json:
         dump_json(a.dump_json)
+        return
+    if a.fuse:
+        fuse_report(max(100, a.runs // 2), a.seed + 99, sys.stdout)
+        return
+    if a.sets:
+        sets_report(max(100, a.runs // 2), a.seed + 99, sys.stdout)
         return
     global FLYBY_COINS
     FLYBY_COINS = FLYBY_COINS or a.flyby_coins

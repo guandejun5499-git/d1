@@ -3,7 +3,8 @@
 	存档 data.index = { rockets = {[id] = true}, robots = {[id] = true}, planets = {[key] = true},
 	                    claimed = {rocket = 0, robot = 0, planet = 0},    -- 每栏已领到第几个节点（0–4）
 	                    parts = {["nose_2"] = true, ...} }                -- 12-08：拿到过的部件（档位 ≥ 2），火箭卡按段上色用，只增不减
-	三栏：火箭型号 18（<星球>_full / _rich / _craft）、机器人（常规 12 = 3 蛋 × 4 稀有度；活动 kun、限定 limited_1–3 不计进度）、
+	三栏：火箭 27（D 阶段 12-12：套装火箭卡 f_<档位>_<变体> 原厂 4 套 + s_<套装>_<变体> 星球 5 套，变体 0 原版 / 1 闪光 / 2 超级闪光；
+	星鲲号 s_kun_0–2 是限定行、不计进度；12-12 以前的 18 个拼装型号 id 还留在存档里，不再计数）、机器人（常规 12 = 3 蛋 × 4 稀有度；活动 kun、限定 limited_1–3 不计进度）、
 	星球 6。进度条只数常规条目，到 25 / 50 / 75 / 100% 可领节点（Economy.INDEX_BAR，加成是累计值，100% 另加幸运）。
 	指令 claimIndex(tab)：领下一个已到达的节点（一次一个）。
 ]]
@@ -21,8 +22,10 @@ local STORE = { rocket = "rockets", robot = "robots", planet = "planets" }
 function Index.entries(tab)
 	local out = {}
 	if tab == "rocket" then
-		for _, kind in Index.MODELS do
-			for _, pl in E.PLANETS do table.insert(out, pl.key .. "_" .. kind) end
+		-- D stage: panel order = row by row (original / shiny / super), factory sets then planet sets
+		for v = 0, E.SHINY_LEVELS do
+			for _, t in E.FACTORY_TIERS do table.insert(out, "f_" .. t .. "_" .. v) end
+			for _, set in E.SET_ORDER do table.insert(out, "s_" .. set .. "_" .. v) end
 		end
 	elseif tab == "robot" then
 		for _, egg in E.EGGS do
@@ -32,6 +35,18 @@ function Index.entries(tab)
 		for _, pl in E.PLANETS do table.insert(out, pl.key) end
 	end
 	return out
+end
+
+-- D stage: the star whale's limited row (not counted in the bar)
+Index.ROCKET_LIMITED = { "s_kun_0", "s_kun_1", "s_kun_2" }
+-- Card id → {factory tier | set, variant}: "f_3_1" → {tier = 3, v = 1}, "s_mars_0" → {set = "mars", v = 0}
+function Index.rocketCard(id)
+	local t, v = string.match(id, "^f_(%d)_(%d)$")
+	if t then return { tier = tonumber(t), v = tonumber(v) } end
+	local set
+	set, v = string.match(id, "^s_(%a+)_(%d)$")
+	if set and E.SETS[set] then return { set = set, v = tonumber(v) } end
+	return nil
 end
 
 function Index.initialize(data)
@@ -55,10 +70,96 @@ function Index.noteParts(data)
 	for key, n in w.bag do
 		if n > 0 then parts[key] = true end
 	end
+	-- planet sets stage B: a shiny part also counts as that part ("slot_tier_shiny" → "slot_tier")
+	for key, n in w.shinyBag or {} do
+		local part = string.match(key, "^(%a+_%d)_%d$")
+		if part and n > 0 then parts[part] = true end
+	end
 	for _, set in { w.staged, w.pad } do
 		for _, slot in E.SLOTS do
 			local tier = set and set[slot]
 			if tier and tier > 1 then parts[slot .. "_" .. tier] = true end
+		end
+	end
+end
+
+-- D3 (12-13): what the workshop holds now, best shiny level per "slot_tier" (parts) and per "slot_set" (set pieces);
+-- shared by noteSets and the index page (which slots of a card are owned)
+function Index.held(w)
+	local part, skin = {}, {} -- best shiny level held per "slot_tier" / "slot_set"
+	local function hold(t, key, lv)
+		if lv and lv >= 0 and (t[key] == nil or lv > t[key]) then t[key] = lv end
+	end
+	for key, n in w.bag do
+		if n > 0 then hold(part, key, 0) end
+	end
+	for key, n in w.shinyBag or {} do
+		local p, lv = string.match(key, "^(%a+_%d)_(%d)$")
+		if p and n > 0 then hold(part, p, tonumber(lv)) end
+	end
+	for _, pair in { { w.staged, w.stagedShiny }, { w.pad, w.padShiny } } do
+		local tiers, shiny = pair[1], pair[2] or {}
+		for _, slot in E.SLOTS do
+			local t = tiers and tiers[slot]
+			if t and t > 1 then hold(part, slot .. "_" .. t, shiny[slot] or 0) end
+		end
+	end
+	for key, n in w.skins or {} do
+		local p, lv = string.match(key, "^(%a+_%a+)_(%d)$")
+		if p and n > 0 then hold(skin, p, tonumber(lv)) end
+	end
+	for _, look in { w.look, w.padLook } do
+		for _, slot in E.SLOTS do
+			local set, lv = string.match(look and look[slot] or "", "^(%a+)_(%d)$")
+			if set then hold(skin, slot .. "_" .. set, tonumber(lv)) end
+		end
+	end
+	return part, skin
+end
+-- 12-14 (sets plan 5.2 #4 / #7): does the player own this set piece (slot of set, any shiny level, in the bag, the bay or
+-- worn by the pad rocket)? One rule for the chase chip's "owned" slot and the price card's NEW tag (NEW = not owned).
+-- skin = the second table of Index.held(w), when the caller already has it.
+function Index.ownsPiece(w, slot, set, skin)
+	if not skin then
+		local _
+		_, skin = Index.held(w)
+	end
+	return skin[slot .. "_" .. set] ~= nil
+end
+-- D3: owned slots of a rocket card id for the held tables above (any slot held at the card's variant or better)
+function Index.cardOwned(id, part, skin)
+	local rc = Index.rocketCard(id)
+	local owned = {}
+	if not rc then return owned end
+	for _, slot in E.SLOTS do
+		local lv = if rc.tier then part[slot .. "_" .. rc.tier] else skin[slot .. "_" .. rc.set]
+		owned[slot] = lv ~= nil and lv >= rc.v
+	end
+	return owned
+end
+
+-- D stage (12-12): set rocket cards. A card lights when all 4 slots are owned at its variant or better: factory = a part
+-- of that tier in each slot (its own shiny level), planet set = a piece of that set in each slot. Owned = bag, bay and the
+-- pad rocket (parts: bag / shinyBag / staged / pad; set pieces: skins / look / padLook). Lit for good (selling or fusing
+-- later does not turn it off), like the rest of the index. Called after each successful command and when the save opens.
+function Index.noteSets(data)
+	local w = data.workshop
+	if not w then return end
+	local part, skin = Index.held(w)
+	local rockets = data.index.rockets
+	local function full(t, suffix, v)
+		for _, slot in E.SLOTS do
+			local lv = t[slot .. "_" .. suffix]
+			if lv == nil or lv < v then return false end
+		end
+		return true
+	end
+	for v = 0, E.SHINY_LEVELS do
+		for _, t in E.FACTORY_TIERS do
+			if full(part, t, v) then rockets["f_" .. t .. "_" .. v] = true end
+		end
+		for set in E.SETS do
+			if full(skin, set, v) then rockets["s_" .. set .. "_" .. v] = true end
 		end
 	end
 end
@@ -108,7 +209,10 @@ end
 
 -- Rocket models earned by a flight (T3 settle): full = all 3 laps flown at the destination, rich = gold or crown nose,
 -- craft = grid, blade or star fins. Only when the destination was actually reached (at least one lap flown).
+-- D stage (12-12): the rocket tab is set rockets now (Index.noteSets), so flights no longer earn these; kept until the
+-- old ids are cleaned up.
 function Index.rocketModels(plan, eq, lapsFlown)
+	if true then return {} end
 	if not plan.dest or lapsFlown == 0 then return {} end
 	local out = {}
 	local cap = if plan.destIndex == 1 then E.MOON_MAX_LAPS else E.OUTER_MAX_LAPS

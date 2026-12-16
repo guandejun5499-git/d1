@@ -23,6 +23,12 @@ N.__index = N
 N.TOP = 10 -- 12-08（用户）：再往上，紧贴 Roblox 顶栏下沿（右上金币计数在右边，不挡）
 N.CAP_H, N.CAP_MAX, N.TEXT = 40, 640, 20
 N.BIG_W, N.BIG_H = 460, 84
+-- 12-13 (producer, HUD layout v0.3 A, art U-H1): short screens (HUD height < 520, phones in landscape) put the capsule and
+-- the banner on the second row (y SHORT_TOP, under the coins and the STAR MAP card, clear of the tile column): capsule at
+-- most SHORT_MAX wide, text SHORT_TEXT px, then 14 px, then two lines; the banner scaled to SHORT_BIG wide (360 × 66).
+N.SHORT_TOP, N.SHORT_MAX, N.SHORT_TEXT, N.SHORT_CAP_H, N.SHORT_BIG = 72, 400, 15, 32, 360
+function N:short() return self.gui.AbsoluteSize.Y < 520 end
+function N:top() return if self:short() then N.SHORT_TOP else N.TOP end
 N.EVENT_HOLD, N.HINT_HOLD = 3.5, 5 -- 12-08：胶囊显示几秒就收（事件句 / 提示句）
 local NIGHT = Color3.fromHex("0B0E26")
 local CYAN, CYAN_TEXT = Color3.fromHex("5BE7FF"), Color3.fromHex("8FEFFF")
@@ -80,6 +86,8 @@ function N:attach(label)
 	label:GetPropertyChangedSignal("Text"):Connect(function() self:layout(true) end)
 	label:GetPropertyChangedSignal("Visible"):Connect(function() self:layout(false) end)
 	self.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() self:layout(false) end)
+	-- 12-08 (art): the ORBIT FEVER badge sits between the Kun banner and this bar; FeverFX sets FeverBadgeH (badge + gap) on the HUD
+	self.gui:GetAttributeChangedSignal("FeverBadgeH"):Connect(function() self:layout(false) end)
 	self:layout(false)
 end
 -- 宽度跟文字走（最长 CAP_MAX / 屏宽 − 24，放不下再缩字号）；横幅在时排到横幅下面
@@ -88,27 +96,51 @@ function N:layout(changed)
 	if not cap then return end
 	local text = label.Text
 	-- 12-08: a new sentence pops the capsule for a few seconds (see N:bump); a quiet swap back (event over) does not
-	if changed and text ~= "" and not self.restoring then self:bump(if self.eventText == text then N.EVENT_HOLD else N.HINT_HOLD) end
+	if changed and text ~= "" and not self.restoring then self:bump(if self.eventText == text then (self.eventHold or N.EVENT_HOLD) else N.HINT_HOLD) end
 	cap.Visible = label.Visible and text ~= "" and not self.expired
 	if text == "" or self.expired then return end
 	local icon = if self.eventText == text then iconFor(text) else nil
 	self.capIcon.Visible = icon ~= nil
 	if icon then self.capIcon.Image = R.ICONS[icon] or "" end
 	local left = if icon then 44 else 18
-	local maxW = math.min(N.CAP_MAX, self.gui.AbsoluteSize.X - 24)
+	local short = self:short()
+	local maxW = math.min(if short then N.SHORT_MAX else N.CAP_MAX, self.gui.AbsoluteSize.X - 24)
 	if maxW <= 0 then
 		cap.Visible = false
 		return
 	end
-	label.TextScaled = false
+	local limit = label:FindFirstChildOfClass("UITextSizeConstraint")
+	local capH = N.CAP_H
+	label.TextScaled, label.TextWrapped = false, false
 	label.Size = UDim2.fromOffset(4000, N.CAP_H - 8)
-	local tw = label.TextBounds.X
-	local w = math.clamp(tw + left + 20, math.min(160, maxW), maxW)
-	label.Position = UDim2.new(0, left, 0.5, 0)
-	label.Size = UDim2.fromOffset(math.max(0, w - left - 18), N.CAP_H - 10)
-	label.TextScaled = tw > w - left - 18
-	cap.Size = UDim2.fromOffset(w, N.CAP_H)
-	local y = N.TOP + (if self.bigShown then self:bigHeight() + 10 else 0)
+	if short then
+		-- 15 px, then 14 px, then two lines (no TextScaled: it would go under 14 px)
+		local room = maxW - left - 18
+		label.TextSize = N.SHORT_TEXT
+		if limit then limit.MaxTextSize = N.SHORT_TEXT end
+		if label.TextBounds.X > room then
+			label.TextSize = N.SHORT_TEXT - 1
+			if limit then limit.MaxTextSize = N.SHORT_TEXT - 1 end
+		end
+		local tw = label.TextBounds.X
+		local two = tw > room
+		capH = if two then N.SHORT_CAP_H + label.TextSize + 2 else N.SHORT_CAP_H
+		local w = math.clamp(tw + left + 20, math.min(160, maxW), maxW)
+		label.Position = UDim2.new(0, left, 0.5, 0)
+		label.Size = UDim2.fromOffset(math.max(0, w - left - 18), capH - 8)
+		label.TextWrapped = two
+		cap.Size = UDim2.fromOffset(w, capH)
+	else
+		label.TextSize = N.TEXT
+		if limit then limit.MaxTextSize = N.TEXT end
+		local tw = label.TextBounds.X
+		local w = math.clamp(tw + left + 20, math.min(160, maxW), maxW)
+		label.Position = UDim2.new(0, left, 0.5, 0)
+		label.Size = UDim2.fromOffset(math.max(0, w - left - 18), N.CAP_H - 10)
+		label.TextScaled = tw > w - left - 18
+		cap.Size = UDim2.fromOffset(w, N.CAP_H)
+	end
+	local y = self:top() + (if self.bigShown then self:bigHeight() + 10 else 0) + (self.gui:GetAttribute("FeverBadgeH") or 0)
 	if changed and cap.Visible then
 		cap.Position = UDim2.new(0.5, 0, 0, y - 14)
 		self.pop.Scale = 0.92
@@ -133,14 +165,16 @@ function N:bump(hold)
 	end)
 end
 -- kind = "event"：事件句；否则是提示句（记作 persist，事件句收起时文字悄悄换回它）
-function N:tell(text, kind)
+-- hold（可选，只对事件句）：显示秒数，默认 EVENT_HOLD（12-14 套装方案 5.2 第 4 条：「MARS SET PIECE!」1.5 s）
+function N:tell(text, kind, hold)
 	text = text or ""
+	self.eventHold = if kind == "event" then hold else nil
 	local wasEvent = self.eventText == text
 	self.serial += 1
 	if kind == "event" and text ~= "" then
 		self.eventText = text
 		local token = self.serial
-		task.delay(N.EVENT_HOLD, function()
+		task.delay(hold or N.EVENT_HOLD, function()
 			if self.serial == token and self.label and self.label.Text == text then
 				self.eventText = nil
 				-- 12-08: no longer pops the previous hint back up; the capsule is hidden by its own timer
@@ -167,7 +201,7 @@ end
 
 ------------------------------------------------------------------ 重要：金边横幅
 function N:bigScale()
-	return math.min(1, (self.gui.AbsoluteSize.X - 24) / N.BIG_W)
+	return math.min(if self:short() then N.SHORT_BIG / N.BIG_W else 1, (self.gui.AbsoluteSize.X - 24) / N.BIG_W)
 end
 function N:bigHeight() return N.BIG_H * self:bigScale() end
 function N:buildBig()
@@ -238,7 +272,7 @@ function N:big(key, title, sub, opts)
 	b.scale.Scale = self:bigScale()
 	o.Visible = true
 	o.Position = UDim2.new(0.5, 0, 0, -120)
-	Tween:Create(o, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, N.TOP) }):Play()
+	Tween:Create(o, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, self:top()) }):Play()
 	b.grad.Offset = Vector2.new(-1.2, 0)
 	task.delay(0.3, function()
 		if self.bigEnter == enter then Tween:Create(b.grad, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Offset = Vector2.new(1.2, 0) }):Play() end

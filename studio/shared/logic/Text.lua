@@ -69,6 +69,19 @@ T.GALAXY = { "ALL PLANETS DISCOVERED!", "Look up · Jupiter and the outer planet
 function T.part(slot, tier) return T.PART[slot] and T.PART[slot][tier] or "?" end
 function T.robot(id) return T.ROBOT[id] or tostring(id) end
 -- 12-04: crash receipt, one row per repairing robot with its coin bonus ("Bunny Fixer" / "+10%")
+-- C stage (12-11): planet set effects in words (BUILD page line, launch hint); kun waits for stage E
+T.SET_FOUR = { flybyX2 = "FLYBY COINS x2", shardPlus1 = "+1 STARDUST PER LAP", perfectWindow = "WIDER PERFECT",
+	feverNeed = "FEVER AFTER 2 PERFECTS", catchBonus = "CATCH BONUS +40%" }
+-- "MARS SET 4/4 · FLYBY COINS x2" / "MARS SET 2/4 · +5% COINS" (set nil → nil); shiny > 0 adds "SHINY +7% COINS"
+function T.setLine(set, n, four, two, shiny)
+	local out = {}
+	if set then
+		table.insert(out, ("%s SET %d/4 · %s"):format(T.planet(set), n, if n >= 4 and four and T.SET_FOUR[four] then T.SET_FOUR[four]
+			else ("+%d%% COINS"):format(math.round(100 * (two or 0)))))
+	end
+	if shiny and shiny > 0 then table.insert(out, ("SHINY +%d%% COINS"):format(math.round(100 * shiny))) end
+	return if #out > 0 then table.concat(out, "  ·  ") else nil
+end
 T.REPAIR_ROW = "+%d%%"
 T.REPAIR_NOTE = "Every equipped robot helps repair and adds its coin bonus"
 -- "moon_rich" → "MOON TYCOON"

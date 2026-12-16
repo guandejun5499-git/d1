@@ -5,6 +5,7 @@ local Input=game:GetService("UserInputService")
 local player=Players.LocalPlayer
 local sh=game.ReplicatedStorage:WaitForChild("OrbitShared")
 local Rules=require(sh.logic.Rules)
+local E=require(sh.logic.Economy)
 local net=require(sh.logic.Network).event(false)
 local AB,AS=require(sh.AssemblyBay),require(sh.AssemblyShow)
 local LS,FS=require(sh.LaunchShow),require(sh.FlightShow)
@@ -52,12 +53,27 @@ notice:attach(info)
 local balance=Instance.new("Frame")
 balance.Name="Coins" balance.AnchorPoint=Vector2.new(1,0) balance.Position=UDim2.new(1,-14,0,12) balance.Size=UDim2.fromOffset(250,54) balance.Parent=gui
 local counter=Style.R.counter(balance)
+-- 12-13 (producer, HUD layout v0.3 A, art U-H1): short screens (height < 520, phones in landscape) get a 190 × 44 coin bar
+local function placeCoins() balance.Size=if gui.AbsoluteSize.Y<520 then UDim2.fromOffset(190,44) else UDim2.fromOffset(250,54) end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeCoins)
+placeCoins()
 local button=widget("TextButton","Action",UDim2.fromScale(.5,.86),UDim2.fromScale(.46,.09))
 local act=Style.button(button,"ember") -- gradient pill with glow, sweep, ripple and pulse ring
 button.Visible=false
 local cancel=widget("TextButton","ReturnToHome",UDim2.fromScale(.5,.95),UDim2.fromScale(.26,.055))
 cancel.Text="BACK"
 cancel.Visible=false
+-- 12-13 (HUD layout v0.3 A): BACK at least 200 × 40 on short screens (it was 183 × 15 on the A06). Under HOLD TO LAUNCH
+-- there is no room, so it goes to the top left (the tiles and the STAR MAP card are hidden while launching).
+local function placeCancel()
+	if gui.AbsoluteSize.Y<520 then
+		cancel.AnchorPoint,cancel.Position,cancel.Size=Vector2.zero,UDim2.fromOffset(6,14),UDim2.fromOffset(200,40)
+	else
+		cancel.AnchorPoint,cancel.Position,cancel.Size=Vector2.new(.5,.5),UDim2.fromScale(.5,.95),UDim2.fromScale(.26,.055)
+	end
+end
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeCancel)
+placeCancel()
 local gauge=require(script.Parent.IgnitionGauge).new(gui)
 -- U16 receipt: a Roblox-style panel, headline in the title, the rows below (revealed one by one)
 local receipt=Instance.new("Frame")
@@ -134,7 +150,7 @@ local function action(label,tone,opts)
 	button.Visible=label~=nil
 end
 -- kind = "event": back to the last standing line after 4 s (Notice)
-local function tell(text,kind) notice:tell(text,kind) end
+local function tell(text,kind,hold) notice:tell(text,kind,hold) end
 tell("Go to BUILD ROCKET and press E to build")
 local work=require(script.Parent:WaitForChild("WorkshopView")).new({
 	gui=gui,home=home,bay=bay,area=area,pad=pad,color=color,frame=frame,coins=coins,balance=balance,
@@ -181,6 +197,7 @@ cancel.Activated:Connect(function()
 	tell(work:hint())
 end)
 local launch,flight,clock,plan,id,chargeStart,holding
+local slingPress -- 12-13 A slingshot (E.SLING_ON): {input, stamp} while BOOST is held on a flyby gate
 local lapIndex,landing,streak,received,visualDone,lateCatch,catchSent
 local shards={}
 local now=function() return workspace:GetServerTimeNow() end
@@ -260,7 +277,7 @@ local function finish()
 		if ne>0 then table.insert(model.rows,{("%s ORBIT ENTRY"):format(Route.name(r0.dest)),"+"..T.n(entry)}) end
 		if nl>0 then table.insert(model.rows,{("%d %s AROUND %s"):format(nl,nl==1 and "LAP" or "LAPS",Route.name(r0.dest)),"+"..T.n(laps)}) end
 		if r0.dust>0 then table.insert(model.rows,{"STARDUST","+"..T.n(r0.dust)}) end
-		table.insert(model.rows,{labels[result],"+"..T.n(r0.bonus)})
+		table.insert(model.rows,{labels[result]..(if (r0.catchBoost or 0)>0 then (" +%d%%"):format(math.round(100*r0.catchBoost)) else ""),"+"..T.n(r0.bonus)})
 	end
 	if haul then
 		local extra={}
@@ -271,6 +288,9 @@ local function finish()
 	end
 	if r0.robot>0 then table.insert(model.boosts,("ROBOTS +%d%%"):format(math.round(100*r0.robot))) end
 	if r0.index>0 then table.insert(model.boosts,("INDEX +%d%%"):format(math.round(100*r0.index))) end
+	-- C stage: rocket bonus (2-piece set, shiny pieces); the Neptune set's catch boost is in the catch row
+	if (r0.set or 0)>0 then table.insert(model.boosts,("%s SET +%d%%"):format(T.planet(r0.setKey),math.round(100*r0.set))) end
+	if (r0.shiny or 0)>0 then table.insert(model.boosts,("SHINY +%d%%"):format(math.round(100*r0.shiny))) end
 	if r0.money~=1 then table.insert(model.boosts,("MONEY x%g"):format(r0.money)) end
 	if not r0.floor then
 		if result=="perfect" and streak>=1 then model.note=("PERFECT STREAK %d · CATCH x%g"):format(streak+1,1+.25*math.min(streak,4))
@@ -304,6 +324,22 @@ local function showGate(body,kind)
 	return planet and planet:FindFirstChild("OrbitGate")
 end
 local function lapGate(i) local lap=plan.laps[i] return showGate(lap.body,lap.kind) end
+-- C stage: stardust the server confirmed per lap this flight (cleared at launch; collected shards are destroyed .9 s after
+-- their time, so they can't be counted from the shards table)
+local shardGot={}
+-- C stage: stardust positions of a lap. Two shards (the default) use Orbits.shardPoints unchanged; the 4-piece Jupiter set
+-- puts 3 on the lap (plan lap.shards times), placed the same way around the orbit (in / out of the ring, alternating)
+local function shardPoints(body,lap)
+	if not lap.shards or #lap.shards<=2 then return O.shardPoints(body) end
+	local out={}
+	local span=lap.gate-lap.start
+	for j,t in lap.shards do
+		local p=O.pt(body,body.a0+math.pi*2*((t-lap.start)/span))
+		local sgn=if j%2==1 then 1 else -1
+		out[j]=p+(p-body.c).Unit*(sgn*body.orbit*.13)+Vector3.new(0,-sgn*body.orbit*.07,0)
+	end
+	return out
+end
 local function clearShards()
 	for _,s in shards do s:Destroy() end
 	table.clear(shards)
@@ -313,14 +349,17 @@ local function startLap(i)
 	lapIndex=i
 	local lap=plan.laps[i]
 	action("BOOST","boost")
-	if lap.kind=="flyby" then
+	if lap.kind=="flyby" and E.SLING_ON then
+		-- 12-13 A slingshot: hold BOOST, let go on the gate; the first one ever has a wider window (plan.slingFirst)
+		tell(("%sSLINGSHOT %s · GATE %d/%d · HOLD, let go when the rings line up"):format(plan.slingFirst and "NEW!  " or "",Route.name(lap.body),i,plan.flybys))
+	elseif lap.kind=="flyby" then
 		tell(("FLY PAST %s · GATE %d/%d · BOOST when the rings line up"):format(Route.name(lap.body),i,plan.flybys))
 	elseif lap.kind=="entry" then
 		-- 12-02: the gate the rocket flies through into the destination's orbit is judged too
 		tell(("ENTERING %s ORBIT · BOOST when the rings line up"):format(Route.name(lap.body)))
 	else
 		local body=Route.geometry(lap.body,lap.kind)
-		for j,pos in O.shardPoints(body) do shards[j]=SD.build(CFrame.new(pos),O.shardSize(body),workspace) end
+		for j,pos in shardPoints(body,lap) do shards[j]=SD.build(CFrame.new(pos),O.shardSize(body),workspace) end
 		tell(("%s · LAP %d/%d · BOOST when the rings line up, tap the stardust"):format(Route.name(lap.body),lap.lap,plan.lapCount))
 	end
 	local gate=lapGate(i)
@@ -350,7 +389,7 @@ local function down(input,pos)
 		elseif lapIndex then
 			if pos then
 				for j,shard in shards do
-					local point,visible=camera:WorldToViewportPoint(O.shardPoints(Route.geometry(plan.laps[lapIndex].body,"lap"))[j])
+					local point,visible=camera:WorldToViewportPoint(shardPoints(Route.geometry(plan.laps[lapIndex].body,"lap"),plan.laps[lapIndex])[j])
 					local radius=input.UserInputType==Enum.UserInputType.Touch and 84 or 66
 					if not shard:GetAttribute("Collected") and visible and (pos-Vector2.new(point.X,point.Y)).Magnitude<=radius and math.abs(t-plan.laps[lapIndex].shards[j])<=.9 then
 						fire("shard",lapIndex,j) return
@@ -361,6 +400,11 @@ local function down(input,pos)
 			local stamp=math.max(now()-.10,presentedStamp or now())
 			local target=lapIndex
 			if target>1 and not beats["hit"..(target-1)] and math.abs(Rules.position(clock,stamp)-plan.laps[target-1].gate)<.53 then target-=1 end
+			-- 12-13 A slingshot: a flyby gate is judged when BOOST is let go (slingRelease), not on the press
+			if E.SLING_ON and plan.laps[target].kind=="flyby" then
+				if not slingPress then slingPress={input=input,stamp=stamp,target=target} end
+				return
+			end
 			net:FireServer("boost",stamp,id,target)
 		end
 	elseif phase=="receipt" then
@@ -397,13 +441,32 @@ end)
 local function release()
 	if phase=="charge" and holding then holding=nil fire("release") end
 end
-Input.InputEnded:Connect(function(i) if i==holding or (holding and i.UserInputType==Enum.UserInputType.MouseButton1) then release() end end)
+-- 12-13 A slingshot: let go of BOOST → judge the flyby gate with how long it was held (server: Rules.sling)
+local function slingRelease()
+	local p=slingPress
+	slingPress=nil
+	-- the gate it was pressed for (held past its window, the server has already made it a MISS and ignores this)
+	if not p or phase~="flight" or not plan or beats["hit"..p.target] then return end
+	local stamp=math.max(now()-.10,presentedStamp or now())
+	net:FireServer("boost",stamp,id,p.target,math.max(0,stamp-p.stamp))
+end
+local function mouse(i) return i and i.UserInputType==Enum.UserInputType.MouseButton1 end
+Input.InputEnded:Connect(function(i)
+	if i==holding or (holding and mouse(i)) then release() end
+	if slingPress and (i==slingPress.input or (mouse(i) and mouse(slingPress.input))) then slingRelease() end
+end)
 net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 	if kind=="workshop" then
 		if b=="init" then phase=a.pad and "pad" or "bay" end
 		work:update(a,b,c,d,e,f,g,h,i,j,k)
 	elseif string.sub(kind,1,3)=="kun" then
 		kun:event(kind,a,b,c,d)
+	elseif kind=="superShiny" then
+		-- planet sets stage B: someone rolled a super shiny (server-wide, same gold banner as ALL PLANETS DISCOVERED)
+		-- D stage: b = "fuse" when it came out of the fusion furnace
+		local fused=b=="fuse"
+		notice:big("galaxy",((if fused then "%s FUSED A SUPER SHINY!" else "%s ROLLED A SUPER SHINY!")):format(string.upper(tostring(a))),
+			if fused then "Fuse 5 of the same part at the furnace" else "Roll the part pads for your own shiny parts",{icon="planet",hold=4.5})
 	elseif kind=="padsUnlocked" then
 		work:padsUnlocked(a)
 	elseif kind=="retry" then
@@ -434,6 +497,7 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		for _,delay in {1.3,2.5,4.1} do task.delay(delay,Sound.play,"weld",bay.Turntable) end
 		work.assembling=true
 		AS.play(bay,a,color)
+		work:foldOnPad() -- 12-09 (user): solar wings fold so the catcher closes on the rocket
 		work.assembling=false
 		work:revealPlanet() -- Art F1: a planet the new rocket can reach for the first time (queued by WorkshopView)
 		phase="pad"
@@ -442,20 +506,29 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		tell("ROCKET READY · go to the LAUNCH PAD and press E")
 	elseif kind=="launch" then
 		id,plan,clock,streak=a,c,d,e
-		holding=nil
+		holding,slingPress=nil,nil
 		gauge:hide(act)
 		phase="launch"
 		landing,lapIndex,received,visualDone,lateCatch,catchSent=nil,nil,nil,false,false,false
 		if chargeAudio then chargeAudio:Destroy() chargeAudio=nil end
 		Sound.play(b=="super" and "super" or "launch",pad)
-		table.clear(beats)
+		table.clear(beats) table.clear(shardGot)
 		launch=launch or LS.prepare(area)
 		camera.CameraType=Enum.CameraType.Scriptable
 		launch:startLaunch(b)
-		tell("IGNITION  "..string.upper(b))
+		-- C stage: the set / shiny bonus this flight carries (server plan), as text in the status bar
+		local setText=T.setLine(plan.set,plan.setPieces or 0,plan.setFour,plan.setBonus,plan.shinyBonus)
+		tell("IGNITION  "..string.upper(b)..(if setText then "  ·  "..setText else ""))
 		action(nil)
 	elseif kind=="gate" then
 		clock=e
+		-- 12-13 A slingshot: h = Rules.applySling info from the server; the same shift on this plan keeps the HUD's gate and catch
+		-- times in step, and the show plays the shortened hop faster (Rules.showTime). Art hook: flight:sling(info) for the WARP
+		-- (info.newLen = this hop's length after the cut, info.belt = asteroid hop, info.delta = 0 when nothing was cut)
+		if h and plan then
+			Rules.commitSling(plan,h)
+			if flight and flight.sling then flight:sling(h) end
+		end
 		-- 12-02 (user: pure-show boost): a PERFECT flyby gate makes the own rocket surge (FlightShow:boost ignores repeats and lap gates)
 		if a=="PERFECT" and g and plan and plan.laps[g] and plan.laps[g].kind=="flyby" and flight and flight.boost then flight:boost(g) end
 		-- the orbit entry gate (12-02) has its own boost show (art F2: boostEntry, once per flight)
@@ -463,24 +536,32 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		local changed=flight and flight.fever~=d
 		if changed then
 			flight:setFever(d,Route.feverBody(f)) Sound.fever(d)
-			if d then fever:start(flight.rocket:GetPivot().Position,Route.body(f,g and plan.laps[g].kind) or Route.body(plan.dest))
+			if d then fever.need=plan.feverNeed fever:start(flight.rocket:GetPivot().Position,Route.body(f,g and plan.laps[g].kind) or Route.body(plan.dest))
 			else
 				-- Fever also ends after the last gate even on a PERFECT (paid ×2): show that hit before closing
 				if a=="PERFECT" then
 					local body=g and Route.geometry(f,plan.laps[g].kind)
-					if body then fever:perfect(O.gateCF(body).Position,body.gateR) end
+					if body then fever:perfect(O.gateCF(body).Position,body.gateR,{chain=c,coins=b,flight=flight,gate=lapGate(g)}) end
 				end
 				fever:stop(true,g~=nil and g==#plan.laps)
 			end
 		elseif d and a=="PERFECT" then
 			local body=g and Route.geometry(f,plan.laps[g].kind)
-			if body then fever:perfect(O.gateCF(body).Position,body.gateR) end
+			-- 12-08 (art, stronger fever PERFECT): chain / coins for the big FEVER ×N and the coin trail, flight for the hit-stop and dash, gate to burst
+			if body then fever:perfect(O.gateCF(body).Position,body.gateR,{chain=c,coins=b,flight=flight,gate=lapGate(g)}) end
 		end
-		if not (changed and d) then callout(("%s   +%d"):format(a,b),JUDGE_COLOR[a]) end
+		-- the fever PERFECT shows FeverFX's big FEVER ×N + coin trail instead of the PERFECT +N callout (also the last gate's PERFECT
+		-- that ends the fever, which plays the same hit); entering fever keeps its own title
+		local feverHit=a=="PERFECT" and ((d and not changed) or (changed and not d))
+		if not (changed and d) and not feverHit then callout(("%s   +%d"):format(a,b),JUDGE_COLOR[a]) end
 		-- Hold the grade on the button briefly before the lap loop takes it back
 		if lapIndex then beats["hit"..(g or lapIndex)]=true gradeUntil=os.clock()+.6 act:set(a,a=="PERFECT" and "gold" or a=="GREAT" and "boost" or "slate") act:burst() end
 		if a=="PERFECT" then Sound.play("perfect",nil,1+.06*c) end
-		tell(("%s   +%d   %s"):format(a,b,d and "ORBIT FEVER!" or ("FEVER "..c.."/2")))
+		-- 12-08: fever needs Rules.FEVER_NEED (3) PERFECTs in a row; after the last gate fever ends with the chain still full (no "FEVER 8/3")
+		-- C stage: plan.feverNeed (2 with the 4-piece Uranus set); flyby gates paid x2 by the Mars set say so
+		local need=plan.feverNeed or Rules.FEVER_NEED
+		local x2=plan.flybyMult and g and plan.laps[g] and plan.laps[g].kind=="flyby" and ("x%g MARS SET   "):format(plan.flybyMult) or ""
+		tell(("%s   +%d   %s%s"):format(a,b,x2,d and "ORBIT FEVER!" or c<need and ("FEVER %d/%d"):format(c,need) or ""))
 	elseif kind=="caught" then
 		landing=a
 		Sound.play("lock",pad)
@@ -497,7 +578,13 @@ net.OnClientEvent:Connect(function(kind,a,b,c,d,e,f,g,h,i,j,k)
 		tell("CATCHER ON")
 	elseif kind=="shard" then
 		Sound.play("shard",nil,1+.1*b)
-		if a==lapIndex and shards[b] then SD.collect(shards[b]) local g=lapGate(a) if g then G.setState(g,"boost") end end
+		if a==lapIndex and shards[b] then
+			SD.collect(shards[b]) local g=lapGate(a) if g then G.setState(g,"boost") end
+			-- C stage: 3 stardust per lap with the 4-piece Jupiter set
+			local lap=plan.laps[a]
+			shardGot[a]=(shardGot[a] or 0)+1
+			if lap and lap.shards and #lap.shards>2 then tell(("STARDUST %d/%d"):format(shardGot[a],#lap.shards),"event") end
+		end
 	elseif kind=="receipt" then
 		received=a
 		finish()
@@ -510,7 +597,20 @@ task.spawn(function()
 		task.wait(1)
 	until work.data
 end)
+-- 12-14 (user): Space is the ignition / BOOST / slingshot HOLD / catch key, so the character must not jump on it from
+-- GET READY (the ignition press) to the catch
+local NOJUMP={ready=true,charge=true,launch=true,flight=true,landing=true}
+local jumpOff
+local function jumpGuard()
+	local off=NOJUMP[phase]==true
+	local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum or off==jumpOff then return end
+	jumpOff=off
+	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping,not off)
+end
+player.CharacterAdded:Connect(function() jumpOff=nil end)
 Run.RenderStepped:Connect(function(dt)
+	jumpGuard()
 	if phase=="charge" then
 		local t=now()-chargeStart
 		local v,stage=Rules.gauge(t)
@@ -534,7 +634,7 @@ Run.RenderStepped:Connect(function(dt)
 			flight.catchShow.green,flight.catchShow.yellow=require(sh.CatchZone).heightsFor(plan.catchWindow,descentSpeed)
 			phase="flight"
 		end
-		flight:runTo(math.clamp(t-intro,0,flight.duration))
+		flight:runTo(math.clamp(Rules.showTime(plan,t)-intro,0,flight.duration))
 		fever:track(flight.rocket:GetPivot().Position)
 		flightCamera:flight(flight,dt)
 		-- Latest lap whose window contains t; but keep the previous lap on screen until its PERFECT window has
@@ -561,7 +661,13 @@ Run.RenderStepped:Connect(function(dt)
 					G.setActive(g,aligned)
 				end
 				if not beats["hit"..i] and os.clock()>=gradeUntil then
-					act:set(aligned and "BOOST NOW!" or ("BOOST  ·  %d%%"):format(math.floor(100*math.clamp((t-lap.start)/(lap.gate-lap.start),0,1))),aligned and "hot" or "boost",{pulse=aligned})
+					local pct=math.floor(100*math.clamp((t-lap.start)/(lap.gate-lap.start),0,1))
+					if E.SLING_ON and lap.kind=="flyby" then
+						-- 12-13 A slingshot (placeholder text until the art's timing line): HOLD, then LET GO on the gate
+						act:set(aligned and (slingPress and "LET GO!" or "HOLD!") or ((slingPress and "HOLDING  ·  %d%%" or "HOLD  ·  %d%%"):format(pct)),aligned and "hot" or "boost",{pulse=aligned})
+					else
+						act:set(aligned and "BOOST NOW!" or ("BOOST  ·  %d%%"):format(pct),aligned and "hot" or "boost",{pulse=aligned})
+					end
 				end
 				for j,obj in shards do if t>lap.shards[j]+.9 then obj:Destroy() shards[j]=nil end end
 				break
